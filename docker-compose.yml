@@ -1,0 +1,119 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MYSQL_DATABASE: ${DB_DATABASE:?DB_DATABASE is required in .env}
+      MYSQL_USER: ${DB_USERNAME:?DB_USERNAME is required in .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -P 3306 -u"$$MYSQL_USER" "$$MYSQL_DATABASE" -e 'SELECT 1' >/dev/null 2>&1
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  migrate:
+    image: xy-go-gin-server:local
+    restart: "no"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      DB_ENABLED: "true"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
+      DB_DATABASE: ${DB_DATABASE:?DB_DATABASE is required in .env}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint: ["./migrate"]
+    command: ["up"]
+
+  app:
+    image: xy-go-gin-server:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "3000"
+      APP_PORT: "3000"
+      APP_JSON_BODY_LIMIT: ${APP_JSON_BODY_LIMIT:-2113536}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      DB_ENABLED: "true"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
+      DB_DATABASE: ${DB_DATABASE:?DB_DATABASE is required in .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      JWT_ACCESS_TOKEN_EXPIRES_IN: ${JWT_ACCESS_TOKEN_EXPIRES_IN:-15m}
+      JWT_REFRESH_TOKEN_EXPIRES_IN: ${JWT_REFRESH_TOKEN_EXPIRES_IN:-7d}
+      AUTH_RSA_PRIVATE_KEY: ${AUTH_RSA_PRIVATE_KEY:?AUTH_RSA_PRIVATE_KEY is required in .env}
+      WECHAT_LOGIN_ENABLED: ${WECHAT_LOGIN_ENABLED:-false}
+      WECHAT_APP_ID: ${WECHAT_APP_ID:-}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
+      THROTTLE_TTL: ${THROTTLE_TTL:-60000}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      OSS_REGION: ${OSS_REGION:-}
+      OSS_BUCKET: ${OSS_BUCKET:-}
+      OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
+      OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
+      OSS_PUBLIC_BASE_URL: ${OSS_PUBLIC_BASE_URL:-}
+      IMAGE_QUALITY: ${IMAGE_QUALITY:-75}
+      IMAGE_MAX_WIDTH: ${IMAGE_MAX_WIDTH:-3840}
+      IMAGE_MAX_HEIGHT: ${IMAGE_MAX_HEIGHT:-2160}
+      IMAGE_MAX_FILE_SIZE: ${IMAGE_MAX_FILE_SIZE:-31457280}
+      IMAGE_MAX_FILES: ${IMAGE_MAX_FILES:-50}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  admin-init:
+    image: xy-go-gin-server:local
+    profiles: ["tools"]
+    restart: "no"
+    stdin_open: true
+    tty: true
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      DB_ENABLED: "true"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
+      DB_DATABASE: ${DB_DATABASE:?DB_DATABASE is required in .env}
+      MYSQL_DSN: "${DB_USERNAME}:${DB_PASSWORD}@tcp(mysql:3306)/${DB_DATABASE}?charset=utf8mb4&parseTime=True&loc=Local"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["./admin-init"]
+
+volumes:
+  mysql_data:
+    name: xy_go_gin_mysql_data
+  uploads_data:
+    name: xy_go_gin_uploads

@@ -146,18 +146,23 @@ func (s *Service) PublicURL(storageKey string) string {
 	if key == "" {
 		return ""
 	}
-	base := strings.TrimRight(s.options.PublicBaseURL, "/")
-	if base == "" && s.options.OSSBucket != "" && s.options.OSSRegion != "" {
+	rawBase := strings.TrimSpace(s.options.PublicBaseURL)
+	base := strings.TrimRight(rawBase, "/")
+	if base == "" && rawBase != "/" && s.options.OSSBucket != "" && s.options.OSSRegion != "" {
 		base = "https://" + s.options.OSSBucket + "." + s.options.OSSRegion + ".aliyuncs.com"
 	}
-	if base == "" {
+	if base == "" && rawBase != "/" {
 		return ""
 	}
 	parts := strings.Split(key, "/")
 	for index, part := range parts {
 		parts[index] = url.PathEscape(part)
 	}
-	return base + "/" + strings.Join(parts, "/")
+	encoded := strings.Join(parts, "/")
+	if rawBase == "/" {
+		return "/" + encoded
+	}
+	return base + "/" + encoded
 }
 
 // CleanFilename removes path components, control characters, and excessive length.

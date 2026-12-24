@@ -1,4 +1,4 @@
-﻿CREATE TABLE `article_category` (
+CREATE TABLE `article_category` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `name` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `sort_order` INT NOT NULL DEFAULT 0,
