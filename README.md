@@ -71,14 +71,24 @@ cp .env.example .env
 - `JWT_SECRET`：不少于 32 个字符的高熵随机密钥。
 - `AUTH_RSA_PRIVATE_KEY`：Base64 编码的 2048 位 PKCS#8 RSA 私钥 DER。可用 OpenSSL 生成：
 
+Linux/macOS：
+
 ```bash
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 -w0
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 | tr -d '\n'
+```
+
+Windows PowerShell（需可用 OpenSSL，Git for Windows 自带）：
+
+```powershell
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | openssl base64 -A
 ```
 
 - `WECHAT_LOGIN_ENABLED`：默认 `false`，Compose 不提供微信服务。
 - `OSS_*`：默认留空，使用本地 `uploads/` 存储；四项凭据齐全时启用真实 OSS。
 
-> 禁止将真实密钥、密码或连接串提交到代码仓库。`.env` 已在 `.gitignore` 中忽略，镜像构建也会通过 `.dockerignore` 排除。
+> 禁止将真实密钥、密码或连接串提交到代码仓库。`.env` 已在 `.gitignore` 中忽略，镜像构建也会通过 `.dockerignore` 排除；当前 `.gitignore` 未忽略 `.env.development` 与 `.env.test`，如创建这些文件请避免提交。
+>
+> Compose 会展开 `.env` 中的 `$` 变量；密码或密钥包含 `$` 时，请用单引号包裹该值，或按 Compose 规则写成 `$$`。
 
 ### 2. Docker 快启
 
@@ -156,7 +166,7 @@ docker compose --profile tools run --rm admin-init
 
 命令会交互式读取管理员用户名、密码和确认密码；在交互终端中密码输入不回显。管理员不存在时创建根管理员，已存在时更新密码并恢复为启用、根管理员和未删除状态。
 
-`admin-init` 依赖 MySQL 健康和迁移成功，因此即使尚未执行 `docker compose up`，该命令也会先启动依赖服务，再进入交互终端。默认 `docker compose up` 不会启动它。
+`admin-init`、`migrate`、`app` 共享同一构建配置；本地不存在 `xy-go-gin-server:local` 时，`docker compose --profile tools run --rm admin-init` 会先构建镜像、启动 MySQL 并等待迁移成功，再进入交互终端。已有镜像时不会自动重建；代码变更后先执行 `docker compose build` 或 `docker compose up --build`。默认 `docker compose up` 不会启动它。
 
 ### 6. 非 Docker 启动
 
@@ -186,11 +196,20 @@ go run -tags=libvips ./cmd/server
 
 - `cmd/server` 通过 `app/config` 加载配置：进程环境变量 > `.env` / `.env.development` / `.env.development.local` > `config/config.yaml` 默认值。`NODE_ENV=production` 时不读取 `.env`，且必须通过进程环境提供 `DB_*`。
 - `cmd/migrate` 和 `cmd/admin-init` 直接读取进程环境变量，不自动加载 `.env`。
-- `cmd/migrate` 优先使用 `MYSQL_MIGRATE_URL`；未设置时由 `DB_HOST`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD`、`DB_DATABASE` 组装连接。
-- `cmd/admin-init` 使用 `MYSQL_DSN`。非 Docker 运行时可将现有 `DB_*` 拼成 DSN 后内联传入，不需要把它新增到 `.env`：
+- `cmd/migrate` 优先使用 `MYSQL_MIGRATE_URL`；未设置时由 `DB_HOST`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD`、`DB_DATABASE` 组装连接，并对 URL 中的用户名和密码做一次编码，使 `%`、`+` 等特殊字符保持原始口令语义。
+- `cmd/admin-init` 优先使用 `MYSQL_DSN`；未设置时可由现有 `DB_*` 内部生成 go-sql-driver DSN，不需要新增数据库变量。`MYSQL_DSN` 中的密码是原始值，不要再做 URL 编码；`MYSQL_MIGRATE_URL` 若手工填写则需对用户名/密码做 URL 编码。
+
+Linux/macOS：
 
 ```bash
-MYSQL_DSN="<DB_USERNAME>:<DB_PASSWORD>@tcp(127.0.0.1:3306)/<DB_DATABASE>?charset=utf8mb4&parseTime=True&loc=Local" go run ./cmd/admin-init
+MYSQL_DSN="<DB_USERNAME>:<DB_PASSWORD>@tcp(127.0.0.1:3306)/<DB_DATABASE>?charset=utf8mb4&parseTime=True&loc=UTC" go run ./cmd/admin-init
+```
+
+Windows PowerShell：
+
+```powershell
+$env:MYSQL_DSN = "<DB_USERNAME>:<DB_PASSWORD>@tcp(127.0.0.1:3306)/<DB_DATABASE>?charset=utf8mb4&parseTime=True&loc=UTC"
+go run ./cmd/admin-init
 ```
 
 ## 项目目录
@@ -301,7 +320,7 @@ curl http://localhost:3000/api/health/ready
 - 运行阶段使用 `debian:bookworm-slim`，安装 `libvips42`、`ca-certificates`、`tzdata`，以非 root 用户 `app` 运行。
 - 支持 JPEG、PNG、WebP、AVIF、TIFF、GIF；按 `IMAGE_MAX_WIDTH`、`IMAGE_MAX_HEIGHT` 等比缩放并按 `IMAGE_QUALITY` 重新编码。AVIF/TIFF 输出为 WebP；文章封面禁止 GIF。
 - 默认限制：单文件 30 MiB、单次最多 50 个文件、批量处理后内存预算 64 MiB；可由现有图片变量调整文件与尺寸限制。
-- 未启用 OSS 时，处理后的文件写入工作目录下 `uploads/`；Compose 中对应 `/app/uploads` 命名卷 `xy_go_gin_uploads`。文件通过 `/images/...` 与 `/assets/...` 静态路由读取。
+- 未启用 OSS 时，处理后的文件写入工作目录下 `uploads/`；Compose 中对应 `/app/uploads` 命名卷 `xy_go_gin_uploads`。文件通过 `/images/...` 与 `/assets/...` 静态路由读取；静态路由经过全局请求 ID、CORS、限流等中间件，但不需要登录鉴权。
 - 未配置 OSS 时不创建 OSS 客户端，也不访问 OSS；OSS 存储失败会返回错误，不会伪装成功。
 
 ## 外部服务配置
@@ -364,6 +383,7 @@ docker compose down -v
 - 数据库访问使用参数化查询；错误响应不暴露内部堆栈或敏感信息。
 - 上传文件校验 MIME 与实际图片格式，限制文件大小、数量、尺寸和 GIF 像素，静态文件只提供存储根目录内的普通文件。
 - 生产环境应通过 HTTPS 反向代理暴露服务，并在网关层补充安全响应头与访问控制。
+
 ## 测试、构建与验证
 
 ### Go 检查
@@ -372,11 +392,24 @@ docker compose down -v
 gofmt -w app cmd tests
 go vet ./...
 go test ./...
+# -race 需要 CGO 和 C 编译器；Windows 无 gcc 时请使用 Linux 容器
 go test -race ./...
-go test -cover ./...
 ```
 
-项目目标覆盖率不低于 80%。无 libvips 的普通构建会使用明确的不可用处理器；完整图片处理验证应在 Linux 环境安装 libvips 并使用 `-tags=libvips`。
+Linux 容器中执行 race：
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src golang:1.26-bookworm go test -race ./...
+```
+
+项目测试位于外部 `tests/` 包，`go test -cover ./...` 对测试包会显示 `[no statements]`，不能作为代码覆盖率依据。按被测包指定 `-coverpkg`：
+
+```bash
+go test -count=1 -cover -coverpkg=github.com/nixwai/xy-go-gin-server/app/module/upload -coverprofile=coverage.out ./tests/module/upload
+go tool cover -func=coverage.out
+```
+
+项目目标覆盖率不低于 80%；需区分本次新增逻辑与既有包基线。无 libvips 的普通构建会使用明确的不可用处理器；完整图片处理验证应在 Linux 环境安装 libvips 并使用 `-tags=libvips`。
 
 ### Docker 验证
 
@@ -414,7 +447,7 @@ MySQL 官方镜像只在数据卷为空时初始化用户和密码。已有 `xy_
 
 ### `go run ./cmd/migrate` 或 `go run ./cmd/admin-init` 读不到 `.env`？
 
-这两个命令按现有实现直接读取进程环境变量，不加载 dotenv 文件。请在 shell 中导出 `DB_*` 或 `MYSQL_MIGRATE_URL`；`admin-init` 需要 `MYSQL_DSN`。Compose 会在内部生成这些连接配置。
+这两个命令按现有实现直接读取进程环境变量，不加载 dotenv 文件。请在 shell 中导出 `DB_*` 或 `MYSQL_MIGRATE_URL`；`admin-init` 优先读取 `MYSQL_DSN`，未设置时可由 `DB_*` 生成。Compose 会在内部生成这些连接配置。
 
 ### 上传返回 libvips 不可用或上传失败？
 

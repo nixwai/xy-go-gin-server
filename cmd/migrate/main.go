@@ -4,10 +4,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/mysql"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
-	"os"
+	"github.com/nixwai/xy-go-gin-server/app/config"
 )
 
 func main() {
@@ -50,6 +52,6 @@ func buildURLFromEnv() string {
 	if host == "" || port == "" || user == "" || database == "" {
 		return ""
 	}
-	return fmt.Sprintf("mysql://%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=true&loc=UTC", user, password, host, port, database)
+	return config.MySQLMigrateURL(user, password, host, port, database)
 }
 func fail(err error) { fmt.Fprintln(os.Stderr, err); os.Exit(1) }

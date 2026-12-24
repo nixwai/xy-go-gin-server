@@ -1,3 +1,7 @@
+x-go-build: &go-build
+  context: .
+  dockerfile: Dockerfile
+
 services:
   mysql:
     image: mysql:8.4
@@ -26,6 +30,7 @@ services:
 
   migrate:
     image: xy-go-gin-server:local
+    build: *go-build
     restart: "no"
     environment:
       TZ: ${TZ:-Asia/Shanghai}
@@ -43,9 +48,7 @@ services:
 
   app:
     image: xy-go-gin-server:local
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: *go-build
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Asia/Shanghai}
@@ -92,6 +95,7 @@ services:
 
   admin-init:
     image: xy-go-gin-server:local
+    build: *go-build
     profiles: ["tools"]
     restart: "no"
     stdin_open: true
@@ -104,7 +108,7 @@ services:
       DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required in .env}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
       DB_DATABASE: ${DB_DATABASE:?DB_DATABASE is required in .env}
-      MYSQL_DSN: "${DB_USERNAME}:${DB_PASSWORD}@tcp(mysql:3306)/${DB_DATABASE}?charset=utf8mb4&parseTime=True&loc=Local"
+      MYSQL_DSN: "${DB_USERNAME}:${DB_PASSWORD}@tcp(mysql:3306)/${DB_DATABASE}?charset=utf8mb4&parseTime=True&loc=UTC"
     depends_on:
       mysql:
         condition: service_healthy

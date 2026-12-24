@@ -113,8 +113,6 @@ func (s *LocalStorage) FileServer() http.Handler {
 	if s == nil || s.root == "" {
 		return nil
 	}
-	filesystem := http.Dir(s.root)
-	files := http.FileServer(filesystem)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.NotFound(w, r)
@@ -129,18 +127,24 @@ func (s *LocalStorage) FileServer() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		file, err := filesystem.Open(cleaned)
+		root, err := os.OpenRoot(s.root)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		info, statErr := file.Stat()
-		_ = file.Close()
-		if statErr != nil || info.IsDir() {
+		defer root.Close()
+		file, err := root.Open(strings.TrimPrefix(cleaned, "/"))
+		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		files.ServeHTTP(w, r)
+		defer file.Close()
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 	})
 }
 

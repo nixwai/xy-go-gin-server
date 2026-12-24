@@ -70,14 +70,14 @@ func New(deps *bootstrap.Deps) (*bootstrap.Application, error) {
 	_ = categoryStore
 
 	engine := gin.New()
+	engine.Use(gin.Recovery(), middleware.RequestID(), ginext.JSONBodyLimit(deps.Config.App.JSONBodyLimit), middleware.RateLimit(deps.Config.Throttler.TTL, deps.Config.Throttler.Limit, time.Now))
+	engine.Use(cors(deps.Config.CORS.Origins))
 	if localFiles := uploadService.LocalFileServer(); localFiles != nil {
 		engine.GET("/images/*filepath", gin.WrapH(localFiles))
 		engine.HEAD("/images/*filepath", gin.WrapH(localFiles))
 		engine.GET("/assets/*filepath", gin.WrapH(localFiles))
 		engine.HEAD("/assets/*filepath", gin.WrapH(localFiles))
 	}
-	engine.Use(gin.Recovery(), middleware.RequestID(), ginext.JSONBodyLimit(deps.Config.App.JSONBodyLimit), middleware.RateLimit(deps.Config.Throttler.TTL, deps.Config.Throttler.Limit, time.Now))
-	engine.Use(cors(deps.Config.CORS.Origins))
 	api := engine.Group("/" + strings.Trim(deps.Config.App.GlobalPrefix, "/"))
 	if deps.Config.Swagger.Enabled {
 		api.GET("/docs-json", func(c *gin.Context) { c.File("docs/openapi.yaml") })

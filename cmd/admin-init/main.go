@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nixwai/xy-go-gin-server/app/config"
 	"github.com/nixwai/xy-go-gin-server/app/database"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/security"
@@ -37,7 +38,12 @@ func main() {
 	}
 	dsn := os.Getenv("MYSQL_DSN")
 	if dsn == "" {
-		fail(fmt.Errorf("MYSQL_DSN is required"))
+		host, port := os.Getenv("DB_HOST"), os.Getenv("DB_PORT")
+		username, database := os.Getenv("DB_USERNAME"), os.Getenv("DB_DATABASE")
+		if host == "" || port == "" || username == "" || database == "" {
+			fail(errors.New("MYSQL_DSN or DB_HOST/DB_PORT/DB_USERNAME/DB_DATABASE is required"))
+		}
+		dsn = config.MySQLDSN(username, os.Getenv("DB_PASSWORD"), host, port, database)
 	}
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	if err != nil {
