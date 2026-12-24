@@ -185,7 +185,7 @@ docker compose --profile tools run --rm admin-init
 docker compose up -d mysql
 ```
 
-启动 HTTP 服务：
+在项目根目录启动 HTTP 服务：
 
 ```bash
 go run ./cmd/server
@@ -201,28 +201,28 @@ go run -tags=libvips ./cmd/server
 
 未安装 libvips 或未带构建标签时，上传会返回明确的 libvips 不可用错误，不会伪造上传成功。
 
-#### 非 Docker 的 dotenv 差异
-
-- `cmd/server` 通过 `app/config` 加载配置：进程环境变量 > `.env` / `.env.development` / `.env.development.local` > `config/config.yaml` 默认值。`NODE_ENV=production` 时不读取 `.env`，且必须通过进程环境提供 `DB_*`。
-- `cmd/migrate` 和 `cmd/admin-init` 直接读取进程环境变量，不自动加载 `.env`。
-- `cmd/migrate` 直接由 `DB_HOST`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD`、`DB_DATABASE` 内部组装迁移连接，并对 URL 中的用户名和密码做一次编码，使 `%`、`+` 等特殊字符保持原始口令语义；不需要额外配置迁移专用 URL。
-- `cmd/admin-init` 优先使用 `MYSQL_DSN`；未设置时可由现有 `DB_*` 内部生成 go-sql-driver DSN，不需要新增数据库变量。`MYSQL_DSN` 中的密码是原始值，不要再做 URL 编码。
-
-推荐先导出 `DB_*` 后直接运行 `go run ./cmd/admin-init`，由程序内部生成 DSN。若需显式设置 `MYSQL_DSN`，请从已有 `DB_*` 构造，避免在双引号中直接写入口令而被 shell 展开（含 `$` 的口令尤其注意）；手写 DSN 字面量时应使用单引号。
-
-Linux/macOS（先导出 `DB_*`）：
+在项目根目录执行数据库迁移：
 
 ```bash
-MYSQL_DSN="${DB_USERNAME}:${DB_PASSWORD}@tcp(${DB_HOST}:${DB_PORT})/${DB_DATABASE}?charset=utf8mb4&parseTime=True&loc=UTC" \
-  go run ./cmd/admin-init
+go run ./cmd/migrate up
 ```
 
-Windows PowerShell（先设置 `DB_*` 环境变量）：
+在项目根目录执行管理员初始化：
 
-```powershell
-$env:MYSQL_DSN = "${env:DB_USERNAME}:${env:DB_PASSWORD}@tcp(${env:DB_HOST}:${env:DB_PORT})/${env:DB_DATABASE}?charset=utf8mb4&parseTime=True&loc=UTC"
+```bash
 go run ./cmd/admin-init
 ```
+
+`cmd/migrate` 和 `cmd/admin-init` 启动时会自动读取当前工作目录的 `.env`，不需要手动导出 `DB_*`；进程环境变量优先于 `.env`。`.env` 缺失时加载本身不报错，解析错误会明确失败；若最终缺少所需数据库变量，命令仍会按现有错误提示失败。请在项目根目录执行，以使用当前目录的 `.env` 和 `migrations/`。
+
+#### 非 Docker 的 dotenv 加载规则
+
+- `cmd/server` 通过 `app/config` 加载配置：进程环境变量 > `.env` / `.env.development` / `.env.development.local` > `config/config.yaml` 默认值；`NODE_ENV=test` 时读取 `.env.test` / `.env.test.local`。`NODE_ENV=production` 时不读取 `.env`，且必须通过进程环境提供 `DB_*`。
+- `cmd/migrate` 和 `cmd/admin-init` 启动时调用 `config.LoadDotEnv`，只读取当前工作目录 `.env`，不读取 `.env.development` 等其他 dotenv 文件；已存在的进程环境变量不会被覆盖。
+- `cmd/migrate` 直接由 `DB_HOST`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD`、`DB_DATABASE` 内部组装迁移连接，并对 URL 中的用户名和密码做一次编码，使 `%`、`+` 等特殊字符保持原始口令语义；不读取 `MYSQL_MIGRATE_URL`。
+- `cmd/admin-init` 优先使用 `MYSQL_DSN`；未设置时由现有 `DB_*` 内部生成 go-sql-driver DSN，不需要新增数据库变量。`MYSQL_DSN` 中的密码是原始值，不要再做 URL 编码。
+
+若显式设置 `MYSQL_DSN`，请从已有 `DB_*` 构造，避免在双引号中直接写入口令而被 shell 展开（含 `$` 的口令尤其注意）；手写 DSN 字面量时应使用单引号。`MYSQL_DSN` 可来自进程环境变量或当前目录 `.env`，进程环境变量优先。
 
 ## 项目目录
 
@@ -269,9 +269,9 @@ AGENTS.md          项目开发规范
 
 `.env.example` 包含全部现有配置项及注释。配置优先级：
 
-1. 进程环境变量（包括 Compose 注入的 `environment`）。
-2. `cmd/server` 在非生产环境读取的 dotenv 文件：`.env`、`.env.development`、`.env.development.local`；`NODE_ENV=test` 时读取 `.env.test`、`.env.test.local`。
-3. `config/config.yaml` 默认值。
+1. 进程环境变量（包括 Compose 注入的 `environment`），不会被 dotenv 文件覆盖。
+2. dotenv 文件：`cmd/server` 在非生产环境读取 `.env`、`.env.development`、`.env.development.local`（`NODE_ENV=test` 时读取 `.env.test`、`.env.test.local`）；`cmd/migrate` 与 `cmd/admin-init` 只读取当前工作目录 `.env`。
+3. `config/config.yaml` 默认值（仅 `cmd/server` 使用）。
 
 主要配置分组：
 
@@ -287,7 +287,7 @@ AGENTS.md          项目开发规范
 | 对象存储 | `OSS_REGION`、`OSS_BUCKET`、`OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`、`OSS_PUBLIC_BASE_URL` | 四项凭据齐全时启用 OSS，否则使用本地存储 |
 | 图片 | `IMAGE_QUALITY`、`IMAGE_MAX_WIDTH`、`IMAGE_MAX_HEIGHT`、`IMAGE_MAX_FILE_SIZE`、`IMAGE_MAX_FILES` | 质量、最大宽高、单文件上限与单次文件数 |
 
-Compose 额外支持可选 `TZ`（默认 `Asia/Shanghai`）；`admin-init` 的 `MYSQL_DSN` 由 Compose 在内部根据 `DB_*` 生成，不需要写入 `.env`。
+Compose 额外支持可选 `TZ`（默认 `Asia/Shanghai`）；Compose 会在容器内根据 `DB_*` 生成 `MYSQL_DSN`，不需要写入 `.env`。非 Docker 直接运行 `cmd/admin-init` 时会自动读取当前目录 `.env`，也可通过进程环境变量提供 `MYSQL_DSN` 或 `DB_*`。
 
 ## API 文档与健康检查
 
@@ -471,9 +471,9 @@ Compose 要求 `DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET`、`A
 
 MySQL 官方镜像只在数据卷为空时初始化用户和密码。已有 `xy_go_gin_mysql_data` 卷时，修改 `.env` 不会更新已有账号；请通过 SQL 修改，或在确认可删除数据后执行 `docker compose down -v` 重新初始化。
 
-### `go run ./cmd/migrate` 或 `go run ./cmd/admin-init` 读不到 `.env`？
+### `go run ./cmd/migrate` 或 `go run ./cmd/admin-init` 如何使用 `.env`？
 
-这两个命令按现有实现直接读取进程环境变量，不加载 dotenv 文件。请在 shell 中导出 `DB_*`；`admin-init` 优先读取 `MYSQL_DSN`，未设置时可由 `DB_*` 生成。Compose 会在内部生成这些连接配置。
+这两个命令启动时会自动读取当前工作目录的 `.env`，已存在的进程环境变量优先，不需要手动导出 `DB_*`；`.env` 缺失时加载本身不报错，解析错误会明确失败，缺少所需数据库变量时仍会按现有逻辑报错。`cmd/migrate` 使用 `DB_*` 内部构造连接并忽略 `MYSQL_MIGRATE_URL`；`cmd/admin-init` 优先读取 `MYSQL_DSN`，未设置时由 `DB_*` 构造 DSN。Compose 会在容器内注入对应连接配置。
 
 ### 上传返回 libvips 不可用或上传失败？
 

@@ -17,6 +17,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: go run ./cmd/migrate [up|down]")
 		os.Exit(2)
 	}
+	if err := config.LoadDotEnv(); err != nil {
+		fail(err)
+	}
 	url, err := config.MySQLMigrateURLFromEnv(os.Getenv)
 	if err != nil {
 		fail(err)

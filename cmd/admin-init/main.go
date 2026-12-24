@@ -22,6 +22,9 @@ import (
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{3,64}$`)
 
 func main() {
+	if err := config.LoadDotEnv(); err != nil {
+		fail(err)
+	}
 	reader := bufio.NewReader(os.Stdin)
 	username := strings.TrimSpace(prompt(reader, "管理员用户名: "))
 	if !usernamePattern.MatchString(username) {
