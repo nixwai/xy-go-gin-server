@@ -1,0 +1,136 @@
+//go:build !libvips || !cgo
+
+package upload_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/nixwai/xy-go-gin-server/app/module/upload"
+)
+
+type processor struct{}
+
+func (processor) Process(_ context.Context, file upload.File, _ upload.ProcessOptions) (upload.ProcessedImage, error) {
+	return upload.ProcessedImage{
+		Buffer:    append([]byte(nil), file.Buffer...),
+		MIMEType:  file.MIMEType,
+		Extension: "png",
+		Width:     10,
+		Height:    20,
+	}, nil
+}
+
+type storage struct {
+	mu      sync.Mutex
+	objects map[string][]byte
+	deleted []string
+	failOn  string
+}
+
+func (s *storage) Put(_ context.Context, key string, content []byte, _ string) (upload.StoredObject, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failOn != "" && strings.Contains(string(content), s.failOn) {
+		return upload.StoredObject{}, errors.New("storage failed")
+	}
+	if s.objects == nil {
+		s.objects = make(map[string][]byte)
+	}
+	s.objects[key] = append([]byte(nil), content...)
+	return upload.StoredObject{StorageKey: key}, nil
+}
+
+func (s *storage) Delete(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deleted = append(s.deleted, key)
+	delete(s.objects, key)
+	return nil
+}
+
+func newService(t *testing.T, store *storage) *upload.Service {
+	t.Helper()
+	service, err := upload.NewService(upload.Options{
+		Quality:        75,
+		MaxWidth:       100,
+		MaxHeight:      100,
+		MaxFileSize:    1024,
+		MaxFiles:       3,
+		MemoryBudget:   2048,
+		Concurrency:    2,
+		GIFInputPixels: 1000,
+		PublicBaseURL:  "https://cdn.example.test/resources",
+	}, store, processor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
+func TestUploadImageUsesConfiguredPrefixAndPublishesOnlyAfterStorage(t *testing.T) {
+	store := &storage{}
+	service := newService(t, store)
+	image, err := service.UploadImage(context.Background(), upload.File{
+		OriginalName: "folder/photo.png",
+		MIMEType:     "image/png",
+		Buffer:       []byte("ok"),
+		Size:         2,
+	}, "asset", "assets/1/2", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(image.StorageKey, "assets/1/2/") || image.MIMEType != "image/png" || image.Width != 10 || image.Height != 20 {
+		t.Fatalf("unexpected image: %+v", image)
+	}
+	if got := service.PublicURL(image.StorageKey); !strings.HasPrefix(got, "https://cdn.example.test/resources/assets/1/2/") {
+		t.Fatalf("unexpected public URL: %s", got)
+	}
+}
+
+func TestBatchUploadPreservesOrderAndReturnsPartialFailures(t *testing.T) {
+	store := &storage{failOn: "bad"}
+	service := newService(t, store)
+	result, err := service.BatchUploadImages(context.Background(), []upload.File{
+		{OriginalName: "one.png", MIMEType: "image/png", Buffer: []byte("one")},
+		{OriginalName: "bad.png", MIMEType: "image/png", Buffer: []byte("bad")},
+		{OriginalName: "three.png", MIMEType: "image/png", Buffer: []byte("three")},
+	}, "asset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.TotalCount != 3 || result.SuccessCount != 2 || len(result.Failed) != 1 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if result.Failed[0].Filename != "bad.png" || len(result.Success) != 2 {
+		t.Fatalf("unexpected failures: %+v", result.Failed)
+	}
+}
+
+func TestServiceRejectsEmptyBatchBeforeStorage(t *testing.T) {
+	store := &storage{}
+	service := newService(t, store)
+	if _, err := service.BatchUploadImages(context.Background(), nil, "asset"); err == nil {
+		t.Fatal("expected empty batch error")
+	}
+	if len(store.objects) != 0 {
+		t.Fatal("storage should not be called")
+	}
+}
+
+func TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag(t *testing.T) {
+	if err := upload.ErrLibvipsUnavailable; err == nil {
+		t.Fatal("expected explicit libvips error")
+	}
+	service, err := upload.NewService(upload.DefaultOptions(), &storage{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.UploadImage(context.Background(), upload.File{MIMEType: "image/png", Buffer: []byte("data")}, "asset", "assets", true)
+	if !errors.Is(err, upload.ErrLibvipsUnavailable) {
+		t.Fatalf("expected libvips error, got %v", err)
+	}
+}

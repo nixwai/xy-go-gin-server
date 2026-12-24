@@ -1,0 +1,40 @@
+app:
+  environment: development
+  port: 3000
+  globalPrefix: api
+  jsonBodyLimit: 2113536
+cors:
+  origins: []
+database:
+  enabled: true
+  host: localhost
+  port: 3306
+  username: root
+  password: ''
+  database: app
+jwt:
+  secret: ''
+  accessTokenExpiresIn: 15m
+  refreshTokenExpiresIn: 7d
+wechat:
+  enabled: false
+  appId: ''
+  appSecret: ''
+swagger:
+  enabled: true
+  path: docs
+oss:
+  region: ''
+  bucket: ''
+  accessKeyId: ''
+  accessKeySecret: ''
+  publicBaseUrl: ''
+image:
+  quality: 75
+  maxWidth: 3840
+  maxHeight: 2160
+  maxFileSize: 31457280
+  maxFiles: 50
+throttler:
+  ttl: 60000
+  limit: 100
