@@ -44,7 +44,15 @@ func New(deps *bootstrap.Deps) (*bootstrap.Application, error) {
 	passwordHasher := admin.PasswordHasherFuncs{HashFunc: security.HashPassword, VerifyFunc: security.VerifyPassword}
 	adminService := admin.NewService(deps.DB, admin.Dependencies{Roles: roleService, Passwords: passwordHasher, Transport: deps.PasswordTransport, Audit: auditService})
 	userService := user.NewService(deps.DB, auditService)
-	authService, err := auth.NewService(auth.Options{JWTSecret: deps.Config.JWT.Secret, JWTIssuer: "xy-go-gin-server", AccessTokenTTL: deps.Config.JWT.AccessTTL, RefreshTokenTTL: deps.Config.JWT.RefreshTTL, NodeEnv: deps.Config.App.Environment, Admins: adminService, Users: userService, PasswordTransport: deps.PasswordTransport, DB: deps.DB})
+	var wechatProvider auth.WechatProvider
+	if deps.Config.Wechat.Enabled {
+		provider, providerErr := auth.NewHTTPWechatProvider(auth.WechatOptions{AppID: deps.Config.Wechat.AppID, AppSecret: deps.Config.Wechat.AppSecret})
+		if providerErr != nil {
+			return nil, fmt.Errorf("create wechat provider: %w", providerErr)
+		}
+		wechatProvider = provider
+	}
+	authService, err := auth.NewService(auth.Options{JWTSecret: deps.Config.JWT.Secret, JWTIssuer: "xy-go-gin-server", AccessTokenTTL: deps.Config.JWT.AccessTTL, RefreshTokenTTL: deps.Config.JWT.RefreshTTL, NodeEnv: deps.Config.App.Environment, Admins: adminService, Users: userService, Wechat: wechatProvider, PasswordTransport: deps.PasswordTransport, DB: deps.DB})
 	if err != nil {
 		return nil, fmt.Errorf("create auth service: %w", err)
 	}
@@ -64,11 +72,19 @@ func New(deps *bootstrap.Deps) (*bootstrap.Application, error) {
 	engine := gin.New()
 	engine.Use(gin.Recovery(), middleware.RequestID(), ginext.JSONBodyLimit(deps.Config.App.JSONBodyLimit), middleware.RateLimit(deps.Config.Throttler.TTL, deps.Config.Throttler.Limit, time.Now))
 	engine.Use(cors(deps.Config.CORS.Origins))
+	if localFiles := uploadService.LocalFileServer(); localFiles != nil {
+		engine.GET("/images/*filepath", gin.WrapH(localFiles))
+		engine.HEAD("/images/*filepath", gin.WrapH(localFiles))
+		engine.GET("/assets/*filepath", gin.WrapH(localFiles))
+		engine.HEAD("/assets/*filepath", gin.WrapH(localFiles))
+	}
 	api := engine.Group("/" + strings.Trim(deps.Config.App.GlobalPrefix, "/"))
-	api.GET("/docs-json", func(c *gin.Context) { c.File("docs/openapi.yaml") })
-	api.GET("/docs", func(c *gin.Context) {
-		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte("<!doctype html><html><head><title>API Docs</title><link rel=\"stylesheet\" href=\"https://unpkg.com/swagger-ui-dist@5/swagger-ui.css\"></head><body><div id=\"swagger-ui\"></div><script src=\"https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js\"></script><script>window.onload=function(){SwaggerUIBundle({url:\"/"+strings.Trim(deps.Config.App.GlobalPrefix, "/")+"/docs-json\",dom_id:\"#swagger-ui\"})}</script></body></html>"))
-	})
+	if deps.Config.Swagger.Enabled {
+		api.GET("/docs-json", func(c *gin.Context) { c.File("docs/openapi.yaml") })
+		api.GET("/docs", func(c *gin.Context) {
+			c.Data(http.StatusOK, "text/html; charset=utf-8", []byte("<!doctype html><html><head><title>API Docs</title><link rel=\"stylesheet\" href=\"https://unpkg.com/swagger-ui-dist@5/swagger-ui.css\"></head><body><div id=\"swagger-ui\"></div><script src=\"https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js\"></script><script>window.onload=function(){SwaggerUIBundle({url:\"/"+strings.Trim(deps.Config.App.GlobalPrefix, "/")+"/docs-json\",dom_id:\"#swagger-ui\"})}</script></body></html>"))
+		})
+	}
 	(&health.Service{Environment: deps.Config.App.Environment, DB: deps.DB, DatabaseEnabled: deps.Config.Database.Enabled}).Register(api)
 	auth.Register(api, authService)
 	admin.RegisterRoutes(api, adminService, authorizationService, guard)
@@ -112,12 +128,22 @@ func adminNameResolver(service *admin.Service) article.AdminNameResolver {
 
 func newUploadService(deps *bootstrap.Deps) (*upload.Service, error) {
 	options := upload.Options{Quality: deps.Config.Image.Quality, MaxWidth: deps.Config.Image.MaxWidth, MaxHeight: deps.Config.Image.MaxHeight, MaxFileSize: deps.Config.Image.MaxFileSize, MaxFiles: deps.Config.Image.MaxFiles, PublicBaseURL: deps.Config.OSS.PublicBaseURL, OSSRegion: deps.Config.OSS.Region, OSSBucket: deps.Config.OSS.Bucket}
-	var storage upload.ObjectStorage = upload.UnavailableStorage{}
 	if deps.Config.App.Environment == "test" {
-		storage = upload.NewMemoryStorage()
+		return upload.NewService(options, upload.NewMemoryStorage(), nil)
 	}
-	if deps.Config.OSS.Region != "" && deps.Config.OSS.Bucket != "" && deps.Config.OSS.AccessKeyID != "" && deps.Config.OSS.AccessKeySecret != "" {
-		storage, _ = upload.NewAliOSSStorage(upload.OSSConfig{Region: deps.Config.OSS.Region, Bucket: deps.Config.OSS.Bucket, AccessKeyID: deps.Config.OSS.AccessKeyID, AccessKeySecret: deps.Config.OSS.AccessKeySecret, PublicBaseURL: deps.Config.OSS.PublicBaseURL})
+	if strings.TrimSpace(deps.Config.OSS.Region) != "" && strings.TrimSpace(deps.Config.OSS.Bucket) != "" && strings.TrimSpace(deps.Config.OSS.AccessKeyID) != "" && strings.TrimSpace(deps.Config.OSS.AccessKeySecret) != "" {
+		storage, err := upload.NewAliOSSStorage(upload.OSSConfig{Region: deps.Config.OSS.Region, Bucket: deps.Config.OSS.Bucket, AccessKeyID: deps.Config.OSS.AccessKeyID, AccessKeySecret: deps.Config.OSS.AccessKeySecret, PublicBaseURL: deps.Config.OSS.PublicBaseURL})
+		if err != nil {
+			return nil, fmt.Errorf("configure OSS storage: %w", err)
+		}
+		return upload.NewService(options, storage, nil)
+	}
+	storage, err := upload.NewLocalStorage(upload.DefaultLocalStorageDir)
+	if err != nil {
+		return nil, fmt.Errorf("configure local upload storage: %w", err)
+	}
+	if strings.TrimSpace(options.PublicBaseURL) == "" {
+		options.PublicBaseURL = "/"
 	}
 	return upload.NewService(options, storage, nil)
 }

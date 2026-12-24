@@ -4,10 +4,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/mysql"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
-	"os"
+	"github.com/nixwai/xy-go-gin-server/app/config"
 )
 
 func main() {
@@ -15,12 +17,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: go run ./cmd/migrate [up|down]")
 		os.Exit(2)
 	}
-	url := os.Getenv("MYSQL_MIGRATE_URL")
-	if url == "" {
-		url = buildURLFromEnv()
+	if err := config.LoadDotEnv(); err != nil {
+		fail(err)
 	}
-	if url == "" {
-		fail(errors.New("MYSQL_MIGRATE_URL is required"))
+	url, err := config.MySQLMigrateURLFromEnv(os.Getenv)
+	if err != nil {
+		fail(err)
 	}
 	m, err := migrate.New("file://migrations", url)
 	if err != nil {
@@ -41,15 +43,5 @@ func main() {
 	}
 	fmt.Println("migration completed")
 }
-func buildURLFromEnv() string {
-	host := os.Getenv("DB_HOST")
-	port := os.Getenv("DB_PORT")
-	user := os.Getenv("DB_USERNAME")
-	password := os.Getenv("DB_PASSWORD")
-	database := os.Getenv("DB_DATABASE")
-	if host == "" || port == "" || user == "" || database == "" {
-		return ""
-	}
-	return fmt.Sprintf("mysql://%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=true&loc=UTC", user, password, host, port, database)
-}
+
 func fail(err error) { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
