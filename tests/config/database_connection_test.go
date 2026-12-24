@@ -54,7 +54,7 @@ func TestDatabaseConnectionBuildersPreserveSpecialPasswords(t *testing.T) {
 	}
 }
 
-func TestConfigLoadBuildsEncodedMigrateURLAndRawAppDSN(t *testing.T) {
+func TestConfigLoadBuildsRawAppDSN(t *testing.T) {
 	const password = "p@ss:word/with?all#chars&eq=and%2B+space "
 	env := testEnvironment(t)
 	env["DB_HOST"] = "mysql"
@@ -74,15 +74,44 @@ func TestConfigLoadBuildsEncodedMigrateURLAndRawAppDSN(t *testing.T) {
 	if parsedDSN.Passwd != password || parsedDSN.Loc.String() != "UTC" {
 		t.Fatalf("app DSN password/loc = %q/%v", parsedDSN.Passwd, parsedDSN.Loc)
 	}
-	parsedMigrate, err := mysqlDriver.ParseDSN(strings.TrimPrefix(cfg.Database.MigrateURL, "mysql://"))
-	if err != nil {
-		t.Fatalf("migrate URL parse: %v", err)
+}
+
+func TestMigrateURLFromEnvUsesDBConfigAndIgnoresRemovedMigrateURL(t *testing.T) {
+	const password = "p+ss%word@:/?#&eq=and%2B"
+	values := map[string]string{
+		"MYSQL_MIGRATE_URL": "mysql://ignored:ignored@tcp(wrong:1234)/wrong",
+		"DB_HOST":           "mysql",
+		"DB_PORT":           "3306",
+		"DB_USERNAME":       "xy_app",
+		"DB_PASSWORD":       password,
+		"DB_DATABASE":       "app",
 	}
-	decoded, err := url.QueryUnescape(parsedMigrate.Passwd)
+	migrateURL, err := config.MySQLMigrateURLFromEnv(func(key string) string { return values[key] })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoded != password || parsedMigrate.Loc.String() != "UTC" {
-		t.Fatalf("migrate password/loc = %q/%v", decoded, parsedMigrate.Loc)
+	if strings.Contains(migrateURL, "wrong") {
+		t.Fatal("migrate URL must be built from DB_* instead of MYSQL_MIGRATE_URL")
+	}
+	parsed, err := mysqlDriver.ParseDSN(strings.TrimPrefix(migrateURL, "mysql://"))
+	if err != nil {
+		t.Fatalf("migrate ParseDSN: %v", err)
+	}
+	decoded, err := url.QueryUnescape(parsed.Passwd)
+	if err != nil {
+		t.Fatalf("QueryUnescape: %v", err)
+	}
+	if decoded != password || parsed.User != "xy_app" || parsed.Addr != "mysql:3306" || parsed.DBName != "app" || parsed.Loc.String() != "UTC" {
+		t.Fatal("migrate URL does not preserve DB_* connection values")
+	}
+}
+
+func TestMigrateURLFromEnvRequiresDBVariables(t *testing.T) {
+	values := map[string]string{
+		"MYSQL_MIGRATE_URL": "mysql://ignored:ignored@tcp(wrong:3306)/wrong",
+	}
+	_, err := config.MySQLMigrateURLFromEnv(func(key string) string { return values[key] })
+	if err == nil || !strings.Contains(err.Error(), "DB_HOST") || strings.Contains(err.Error(), "MYSQL_MIGRATE_URL") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

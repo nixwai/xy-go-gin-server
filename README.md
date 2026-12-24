@@ -203,8 +203,8 @@ go run -tags=libvips ./cmd/server
 
 - `cmd/server` 通过 `app/config` 加载配置：进程环境变量 > `.env` / `.env.development` / `.env.development.local` > `config/config.yaml` 默认值。`NODE_ENV=production` 时不读取 `.env`，且必须通过进程环境提供 `DB_*`。
 - `cmd/migrate` 和 `cmd/admin-init` 直接读取进程环境变量，不自动加载 `.env`。
-- `cmd/migrate` 优先使用 `MYSQL_MIGRATE_URL`；未设置时由 `DB_HOST`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD`、`DB_DATABASE` 组装连接，并对 URL 中的用户名和密码做一次编码，使 `%`、`+` 等特殊字符保持原始口令语义。
-- `cmd/admin-init` 优先使用 `MYSQL_DSN`；未设置时可由现有 `DB_*` 内部生成 go-sql-driver DSN，不需要新增数据库变量。`MYSQL_DSN` 中的密码是原始值，不要再做 URL 编码；`MYSQL_MIGRATE_URL` 若手工填写则需对用户名/密码做 URL 编码。
+- `cmd/migrate` 直接由 `DB_HOST`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD`、`DB_DATABASE` 内部组装迁移连接，并对 URL 中的用户名和密码做一次编码，使 `%`、`+` 等特殊字符保持原始口令语义；不需要额外配置迁移专用 URL。
+- `cmd/admin-init` 优先使用 `MYSQL_DSN`；未设置时可由现有 `DB_*` 内部生成 go-sql-driver DSN，不需要新增数据库变量。`MYSQL_DSN` 中的密码是原始值，不要再做 URL 编码。
 
 推荐先导出 `DB_*` 后直接运行 `go run ./cmd/admin-init`，由程序内部生成 DSN。若需显式设置 `MYSQL_DSN`，请从已有 `DB_*` 构造，避免在双引号中直接写入口令而被 shell 展开（含 `$` 的口令尤其注意）；手写 DSN 字面量时应使用单引号。
 
@@ -470,7 +470,7 @@ MySQL 官方镜像只在数据卷为空时初始化用户和密码。已有 `xy_
 
 ### `go run ./cmd/migrate` 或 `go run ./cmd/admin-init` 读不到 `.env`？
 
-这两个命令按现有实现直接读取进程环境变量，不加载 dotenv 文件。请在 shell 中导出 `DB_*` 或 `MYSQL_MIGRATE_URL`；`admin-init` 优先读取 `MYSQL_DSN`，未设置时可由 `DB_*` 生成。Compose 会在内部生成这些连接配置。
+这两个命令按现有实现直接读取进程环境变量，不加载 dotenv 文件。请在 shell 中导出 `DB_*`；`admin-init` 优先读取 `MYSQL_DSN`，未设置时可由 `DB_*` 生成。Compose 会在内部生成这些连接配置。
 
 ### 上传返回 libvips 不可用或上传失败？
 

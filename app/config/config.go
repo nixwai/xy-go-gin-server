@@ -39,14 +39,13 @@ type AppConfig struct {
 }
 type CORSConfig struct{ Origins []string }
 type DatabaseConfig struct {
-	Enabled    bool
-	Host       string
-	Port       int
-	Username   string
-	Password   string
-	Database   string
-	DSN        string
-	MigrateURL string
+	Enabled  bool
+	Host     string
+	Port     int
+	Username string
+	Password string
+	Database string
+	DSN      string
 }
 type JWTConfig struct {
 	Secret     string
@@ -150,7 +149,6 @@ func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 	if cfg.Database.Host != "" && cfg.Database.Username != "" && cfg.Database.Database != "" {
 		port := strconv.Itoa(cfg.Database.Port)
 		cfg.Database.DSN = MySQLDSN(cfg.Database.Username, cfg.Database.Password, cfg.Database.Host, port, cfg.Database.Database)
-		cfg.Database.MigrateURL = MySQLMigrateURL(cfg.Database.Username, cfg.Database.Password, cfg.Database.Host, port, cfg.Database.Database)
 	}
 	if cfg.JWT.Secret == "" || len(cfg.JWT.Secret) < 32 {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 bytes")

@@ -17,12 +17,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: go run ./cmd/migrate [up|down]")
 		os.Exit(2)
 	}
-	url := os.Getenv("MYSQL_MIGRATE_URL")
-	if url == "" {
-		url = buildURLFromEnv()
-	}
-	if url == "" {
-		fail(errors.New("MYSQL_MIGRATE_URL is required"))
+	url, err := config.MySQLMigrateURLFromEnv(os.Getenv)
+	if err != nil {
+		fail(err)
 	}
 	m, err := migrate.New("file://migrations", url)
 	if err != nil {
@@ -43,15 +40,5 @@ func main() {
 	}
 	fmt.Println("migration completed")
 }
-func buildURLFromEnv() string {
-	host := os.Getenv("DB_HOST")
-	port := os.Getenv("DB_PORT")
-	user := os.Getenv("DB_USERNAME")
-	password := os.Getenv("DB_PASSWORD")
-	database := os.Getenv("DB_DATABASE")
-	if host == "" || port == "" || user == "" || database == "" {
-		return ""
-	}
-	return config.MySQLMigrateURL(user, password, host, port, database)
-}
+
 func fail(err error) { fmt.Fprintln(os.Stderr, err); os.Exit(1) }
