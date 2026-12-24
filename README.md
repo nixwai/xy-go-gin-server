@@ -65,7 +65,7 @@ cp .env.example .env
 
 编辑 `.env`，至少替换以下关键配置：
 
-- `DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`：Compose 用它们初始化 MySQL。官方 `mysql:8.4` 镜像不允许 `MYSQL_USER=root`，因此 `DB_USERNAME` 必须是非 root 用户（示例为 `xy_app`）。
+- `DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`：Compose 用它们初始化 MySQL。`DB_USERNAME=root` 时使用 `DB_PASSWORD` 作为 root 密码，并在调用官方 `mysql:8.4` entrypoint 前移除 `MYSQL_USER`/`MYSQL_PASSWORD`，不会触发 `MYSQL_USER=root` 限制；`DB_USERNAME` 为非 root 用户（例如 `xy_app`）时仍创建普通用户并授予 `DB_DATABASE` 访问权限，root 密码同样使用 `DB_PASSWORD`。应用、迁移和管理员工具始终使用 `DB_USERNAME` + `DB_PASSWORD` 连接目标数据库。
 - `DB_PORT`：Compose 中映射到宿主机 `127.0.0.1:${DB_PORT:-3306}`；容器内固定连接 `mysql:3306`。
 - `APP_PORT`：Compose 中映射到宿主机 `127.0.0.1:${APP_PORT:-3000}`；应用容器内固定监听 3000。
 - `JWT_SECRET`：不少于 32 个字符的高熵随机密钥。
@@ -124,7 +124,9 @@ Compose 使用 `.env` 中的变量，构建本地镜像 `xy-go-gin-server:local`
 3. `app`：等待迁移成功退出后执行 `./server`，容器内端口固定 3000，宿主机默认 `127.0.0.1:3000`。
 4. `admin-init`：位于 `tools` Profile，默认 `up` 不启动。
 
-Compose 在容器内强制设置 `DB_ENABLED=true`、`DB_HOST=mysql`、`DB_PORT=3306`，并复用 `.env` 中现有 JWT、RSA、图片、限流、CORS、微信和 OSS 配置名，不要求额外填写数据库 DSN。
+Compose 在容器内强制设置 `DB_ENABLED=true`、`DB_HOST=mysql`、`DB_PORT=3306`，并复用 `.env` 中现有 JWT、RSA、图片、限流、CORS、微信和 OSS 配置名，不要求额外填写数据库 DSN 或新增 `MYSQL_*` 变量。
+
+`DB_USERNAME=root` 时，MySQL 容器入口会在调用官方 entrypoint 前移除 `MYSQL_USER` 和 `MYSQL_PASSWORD`，仅使用 `MYSQL_ROOT_PASSWORD=DB_PASSWORD` 初始化 root；非 root 时保持 `MYSQL_USER=DB_USERNAME`、`MYSQL_PASSWORD=DB_PASSWORD`、`MYSQL_ROOT_PASSWORD=DB_PASSWORD`。健康检查会按当前模式使用 root 或普通用户，通过 TCP 连接 `127.0.0.1:3306` 并查询 `DB_DATABASE`。
 
 ### 3. 服务依赖顺序
 
@@ -438,6 +440,7 @@ Remove-Item -LiteralPath $cover -Force -ErrorAction SilentlyContinue
 
 ```bash
 docker compose config
+docker compose --profile tools config
 docker compose build
 docker compose up --build
 ```
@@ -452,7 +455,7 @@ curl http://localhost:3000/api/health/ready
 curl http://localhost:3000/api/docs-json
 ```
 
-预期：`app` 以非 root 用户运行，`/app/server` 链接 `libvips.so.42`，健康检查返回 `code: 0`，OpenAPI 路由可读取契约。
+预期：`app` 以非 root 用户运行，`/app/server` 链接 `libvips.so.42`，健康检查返回 `code: 0`，OpenAPI 路由可读取契约。MySQL 健康检查在 root 模式使用 `root` + `MYSQL_ROOT_PASSWORD`，在非 root 模式使用 `MYSQL_USER` + `MYSQL_PASSWORD`，通过 TCP 验证目标数据库可查询。
 
 ## FAQ
 
@@ -460,9 +463,9 @@ curl http://localhost:3000/api/docs-json
 
 Compose 要求 `DB_DATABASE`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET`、`AUTH_RSA_PRIVATE_KEY` 非空。先复制 `.env.example` 为 `.env` 并替换占位值；进程环境变量会覆盖 `.env` 中的同名配置。
 
-### 为什么 MySQL 启动失败并提示 `MYSQL_USER=root`？
+### `DB_USERNAME=root` 时 MySQL 如何初始化？
 
-官方 `mysql:8.4` 镜像保留 `root` 用户，不允许通过 `MYSQL_USER` 再创建 `root`。将 `.env` 中 `DB_USERNAME` 改为非 root 用户（例如 `xy_app`），并确保 `DB_PASSWORD` 非空。
+官方 `mysql:8.4` 镜像不允许 `MYSQL_USER=root`，Compose 会在调用其 entrypoint 前移除 `MYSQL_USER` 和 `MYSQL_PASSWORD`，并继续将 `DB_PASSWORD` 作为 `MYSQL_ROOT_PASSWORD`；`MYSQL_DATABASE` 仍使用 `DB_DATABASE`。应用、迁移和管理员工具继续使用 `DB_USERNAME=root` 与 `DB_PASSWORD` 连接目标数据库。`DB_USERNAME` 为非 root 用户时，Compose 保持 `MYSQL_USER=DB_USERNAME`、`MYSQL_PASSWORD=DB_PASSWORD`、`MYSQL_ROOT_PASSWORD=DB_PASSWORD`，由官方 entrypoint 创建普通用户并授权目标数据库。
 
 ### 修改 `.env` 中的数据库密码后为什么不生效？
 
