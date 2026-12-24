@@ -77,10 +77,17 @@ Linux/macOS：
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | base64 | tr -d '\n'
 ```
 
-Windows PowerShell（需可用 OpenSSL，Git for Windows 自带）：
+Windows PowerShell（需可用 OpenSSL，Git for Windows 自带；DER 直接写入系统临时目录，读取后清理）：
 
 ```powershell
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER | openssl base64 -A
+$keyFile = Join-Path ([System.IO.Path]::GetTempPath()) ("xy-go-rsa-" + [guid]::NewGuid().ToString("N") + ".der")
+try {
+    & openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -outform DER -out $keyFile
+    if ($LASTEXITCODE -ne 0) { throw "openssl genpkey failed" }
+    [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($keyFile))
+} finally {
+    Remove-Item -LiteralPath $keyFile -Force -ErrorAction SilentlyContinue
+}
 ```
 
 - `WECHAT_LOGIN_ENABLED`：默认 `false`，Compose 不提供微信服务。
@@ -199,16 +206,19 @@ go run -tags=libvips ./cmd/server
 - `cmd/migrate` 优先使用 `MYSQL_MIGRATE_URL`；未设置时由 `DB_HOST`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD`、`DB_DATABASE` 组装连接，并对 URL 中的用户名和密码做一次编码，使 `%`、`+` 等特殊字符保持原始口令语义。
 - `cmd/admin-init` 优先使用 `MYSQL_DSN`；未设置时可由现有 `DB_*` 内部生成 go-sql-driver DSN，不需要新增数据库变量。`MYSQL_DSN` 中的密码是原始值，不要再做 URL 编码；`MYSQL_MIGRATE_URL` 若手工填写则需对用户名/密码做 URL 编码。
 
-Linux/macOS：
+推荐先导出 `DB_*` 后直接运行 `go run ./cmd/admin-init`，由程序内部生成 DSN。若需显式设置 `MYSQL_DSN`，请从已有 `DB_*` 构造，避免在双引号中直接写入口令而被 shell 展开（含 `$` 的口令尤其注意）；手写 DSN 字面量时应使用单引号。
+
+Linux/macOS（先导出 `DB_*`）：
 
 ```bash
-MYSQL_DSN="<DB_USERNAME>:<DB_PASSWORD>@tcp(127.0.0.1:3306)/<DB_DATABASE>?charset=utf8mb4&parseTime=True&loc=UTC" go run ./cmd/admin-init
+MYSQL_DSN="${DB_USERNAME}:${DB_PASSWORD}@tcp(${DB_HOST}:${DB_PORT})/${DB_DATABASE}?charset=utf8mb4&parseTime=True&loc=UTC" \
+  go run ./cmd/admin-init
 ```
 
-Windows PowerShell：
+Windows PowerShell（先设置 `DB_*` 环境变量）：
 
 ```powershell
-$env:MYSQL_DSN = "<DB_USERNAME>:<DB_PASSWORD>@tcp(127.0.0.1:3306)/<DB_DATABASE>?charset=utf8mb4&parseTime=True&loc=UTC"
+$env:MYSQL_DSN = "${env:DB_USERNAME}:${env:DB_PASSWORD}@tcp(${env:DB_HOST}:${env:DB_PORT})/${env:DB_DATABASE}?charset=utf8mb4&parseTime=True&loc=UTC"
 go run ./cmd/admin-init
 ```
 
@@ -402,11 +412,24 @@ Linux 容器中执行 race：
 docker run --rm -v "$PWD:/src" -w /src golang:1.26-bookworm go test -race ./...
 ```
 
-项目测试位于外部 `tests/` 包，`go test -cover ./...` 对测试包会显示 `[no statements]`，不能作为代码覆盖率依据。按被测包指定 `-coverpkg`：
+项目测试位于外部 `tests/` 包，`go test -cover ./...` 对测试包会显示 `[no statements]`，不能作为代码覆盖率依据。按被测包指定 `-coverpkg`，并将 profile 写入系统临时目录（不在仓库根目录生成文件）：
+
+Linux/macOS：
 
 ```bash
-go test -count=1 -cover -coverpkg=github.com/nixwai/xy-go-gin-server/app/module/upload -coverprofile=coverage.out ./tests/module/upload
-go tool cover -func=coverage.out
+COVERAGE_PROFILE="$(mktemp "${TMPDIR:-/tmp}/xy-go-upload-cover.XXXXXX")"
+go test -count=1 -cover -coverpkg=github.com/nixwai/xy-go-gin-server/app/module/upload -coverprofile="$COVERAGE_PROFILE" ./tests/module/upload
+go tool cover -func="$COVERAGE_PROFILE"
+rm -f "$COVERAGE_PROFILE"
+```
+
+Windows PowerShell：
+
+```powershell
+$cover = Join-Path ([System.IO.Path]::GetTempPath()) "xy-go-upload-cover-$([guid]::NewGuid().ToString('N')).out"
+go test -count=1 -cover '-coverpkg=github.com/nixwai/xy-go-gin-server/app/module/upload' "-coverprofile=$cover" ./tests/module/upload
+go tool cover "-func=$cover"
+Remove-Item -LiteralPath $cover -Force -ErrorAction SilentlyContinue
 ```
 
 项目目标覆盖率不低于 80%；需区分本次新增逻辑与既有包基线。无 libvips 的普通构建会使用明确的不可用处理器；完整图片处理验证应在 Linux 环境安装 libvips 并使用 `-tags=libvips`。
