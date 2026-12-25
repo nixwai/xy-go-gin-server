@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math/big"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +21,8 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 	"gorm.io/gorm"
 )
+
+var idPattern = regexp.MustCompile(`^[0-9]+$`)
 
 // RecordInput describes an audit event supplied by a domain consumer.
 type RecordInput struct {
@@ -39,8 +43,25 @@ type ListQuery struct {
 	Action       string `form:"action" json:"action"`
 	ResourceType string `form:"resourceType" json:"resourceType"`
 	Succeeded    *bool  `form:"succeeded" json:"succeeded"`
-	CreatedFrom  string `form:"createdFrom" json:"createdFrom"`
-	CreatedTo    string `form:"createdTo" json:"createdTo"`
+	CreatedFrom  string `form:"createdFrom" query:"nonempty" json:"createdFrom"`
+	CreatedTo    string `form:"createdTo" query:"nonempty" json:"createdTo"`
+}
+
+// Validate checks the audit list query boundary.
+func (q ListQuery) Validate() error {
+	if len(q.Cursor) > 0 && len(q.Cursor) > 2048 {
+		return response.New(response.CodeBadRequest, "游标格式不正确")
+	}
+	if len([]rune(q.ActorAdminID)) > 64 || len([]rune(q.TargetID)) > 64 || len([]rune(q.Action)) > 64 || len([]rune(q.ResourceType)) > 64 {
+		return response.New(response.CodeBadRequest, "查询参数过长")
+	}
+	if q.CreatedFrom != "" && !ginext.ValidateISO8601(q.CreatedFrom, false) {
+		return response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
+	}
+	if q.CreatedTo != "" && !ginext.ValidateISO8601(q.CreatedTo, false) {
+		return response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
+	}
+	return nil
 }
 
 // Log is the public audit record representation.
@@ -108,11 +129,11 @@ func (s *Service) Record(ctx context.Context, input RecordInput) error {
 	if strings.TrimSpace(input.Action) == "" || strings.TrimSpace(input.ResourceType) == "" {
 		return response.New(response.CodeBadRequest, "审计动作和资源类型不能为空")
 	}
-	actorID, err := parseOptionalID(input.ActorAdminID)
+	actorID, err := parseOptionalActorID(input.ActorAdminID)
 	if err != nil {
 		return response.New(response.CodeBadRequest, "操作者 ID 无效")
 	}
-	targetID, err := parseOptionalID(input.TargetID)
+	targetID, err := normalizeOptionalTarget(input.TargetID)
 	if err != nil {
 		return response.New(response.CodeBadRequest, "目标 ID 无效")
 	}
@@ -167,6 +188,9 @@ func (s *Service) GetOptions() Options {
 
 // List returns audit records in descending creation order.
 func (s *Service) List(ctx context.Context, query ListQuery) (Page, error) {
+	if err := query.Validate(); err != nil {
+		return Page{}, err
+	}
 	if query.Limit == 0 {
 		query.Limit = 20
 	}
@@ -175,7 +199,7 @@ func (s *Service) List(ctx context.Context, query ListQuery) (Page, error) {
 	}
 	position, err := decodeCursor(query.Cursor)
 	if err != nil {
-		return Page{}, response.New(response.CodeBadRequest, "游标无效")
+		return Page{}, response.New(response.CodeBadRequest, "游标格式不正确")
 	}
 	items, err := s.repository.List(ctx, query, position)
 	if err != nil {
@@ -191,7 +215,7 @@ func (s *Service) List(ctx context.Context, query ListQuery) (Page, error) {
 	}
 	var next *string
 	if hasMore && len(items) > 0 {
-		value := encodeCursor(Cursor{CreatedAt: items[len(items)-1].CreatedAt.UTC(), ID: items[len(items)-1].ID})
+		value := encodeCursor(Cursor{CreatedAt: items[len(items)-1].CreatedAt.UTC(), ID: new(big.Int).SetUint64(items[len(items)-1].ID)})
 		next = &value
 	}
 	return Page{Items: result, NextCursor: next, HasMore: hasMore}, nil
@@ -214,7 +238,7 @@ func RegisterRoutes(router gin.IRouter, service *Service, guard middleware.Guard
 // Cursor identifies the last record returned by a cursor page.
 type Cursor struct {
 	CreatedAt time.Time
-	ID        uint64
+	ID        *big.Int
 }
 
 type gormRepository struct{ db *gorm.DB }
@@ -226,21 +250,21 @@ func (r *gormRepository) Create(ctx context.Context, item *model.AuditLog) error
 func (r *gormRepository) List(ctx context.Context, query ListQuery, position *Cursor) ([]model.AuditLog, error) {
 	db := database.Handle(ctx, r.db).Model(&model.AuditLog{}).Order("gmt_create DESC").Order("id DESC").Limit(query.Limit + 1)
 	if position != nil {
-		db = db.Where("(gmt_create < ? OR (gmt_create = ? AND id < ?))", position.CreatedAt, position.CreatedAt, position.ID)
-	}
-	if query.ActorAdminID != "" {
-		id, err := strconv.ParseUint(strings.TrimSpace(query.ActorAdminID), 10, 64)
-		if err != nil {
-			return []model.AuditLog{}, nil
+		switch {
+		case position.ID == nil || position.ID.Sign() == 0:
+			db = db.Where("gmt_create < ?", position.CreatedAt)
+		case position.ID.IsUint64():
+			db = db.Where("(gmt_create < ? OR (gmt_create = ? AND id < ?))", position.CreatedAt, position.CreatedAt, position.ID.Uint64())
+		default:
+			// A cursor id larger than any MySQL BIGINT UNSIGNED matches every row at the same timestamp.
+			db = db.Where("gmt_create <= ?", position.CreatedAt)
 		}
-		db = db.Where("actor_admin_id = ?", id)
 	}
-	if query.TargetID != "" {
-		id, err := strconv.ParseUint(strings.TrimSpace(query.TargetID), 10, 64)
-		if err != nil {
-			return []model.AuditLog{}, nil
-		}
-		db = db.Where("target_id = ?", id)
+	if value := strings.TrimSpace(query.ActorAdminID); value != "" {
+		db = db.Where("CAST(actor_admin_id AS CHAR) LIKE ?", "%"+value+"%")
+	}
+	if value := strings.TrimSpace(query.TargetID); value != "" {
+		db = db.Where("target_id LIKE ?", "%"+value+"%")
 	}
 	if query.Action != "" {
 		db = db.Where("action = ?", query.Action)
@@ -252,18 +276,18 @@ func (r *gormRepository) List(ctx context.Context, query ListQuery, position *Cu
 		db = db.Where("succeeded = ?", *query.Succeeded)
 	}
 	if query.CreatedFrom != "" {
-		value, err := time.Parse(time.RFC3339, query.CreatedFrom)
-		if err != nil {
-			return nil, response.New(response.CodeBadRequest, "起始时间格式无效")
+		if value, ok := ginext.ParseISO8601Lenient(query.CreatedFrom); ok {
+			db = db.Where("gmt_create >= ?", value)
+		} else {
+			db = db.Where("1 = 0")
 		}
-		db = db.Where("gmt_create >= ?", value.UTC())
 	}
 	if query.CreatedTo != "" {
-		value, err := time.Parse(time.RFC3339, query.CreatedTo)
-		if err != nil {
-			return nil, response.New(response.CodeBadRequest, "结束时间格式无效")
+		if value, ok := ginext.ParseISO8601Lenient(query.CreatedTo); ok {
+			db = db.Where("gmt_create <= ?", value)
+		} else {
+			db = db.Where("1 = 0")
 		}
-		db = db.Where("gmt_create <= ?", value.UTC())
 	}
 	var items []model.AuditLog
 	if err := db.Find(&items).Error; err != nil {
@@ -311,9 +335,9 @@ func (r *MemoryRepository) List(_ context.Context, query ListQuery, position *Cu
 		items[i] = cloneLog(item)
 	}
 	r.mu.RUnlock()
-	from, to, err := parseTimes(query)
-	if err != nil {
-		return nil, err
+	from, to, invalid := parseTimes(query)
+	if invalid {
+		return []model.AuditLog{}, nil
 	}
 	filtered := make([]model.AuditLog, 0, len(items))
 	for _, item := range items {
@@ -335,33 +359,51 @@ func (r *MemoryRepository) List(_ context.Context, query ListQuery, position *Cu
 	return filtered, nil
 }
 
-func parseTimes(query ListQuery) (time.Time, time.Time, error) {
+func parseTimes(query ListQuery) (time.Time, time.Time, bool) {
 	var from, to time.Time
-	var err error
 	if query.CreatedFrom != "" {
-		from, err = time.Parse(time.RFC3339, query.CreatedFrom)
-		if err != nil {
-			return time.Time{}, time.Time{}, response.New(response.CodeBadRequest, "起始时间格式无效")
+		parsed, ok := ginext.ParseISO8601Lenient(query.CreatedFrom)
+		if !ok {
+			return time.Time{}, time.Time{}, true
 		}
+		from = parsed
 	}
 	if query.CreatedTo != "" {
-		to, err = time.Parse(time.RFC3339, query.CreatedTo)
-		if err != nil {
-			return time.Time{}, time.Time{}, response.New(response.CodeBadRequest, "结束时间格式无效")
+		parsed, ok := ginext.ParseISO8601Lenient(query.CreatedTo)
+		if !ok {
+			return time.Time{}, time.Time{}, true
 		}
+		to = parsed
 	}
-	return from.UTC(), to.UTC(), nil
+	return from, to, false
 }
 
 func matches(item model.AuditLog, query ListQuery, position *Cursor, from, to time.Time) bool {
-	if position != nil && !item.CreatedAt.Before(position.CreatedAt) && !(item.CreatedAt.Equal(position.CreatedAt) && item.ID < position.ID) {
-		return false
+	if position != nil {
+		if item.CreatedAt.After(position.CreatedAt) {
+			return false
+		}
+		if item.CreatedAt.Equal(position.CreatedAt) {
+			cursorID := position.ID
+			if cursorID == nil {
+				cursorID = big.NewInt(0)
+			}
+			if new(big.Int).SetUint64(item.ID).Cmp(cursorID) >= 0 {
+				return false
+			}
+		}
 	}
-	if query.ActorAdminID != "" && (item.ActorAdminID == nil || strconv.FormatUint(*item.ActorAdminID, 10) != strings.TrimSpace(query.ActorAdminID)) {
-		return false
+	if query.ActorAdminID != "" {
+		actor := strings.ToLower(strings.TrimSpace(query.ActorAdminID))
+		if item.ActorAdminID == nil || !strings.Contains(strings.ToLower(strconv.FormatUint(*item.ActorAdminID, 10)), actor) {
+			return false
+		}
 	}
-	if query.TargetID != "" && (item.TargetID == nil || strconv.FormatUint(*item.TargetID, 10) != strings.TrimSpace(query.TargetID)) {
-		return false
+	if query.TargetID != "" {
+		target := strings.ToLower(strings.TrimSpace(query.TargetID))
+		if item.TargetID == nil || !strings.Contains(strings.ToLower(*item.TargetID), target) {
+			return false
+		}
 	}
 	if query.Action != "" && item.Action != query.Action {
 		return false
@@ -388,13 +430,13 @@ func toLog(item model.AuditLog) Log {
 		actorID = &value
 	}
 	if item.TargetID != nil {
-		value := strconv.FormatUint(*item.TargetID, 10)
+		value := *item.TargetID
 		targetID = &value
 	}
 	return Log{ID: strconv.FormatUint(item.ID, 10), ActorAdminID: actorID, Action: item.Action, ActionLabel: actionLabel(item.Action), ResourceType: item.ResourceType, ResourceLabel: resourceLabel(item.ResourceType), TargetID: targetID, Details: cloneDetails(item.Details), Succeeded: item.Succeeded, CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}
 }
 
-func parseOptionalID(value *string) (*uint64, error) {
+func parseOptionalActorID(value *string) (*uint64, error) {
 	if value == nil || strings.TrimSpace(*value) == "" {
 		return nil, nil
 	}
@@ -405,11 +447,25 @@ func parseOptionalID(value *string) (*uint64, error) {
 	return &id, nil
 }
 
+func normalizeOptionalTarget(value *string) (*string, error) {
+	if value == nil {
+		return nil, nil
+	}
+	normalized := strings.TrimSpace(*value)
+	if normalized == "" {
+		return nil, nil
+	}
+	if len([]rune(normalized)) > 64 {
+		return nil, errors.New("invalid target id")
+	}
+	return &normalized, nil
+}
+
 func encodeCursor(value Cursor) string {
 	payload, _ := json.Marshal(struct {
 		CreatedAt string `json:"createdAt"`
-		ID        uint64 `json:"id"`
-	}{CreatedAt: value.CreatedAt.UTC().Format(time.RFC3339Nano), ID: value.ID})
+		ID        string `json:"id"`
+	}{CreatedAt: value.CreatedAt.UTC().Format(time.RFC3339Nano), ID: value.ID.String()})
 	return base64.RawURLEncoding.EncodeToString(payload)
 }
 
@@ -423,16 +479,20 @@ func decodeCursor(value string) (*Cursor, error) {
 	}
 	var decoded struct {
 		CreatedAt string `json:"createdAt"`
-		ID        uint64 `json:"id"`
+		ID        string `json:"id"`
 	}
-	if json.Unmarshal(payload, &decoded) != nil || decoded.ID == 0 {
+	if json.Unmarshal(payload, &decoded) != nil || !idPattern.MatchString(decoded.ID) {
+		return nil, errors.New("invalid cursor")
+	}
+	id, ok := new(big.Int).SetString(decoded.ID, 10)
+	if !ok || id.Sign() < 0 {
 		return nil, errors.New("invalid cursor")
 	}
 	createdAt, err := time.Parse(time.RFC3339Nano, decoded.CreatedAt)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("invalid cursor")
 	}
-	return &Cursor{CreatedAt: createdAt.UTC(), ID: decoded.ID}, nil
+	return &Cursor{CreatedAt: createdAt.UTC(), ID: id}, nil
 }
 
 func actionLabel(value string) string {

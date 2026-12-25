@@ -100,11 +100,11 @@ func (p passwordTransport) PublicKey() string                      { return p.pu
 func (p passwordTransport) DecryptPassword(string) (string, error) { return p.password, nil }
 
 func TestServiceAdminLoginAuthenticateAndRefreshReplay(t *testing.T) {
-	passwordHash, err := security.HashPassword("Password123")
+	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin := &model.Admin{ID: 7, Username: "admin", PasswordHash: passwordHash, IsActive: true, IsRoot: true}
+	admin := &model.Admin{ID: 7, Username: "admin", PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true, IsRoot: true}
 	admins := &adminStore{items: map[uint64]*model.Admin{7: admin}}
 	users := &userStore{items: map[uint64]*model.User{}}
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, NodeEnv: "development", Admins: admins, Users: users, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: "Password123"}})
@@ -176,11 +176,11 @@ func TestDevelopmentLoginIsNotAvailableOutsideDevelopment(t *testing.T) {
 func formatID(id uint64) string { return strconv.FormatUint(id, 10) }
 
 func TestAuthenticateRejectsTamperingAndInactiveAdmin(t *testing.T) {
-	passwordHash, err := security.HashPassword("Password123")
+	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, IsActive: true}}}
+	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true}}}
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, Admins: admins, Users: &userStore{items: map[uint64]*model.User{}}, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: "Password123"}})
 	if err != nil {
 		t.Fatal(err)
@@ -199,11 +199,11 @@ func TestAuthenticateRejectsTamperingAndInactiveAdmin(t *testing.T) {
 }
 
 func TestRevokeAllAdminSessionsInvalidatesRefreshToken(t *testing.T) {
-	passwordHash, err := security.HashPassword("Password123")
+	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, IsActive: true}}}
+	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true}}}
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, Admins: admins, Users: &userStore{items: map[uint64]*model.User{}}, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: "Password123"}})
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestMemorySessionCleanupKeepsActiveFamilies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.RevokeByTokenHash(context.Background(), "old-token", now); err != nil {
+	if _, err := store.RevokeByTokenHash(context.Background(), middleware.Admin, "old-token", now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Create(context.Background(), &model.Session{SubjectID: 7, Role: middleware.Admin, SessionFamilyID: "active-family", TokenHash: "active-token", ExpiresAt: now.Add(time.Hour)}); err != nil {
@@ -241,7 +241,7 @@ func TestMemorySessionCleanupKeepsActiveFamilies(t *testing.T) {
 	if deleted != 1 {
 		t.Fatalf("deleted=%d old=%+v", deleted, old)
 	}
-	if current, err := store.FindByTokenHash(context.Background(), "active-token"); err != nil || current == nil {
+	if current, err := store.FindByTokenHash(context.Background(), middleware.Admin, "active-token"); err != nil || current == nil {
 		t.Fatal("active session was removed")
 	}
 }

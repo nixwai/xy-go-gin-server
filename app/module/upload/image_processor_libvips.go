@@ -52,11 +52,14 @@ func (libvipsProcessor) Process(ctx context.Context, file File, options ProcessO
 		return ProcessedImage{}, fmt.Errorf("unsupported image MIME type %q", file.MIMEType)
 	}
 	actual := vips.DetermineImageType(file.Buffer)
-	if actual != expected {
-		return ProcessedImage{}, fmt.Errorf("image format does not match MIME type")
+	if actual == vips.ImageTypeUnknown {
+		return ProcessedImage{}, fmt.Errorf("decode image: invalid image")
 	}
 	if actual == vips.ImageTypeGIF && !options.AllowGIF {
 		return ProcessedImage{}, fmt.Errorf("GIF images are not allowed")
+	}
+	if actual != expected {
+		return ProcessedImage{}, fmt.Errorf("image format does not match MIME type")
 	}
 
 	params := vips.NewImportParams()
@@ -162,22 +165,30 @@ func exportImage(image *vips.ImageRef, inputMIME string, quality int) ([]byte, s
 	case "image/jpeg":
 		params := vips.NewJpegExportParams()
 		params.Quality = quality
+		params.StripMetadata = true
 		data, _, err := image.ExportJpeg(params)
 		return data, "image/jpeg", "jpg", err
 	case "image/png":
-		data, _, err := image.ExportPng(vips.NewPngExportParams())
+		params := vips.NewPngExportParams()
+		params.Quality = quality
+		params.StripMetadata = true
+		data, _, err := image.ExportPng(params)
 		return data, "image/png", "png", err
 	case "image/webp":
 		params := vips.NewWebpExportParams()
 		params.Quality = quality
+		params.StripMetadata = true
 		data, _, err := image.ExportWebp(params)
 		return data, "image/webp", "webp", err
 	case "image/gif":
-		data, _, err := image.ExportGIF(vips.NewGifExportParams())
+		params := vips.NewGifExportParams()
+		params.StripMetadata = true
+		data, _, err := image.ExportGIF(params)
 		return data, "image/gif", "gif", err
 	case "image/avif", "image/tiff":
 		params := vips.NewWebpExportParams()
 		params.Quality = quality
+		params.StripMetadata = true
 		data, _, err := image.ExportWebp(params)
 		return data, "image/webp", "webp", err
 	default:

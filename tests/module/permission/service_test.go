@@ -2,9 +2,11 @@ package permission_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/nixwai/xy-go-gin-server/app/module/permission"
+	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
 func TestServiceSyncCreatesAndAlignsRegisteredPermissions(t *testing.T) {
@@ -33,6 +35,18 @@ func TestServiceSyncCreatesAndAlignsRegisteredPermissions(t *testing.T) {
 	item, err = service.FindByCode(context.Background(), "system.audit.read")
 	if err != nil || item == nil || item.IsActive {
 		t.Fatalf("sync changed active state: %+v %v", item, err)
+	}
+}
+
+func TestServiceInvalidIDReturnsNotFound(t *testing.T) {
+	service := permission.NewService(nil, nil)
+	if err := service.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := service.SetActive(context.Background(), "1", "abc", false)
+	var public *response.Error
+	if !errors.As(err, &public) || public.Code != response.CodeNotFound {
+		t.Fatalf("expected not-found business error, got %v", err)
 	}
 }
 

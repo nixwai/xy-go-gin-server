@@ -61,6 +61,11 @@ func (r *MemoryRepository) Create(_ context.Context, input CreateInput) (*model.
 func (r *MemoryRepository) UpsertWechat(_ context.Context, input WechatIdentityInput) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	loginAt := input.LastLoginAt
+	if loginAt == nil {
+		now := time.Now().UTC()
+		loginAt = &now
+	}
 	for id, value := range r.users {
 		if value.DeletedAt == nil && value.OpenID != nil && *value.OpenID == input.OpenID {
 			if input.UnionID != nil {
@@ -72,9 +77,7 @@ func (r *MemoryRepository) UpsertWechat(_ context.Context, input WechatIdentityI
 			if input.AvatarURL != nil {
 				value.AvatarURL = copyString(input.AvatarURL)
 			}
-			if input.LastLoginAt != nil {
-				value.LastLoginAt = copyTime(input.LastLoginAt)
-			}
+			value.LastLoginAt = copyTime(loginAt)
 			value.UpdatedAt = time.Now().UTC()
 			r.users[id] = value
 			return copyUser(value), nil
@@ -83,7 +86,7 @@ func (r *MemoryRepository) UpsertWechat(_ context.Context, input WechatIdentityI
 	r.nextID++
 	now := time.Now().UTC()
 	openID := input.OpenID
-	value := model.User{ID: r.nextID, OpenID: &openID, UnionID: copyString(input.UnionID), Nickname: copyString(input.Nickname), AvatarURL: copyString(input.AvatarURL), IsActive: true, LastLoginAt: copyTime(input.LastLoginAt), CreatedAt: now, UpdatedAt: now}
+	value := model.User{ID: r.nextID, OpenID: &openID, UnionID: copyString(input.UnionID), Nickname: copyString(input.Nickname), AvatarURL: copyString(input.AvatarURL), IsActive: true, LastLoginAt: copyTime(loginAt), CreatedAt: now, UpdatedAt: now}
 	r.users[value.ID] = value
 	return copyUser(value), nil
 }
@@ -155,6 +158,14 @@ func (r *MemoryRepository) Update(_ context.Context, id string, changes map[stri
 	if !ok || value.DeletedAt != nil {
 		return nil, errors.New("用户不存在")
 	}
+	if raw, exists := changes["is_active"]; exists {
+		if raw == nil {
+			return nil, errors.New("NOT NULL constraint failed: user.is_active")
+		}
+		if _, ok := raw.(bool); !ok {
+			return nil, errors.New("invalid is_active update")
+		}
+	}
 	for field, change := range changes {
 		switch field {
 		case "nickname":
@@ -162,10 +173,14 @@ func (r *MemoryRepository) Update(_ context.Context, id string, changes map[stri
 		case "avatar_url":
 			value.AvatarURL = nullableString(change)
 		case "is_active":
-			active, ok := change.(bool)
-			if ok {
-				value.IsActive = active
+			if change == nil {
+				return nil, errors.New("NOT NULL constraint failed: user.is_active")
 			}
+			active, ok := change.(bool)
+			if !ok {
+				return nil, errors.New("invalid is_active update")
+			}
+			value.IsActive = active
 		}
 	}
 	value.UpdatedAt = time.Now().UTC()

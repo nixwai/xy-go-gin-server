@@ -1,2 +1,2 @@
-DROP TABLE `session`;
-DROP TABLE `user`;
+DROP TABLE IF EXISTS `user_session`;
+DROP TABLE IF EXISTS `user`;

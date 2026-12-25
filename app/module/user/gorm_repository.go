@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/database"
 	"github.com/nixwai/xy-go-gin-server/app/model"
@@ -53,11 +54,16 @@ func (r *GormRepository) Create(ctx context.Context, input CreateInput) (*model.
 
 // UpsertWechat creates or updates a user by open ID.
 func (r *GormRepository) UpsertWechat(ctx context.Context, input WechatIdentityInput) (*model.User, error) {
+	loginAt := input.LastLoginAt
+	if loginAt == nil {
+		now := time.Now().UTC()
+		loginAt = &now
+	}
 	var result model.User
 	err := userDB(ctx, r.db).Transaction(func(tx *gorm.DB) error {
 		query := tx.Where("open_id = ? AND deleted_at IS NULL", input.OpenID).First(&result)
 		if query.Error == nil {
-			changes := map[string]any{"last_login_at": input.LastLoginAt}
+			changes := map[string]any{"last_login_at": loginAt}
 			if input.UnionID != nil {
 				changes["union_id"] = input.UnionID
 			}
@@ -73,7 +79,7 @@ func (r *GormRepository) UpsertWechat(ctx context.Context, input WechatIdentityI
 			return query.Error
 		}
 		openID := input.OpenID
-		result = model.User{OpenID: &openID, UnionID: input.UnionID, Nickname: input.Nickname, AvatarURL: input.AvatarURL, IsActive: true, LastLoginAt: input.LastLoginAt}
+		result = model.User{OpenID: &openID, UnionID: input.UnionID, Nickname: input.Nickname, AvatarURL: input.AvatarURL, IsActive: true, LastLoginAt: loginAt}
 		return tx.Create(&result).Error
 	})
 	if err != nil {
@@ -87,7 +93,7 @@ func (r *GormRepository) UpsertWechat(ctx context.Context, input WechatIdentityI
 		if current == nil {
 			return nil, err
 		}
-		changes := map[string]any{"last_login_at": input.LastLoginAt}
+		changes := map[string]any{"last_login_at": loginAt}
 		if input.UnionID != nil {
 			changes["union_id"] = input.UnionID
 		}
@@ -136,7 +142,7 @@ func (r *GormRepository) List(ctx context.Context, query ListQuery) ([]model.Use
 		size = 20
 	}
 	var items []model.User
-	if err := db.Order("created_at DESC").Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&items).Error; err != nil {
+	if err := db.Order("gmt_create DESC").Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&items).Error; err != nil {
 		return nil, 0, err
 	}
 	return items, total, nil

@@ -3,10 +3,12 @@ package article
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/database"
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -27,7 +29,14 @@ func (r *Repository) Run(ctx context.Context, work func(context.Context, Store) 
 
 // ListArticles returns the current projection for published articles.
 func (r *Repository) ListArticles(ctx context.Context, query ArticleQuery) ([]model.Article, int64, error) {
-	query.PageQuery, _ = query.PageQuery.normalized()
+	if err := query.Validate(); err != nil {
+		return nil, 0, err
+	}
+	var err error
+	query.PageQuery, err = query.PageQuery.normalized()
+	if err != nil {
+		return nil, 0, err
+	}
 	db := r.query(ctx).Model(&model.Article{}).Where("current_version_id IS NOT NULL")
 	db = applyArticleFilters(db, query)
 	var total int64
@@ -35,71 +44,95 @@ func (r *Repository) ListArticles(ctx context.Context, query ArticleQuery) ([]mo
 		return nil, 0, err
 	}
 	var items []model.Article
-	err := db.Order("published_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
+	err = db.Order("published_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
 	return items, total, err
 }
 
 // ListPublicArticles returns only online article cards.
 func (r *Repository) ListPublicArticles(ctx context.Context, query PageQuery) ([]model.Article, int64, error) {
-	query, _ = query.normalized()
+	var err error
+	query, err = query.normalized()
+	if err != nil {
+		return nil, 0, err
+	}
 	db := r.query(ctx).Model(&model.Article{}).Where("current_version_id IS NOT NULL AND is_online = ?", true)
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var items []model.Article
-	err := db.Select("id", "title", "cover_url", "published_at").Order("published_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
+	err = db.Select("id", "title", "cover_url", "published_at").Order("published_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
 	return items, total, err
 }
 
 // ListVersions returns immutable version summaries for one article.
 func (r *Repository) ListVersions(ctx context.Context, articleID uint64, query PageQuery) ([]model.ArticleVersion, int64, error) {
-	query, _ = query.normalized()
+	var err error
+	query, err = query.normalized()
+	if err != nil {
+		return nil, 0, err
+	}
 	db := r.query(ctx).Model(&model.ArticleVersion{}).Where("article_id = ?", articleID)
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var items []model.ArticleVersion
-	err := db.Order("version DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
+	err = db.Order("version DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
 	return items, total, err
 }
 
 // ListReviewVersions returns pending review rows.
 func (r *Repository) ListReviewVersions(ctx context.Context, query ReviewQuery) ([]model.ArticleVersion, int64, error) {
-	query.PageQuery, _ = query.PageQuery.normalized()
-	db := r.query(ctx).Model(&model.ArticleVersion{}).Where("status = ?", model.ArticleVersionPending)
-	if query.Title != "" {
-		db = db.Where("title LIKE ?", "%"+query.Title+"%")
+	if err := query.Validate(); err != nil {
+		return nil, 0, err
 	}
+	var err error
+	query.PageQuery, err = query.PageQuery.normalized()
+	if err != nil {
+		return nil, 0, err
+	}
+	db := r.query(ctx).Model(&model.ArticleVersion{}).Where("status = ?", model.ArticleVersionPending)
+	db = filterContains(db, "title", query.Title)
 	if query.CategoryID != "" {
 		db = db.Where("category_id = ?", query.CategoryID)
 	}
-	if query.SubmittedByName != "" {
-		db = db.Where("submitted_by_name LIKE ?", "%"+query.SubmittedByName+"%")
+	db = filterContains(db, "submitted_by_name", query.SubmittedByName)
+	if strings.TrimSpace(query.SubmittedFrom) != "" {
+		if from, ok := parseQueryTime(query.SubmittedFrom); ok {
+			db = db.Where("submitted_at >= ?", from)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
-	if from, ok := parseQueryTime(query.SubmittedFrom); ok {
-		db = db.Where("submitted_at >= ?", from)
-	}
-	if to, ok := parseQueryTime(query.SubmittedTo); ok {
-		db = db.Where("submitted_at <= ?", to)
+	if strings.TrimSpace(query.SubmittedTo) != "" {
+		if to, ok := parseQueryTime(query.SubmittedTo); ok {
+			db = db.Where("submitted_at <= ?", to)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var items []model.ArticleVersion
-	err := db.Order("submitted_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
+	err = db.Order("submitted_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
 	return items, total, err
 }
 
 // ListDrafts returns only the current administrator's draft metadata.
 func (r *Repository) ListDrafts(ctx context.Context, ownerID uint64, query DraftQuery) ([]model.ArticleDraft, int64, error) {
-	query.PageQuery, _ = query.PageQuery.normalized()
-	db := r.query(ctx).Model(&model.ArticleDraft{}).Where("owner_id = ?", ownerID)
-	if query.Title != "" {
-		db = db.Where("title LIKE ?", "%"+query.Title+"%")
+	if err := query.Validate(); err != nil {
+		return nil, 0, err
 	}
+	var err error
+	query.PageQuery, err = query.PageQuery.normalized()
+	if err != nil {
+		return nil, 0, err
+	}
+	db := r.query(ctx).Model(&model.ArticleDraft{}).Where("owner_id = ?", ownerID)
+	db = filterContains(db, "title", query.Title)
 	if query.CategoryID != "" {
 		db = db.Where("category_id = ?", query.CategoryID)
 	}
@@ -108,14 +141,14 @@ func (r *Repository) ListDrafts(ctx context.Context, ownerID uint64, query Draft
 		return nil, 0, err
 	}
 	var items []model.ArticleDraft
-	err := db.Select("id", "article_id", "owner_id", "title", "summary", "category_id", "cover_url", "source_version_id", "base_version_id", "revision", "created_at", "updated_at").Order("updated_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
+	err = db.Select("id", "article_id", "owner_id", "title", "summary", "category_id", "cover_url", "source_version_id", "base_version_id", "revision", "gmt_create", "gmt_modified").Order("gmt_modified DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
 	return items, total, err
 }
 
 // HasCategoryReferences checks current article, draft, and pending-version references.
 func (r *Repository) HasCategoryReferences(ctx context.Context, categoryID uint64) (bool, error) {
 	var count int64
-	if err := r.query(ctx).Model(&model.Article{}).Where("category_id = ?", categoryID).Count(&count).Error; err != nil {
+	if err := r.query(ctx).Model(&model.Article{}).Where("category_id = ? AND current_version_id IS NOT NULL", categoryID).Count(&count).Error; err != nil {
 		return false, err
 	}
 	if count > 0 {
@@ -262,6 +295,9 @@ func (r *Repository) CreateDraft(ctx context.Context, item *model.ArticleDraft) 
 func (r *Repository) UpdateDraft(ctx context.Context, id, ownerID uint64, revision int, changes map[string]any) error {
 	result := r.query(ctx).Model(&model.ArticleDraft{}).Where("id = ? AND owner_id = ? AND revision = ?", id, ownerID, revision).Updates(changes)
 	if result.Error != nil {
+		if database.IsDuplicate(result.Error) {
+			return errBlankDraftConflict
+		}
 		return result.Error
 	}
 	if result.RowsAffected != 1 {
@@ -275,37 +311,50 @@ func (r *Repository) DeleteDraft(ctx context.Context, id uint64) error {
 	return r.query(ctx).Delete(&model.ArticleDraft{}, id).Error
 }
 
-var errRevisionMismatch = errors.New("draft revision mismatch")
+var (
+	errRevisionMismatch   = errors.New("draft revision mismatch")
+	errDraftConflict      = errors.New("draft already exists")
+	errBlankDraftConflict = errors.New("blank draft already exists")
+	errVersionConflict    = errors.New("article version already exists")
+)
 
 func applyArticleFilters(db *gorm.DB, query ArticleQuery) *gorm.DB {
-	if query.Title != "" {
-		db = db.Where("title LIKE ?", "%"+query.Title+"%")
-	}
+	db = filterContains(db, "title", query.Title)
 	if query.CategoryID != "" {
 		db = db.Where("category_id = ?", query.CategoryID)
 	}
-	if query.CreatedByName != "" {
-		db = db.Where("created_by_name LIKE ?", "%"+query.CreatedByName+"%")
-	}
-	if query.PublishedByName != "" {
-		db = db.Where("published_by_name LIKE ?", "%"+query.PublishedByName+"%")
-	}
+	db = filterContains(db, "created_by_name", query.CreatedByName)
+	db = filterContains(db, "published_by_name", query.PublishedByName)
 	if query.IsOnline != nil {
 		db = db.Where("is_online = ?", *query.IsOnline)
 	}
-	if from, ok := parseQueryTime(query.PublishedFrom); ok {
-		db = db.Where("published_at >= ?", from)
+	if strings.TrimSpace(query.PublishedFrom) != "" {
+		if from, ok := parseQueryTime(query.PublishedFrom); ok {
+			db = db.Where("published_at >= ?", from)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
-	if to, ok := parseQueryTime(query.PublishedTo); ok {
-		db = db.Where("published_at <= ?", to)
+	if strings.TrimSpace(query.PublishedTo) != "" {
+		if to, ok := parseQueryTime(query.PublishedTo); ok {
+			db = db.Where("published_at <= ?", to)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
 	return db
+}
+
+func filterContains(db *gorm.DB, column, value string) *gorm.DB {
+	if value == "" {
+		return db
+	}
+	return db.Where(fmt.Sprintf("LOCATE(CAST(LOWER(?) AS BINARY), CAST(LOWER(%s) AS BINARY)) > 0", column), value)
 }
 
 func parseQueryTime(value string) (time.Time, bool) {
 	if strings.TrimSpace(value) == "" {
 		return time.Time{}, false
 	}
-	parsed, err := time.Parse(time.RFC3339Nano, value)
-	return parsed.UTC(), err == nil
+	return ginext.ParseISO8601Lenient(value)
 }

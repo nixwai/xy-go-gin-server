@@ -44,12 +44,12 @@ func (h *Handler) GetAllTree(c *gin.Context) (FolderTreeResponse, error) {
 }
 
 // CreateFolder handles folder creation.
-func (h *Handler) CreateFolder(c *gin.Context, request FolderRequest) (FolderResponse, error) {
+func (h *Handler) CreateFolder(c *gin.Context, request CreateFolderRequest) (FolderResponse, error) {
 	return h.service.CreateFolder(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
 // UpdateFolder handles folder renaming.
-func (h *Handler) UpdateFolder(c *gin.Context, request FolderRequest) (FolderResponse, error) {
+func (h *Handler) UpdateFolder(c *gin.Context, request UpdateFolderRequest) (FolderResponse, error) {
 	return h.service.UpdateFolder(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
@@ -74,8 +74,8 @@ func (h *Handler) UpdateImage(c *gin.Context, request ImageUpdateRequest) (Image
 }
 
 // SoftDeleteImage handles image deletion.
-func (h *Handler) SoftDeleteImage(c *gin.Context, request IDRequest) (any, error) {
-	return h.service.SoftDeleteImage(c.Request.Context(), middleware.Current(c).ID, request)
+func (h *Handler) SoftDeleteImage(c *gin.Context, request ImageSoftDeleteRequest) (any, error) {
+	return h.service.SoftDeleteImage(c.Request.Context(), middleware.Current(c).ID, IDRequest{ID: request.ID})
 }
 
 // MoveImage handles image moves between folders.
@@ -89,12 +89,17 @@ func (h *Handler) UploadImages(c *gin.Context) {
 		ginext.Wrap(func(*gin.Context) (any, error) { return nil, uploadServiceUnavailable() })(c)
 		return
 	}
-	files, values, err := h.service.uploads.ParseMultipart(c, "files", h.service.uploads.MaxFiles(), "folderId")
+	files, values, err := h.service.uploads.ParseMultipartPartialValues(c, "files", "folderId")
 	if err != nil {
 		ginext.Wrap(func(*gin.Context) (any, error) { return nil, err })(c)
 		return
 	}
-	result, err := h.service.UploadImages(c.Request.Context(), middleware.Current(c).ID, values["folderId"], files)
+	folderID, err := validateImageUploadFolderID(values)
+	if err != nil {
+		ginext.Wrap(func(*gin.Context) (any, error) { return nil, err })(c)
+		return
+	}
+	result, err := h.service.UploadImages(c.Request.Context(), middleware.Current(c).ID, folderID, files)
 	if err != nil {
 		ginext.Wrap(func(*gin.Context) (any, error) { return nil, err })(c)
 		return
@@ -102,4 +107,17 @@ func (h *Handler) UploadImages(c *gin.Context) {
 	ginext.Wrap(func(*gin.Context) (ImageUploadResult, error) { return result, nil })(c)
 }
 
-func uploadServiceUnavailable() error { return response.New(response.CodeBadRequest, "???????") }
+func validateImageUploadFolderID(values map[string][]string) (string, error) {
+	entries, exists := values["folderId"]
+	if !exists || len(entries) != 1 {
+		return "", response.New(response.CodeBadRequest, "文件夹 ID 必须为正整数字符串; 文件夹 ID 必须为字符串")
+	}
+	if !assetDTOIDPattern.MatchString(entries[0]) {
+		return "", response.New(response.CodeBadRequest, "文件夹 ID 必须为正整数字符串")
+	}
+	return entries[0], nil
+}
+
+func uploadServiceUnavailable() error {
+	return response.New(response.CodeInternal, "上传服务未配置")
+}

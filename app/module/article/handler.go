@@ -2,7 +2,7 @@ package article
 
 import (
 	"context"
-	"net/http"
+	"errors"
 
 	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
@@ -11,7 +11,7 @@ import (
 )
 
 // CategoryOptionsFunc supplies the category selector page without coupling modules.
-type CategoryOptionsFunc func(context.Context, PageQuery) (any, error)
+type CategoryOptionsFunc func(context.Context, CategoryOptionsQuery) (any, error)
 
 // NewArticleHandler creates the HTTP handler set for article routes.
 func NewArticleHandler(service *Service, parser MultipartParser, options ...CategoryOptionsFunc) *Handler {
@@ -52,9 +52,29 @@ func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, guard middleware.Guar
 	group.POST("/image/upload", admin("article.edit"), handler.Upload(false))
 	group.POST("/image/upload-cover", admin("article.edit"), handler.Upload(true))
 	public := rg.Group("/article/public")
-	public.GET("/list", ginext.WrapQuery(handler.PublicList))
-	public.GET("/detail", ginext.WrapQuery(handler.PublicDetail))
-	public.HEAD("/detail", ginext.WrapQuery(handler.PublicHeadDetail))
+	public.GET("/list", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		ginext.WrapQuery(handler.PublicList)(c)
+	})
+	public.GET("/detail", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		var query ArticleIDQuery
+		if err := ginext.Query(c, &query); err != nil {
+			response.Fail(c, err)
+			return
+		}
+		result, err := handler.PublicDetail(c, query)
+		if err != nil {
+			var publicErr *response.Error
+			if errors.As(err, &publicErr) && publicErr.Code == response.CodeNotFound {
+				response.FailPublicNotFound(c, publicErr.Message)
+				return
+			}
+			response.Fail(c, err)
+			return
+		}
+		response.OK(c, result)
+	})
 }
 
 // List handles administrator article pagination.
@@ -73,7 +93,7 @@ func (h *Handler) Content(c *gin.Context, query ContentQuery) (ArticleContentRes
 }
 
 // CategoryOptions handles the selector page through a narrow callback.
-func (h *Handler) CategoryOptions(c *gin.Context, query PageQuery) (any, error) {
+func (h *Handler) CategoryOptions(c *gin.Context, query CategoryOptionsQuery) (any, error) {
 	if h.categoryOptions == nil {
 		return nil, badRequest("文章分类服务未配置")
 	}
@@ -91,7 +111,7 @@ func (h *Handler) Status(c *gin.Context, request StatusRequest) (ArticleSummaryR
 }
 
 // DraftList handles private draft pagination.
-func (h *Handler) DraftList(c *gin.Context, query DraftQuery) (Page[DraftResponse], error) {
+func (h *Handler) DraftList(c *gin.Context, query DraftQuery) (Page[DraftSummaryResponse], error) {
 	return h.service.DraftList(c.Request.Context(), middleware.Current(c).ID, query)
 }
 
@@ -141,7 +161,7 @@ func (h *Handler) ReviewList(c *gin.Context, query ReviewQuery) (Page[ReviewList
 }
 
 // ReviewDetail handles review detail.
-func (h *Handler) ReviewDetail(c *gin.Context, query ReviewDetailQuery) (ArticleContentResponse, error) {
+func (h *Handler) ReviewDetail(c *gin.Context, query ReviewDetailQuery) (ReviewDetailResponse, error) {
 	return h.service.ReviewDetail(c.Request.Context(), query.VersionID)
 }
 
@@ -162,7 +182,7 @@ func (h *Handler) PublicList(c *gin.Context, query PageQuery) (Page[PublicArticl
 
 // PublicDetail handles anonymous detail and records GET reads.
 func (h *Handler) PublicDetail(c *gin.Context, query ArticleIDQuery) (PublicArticleDetail, error) {
-	return h.service.PublicDetail(c.Request.Context(), query.ID, c.Request.Method == http.MethodGet)
+	return h.service.PublicDetail(c.Request.Context(), query.ID, !middleware.IsHead(c))
 }
 
 // PublicHeadDetail handles anonymous HEAD detail without recording a read.

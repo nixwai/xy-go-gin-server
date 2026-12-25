@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"sync"
 	"time"
 )
@@ -15,6 +17,7 @@ type CleanupService struct {
 	mu        sync.Mutex
 	cancel    context.CancelFunc
 	done      chan struct{}
+	onError   func(error)
 }
 
 // NewCleanupService constructs a stoppable cleanup worker.
@@ -29,6 +32,16 @@ func NewCleanupService(service *Service, retention time.Duration, batchSize int,
 		interval = time.Hour
 	}
 	return &CleanupService{service: service, retention: retention, batchSize: batchSize, interval: interval}
+}
+
+// SetErrorHandler overrides the default cleanup error logger.
+func (s *CleanupService) SetErrorHandler(handler func(error)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.onError = handler
+	s.mu.Unlock()
 }
 
 // RunOnce removes expired refresh-token families using the supplied clock value.
@@ -56,7 +69,9 @@ func (s *CleanupService) Start(ctx context.Context) {
 	s.mu.Unlock()
 	go func() {
 		defer close(done)
-		_, _ = s.RunOnce(workerCtx, time.Now().UTC())
+		if _, err := s.RunOnce(workerCtx, time.Now().UTC()); err != nil {
+			s.reportError(err)
+		}
 		ticker := time.NewTicker(s.interval)
 		defer ticker.Stop()
 		for {
@@ -64,7 +79,9 @@ func (s *CleanupService) Start(ctx context.Context) {
 			case <-workerCtx.Done():
 				return
 			case now := <-ticker.C:
-				_, _ = s.RunOnce(workerCtx, now.UTC())
+				if _, err := s.RunOnce(workerCtx, now.UTC()); err != nil {
+					s.reportError(err)
+				}
 			}
 		}
 	}()
@@ -85,4 +102,18 @@ func (s *CleanupService) Stop() {
 		cancel()
 		<-done
 	}
+}
+
+func (s *CleanupService) reportError(err error) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
+	s.mu.Lock()
+	handler := s.onError
+	s.mu.Unlock()
+	if handler != nil {
+		handler(err)
+		return
+	}
+	slog.Error("session cleanup failed", "error", err)
 }

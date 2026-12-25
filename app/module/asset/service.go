@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +48,8 @@ func NewService(dependencies Dependencies) *Service {
 }
 
 // GetTree returns the current owner's tree or all folders when the global scope is requested.
+var assetIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+
 func (s *Service) GetTree(ctx context.Context, actorID string, all bool) (FolderTreeResponse, error) {
 	actor, err := parseID(actorID)
 	if err != nil {
@@ -55,7 +57,7 @@ func (s *Service) GetTree(ctx context.Context, actorID string, all bool) (Folder
 	}
 	var ownerID *uint64
 	if all {
-		if err := s.requirePermission(ctx, actorID, PermissionFolderAll); err != nil {
+		if err := s.requireGlobalFolderPermission(ctx, actorID); err != nil {
 			return FolderTreeResponse{}, err
 		}
 	} else {
@@ -79,7 +81,11 @@ func (s *Service) GetTree(ctx context.Context, actorID string, all bool) (Folder
 	for id := range ownerIDs {
 		owners = append(owners, s.ownerResponse(ctx, id))
 	}
-	sort.Slice(owners, func(i, j int) bool { return owners[i].ID < owners[j].ID })
+	sort.Slice(owners, func(i, j int) bool {
+		left, _ := strconv.ParseUint(owners[i].ID, 10, 64)
+		right, _ := strconv.ParseUint(owners[j].ID, 10, 64)
+		return left < right
+	})
 
 	byOwner := make(map[uint64][]model.AssetFolder)
 	for _, item := range items {
@@ -99,13 +105,8 @@ func (s *Service) CreateFolder(ctx context.Context, actorID string, request Fold
 	if err != nil {
 		return FolderResponse{}, err
 	}
-	name := strings.TrimSpace(request.Name)
-	if name == "" || len([]rune(name)) > 128 {
-		return FolderResponse{}, badRequest("文件夹名称长度必须为1到128个字符")
-	}
-
 	var parent *model.AssetFolder
-	if request.ParentID != nil && strings.TrimSpace(*request.ParentID) != "" {
+	if request.ParentID != nil {
 		parentID, parseErr := parseID(*request.ParentID)
 		if parseErr != nil {
 			return FolderResponse{}, parseErr
@@ -119,8 +120,8 @@ func (s *Service) CreateFolder(ctx context.Context, actorID string, request Fold
 	if parent != nil {
 		ownerID = parent.OwnerAdminID
 	}
-	if request.OwnerID != "" {
-		requested, parseErr := parseID(request.OwnerID)
+	if request.OwnerID != nil {
+		requested, parseErr := parseID(*request.OwnerID)
 		if parseErr != nil {
 			return FolderResponse{}, parseErr
 		}
@@ -130,11 +131,15 @@ func (s *Service) CreateFolder(ctx context.Context, actorID string, request Fold
 		ownerID = requested
 	}
 	if ownerID != actor {
-		if err := s.requirePermission(ctx, actorID, PermissionFolderAll); err != nil {
+		if err := s.requireGlobalFolderPermission(ctx, actorID); err != nil {
 			return FolderResponse{}, err
 		}
 	}
 	if err := s.requireAdmin(ctx, ownerID); err != nil {
+		return FolderResponse{}, err
+	}
+	name, err := normalizeFolderName(request.Name)
+	if err != nil {
 		return FolderResponse{}, err
 	}
 	parentID := parentIDValue(parent)
@@ -156,7 +161,7 @@ func (s *Service) CreateFolder(ctx context.Context, actorID string, request Fold
 }
 
 // UpdateFolder renames one active folder without changing its ownership.
-func (s *Service) UpdateFolder(ctx context.Context, actorID string, request FolderRequest) (FolderResponse, error) {
+func (s *Service) UpdateFolder(ctx context.Context, actorID string, request UpdateFolderRequest) (FolderResponse, error) {
 	if _, err := parseID(actorID); err != nil {
 		return FolderResponse{}, err
 	}
@@ -168,12 +173,12 @@ func (s *Service) UpdateFolder(ctx context.Context, actorID string, request Fold
 	if err != nil {
 		return FolderResponse{}, err
 	}
-	if err := s.requireFolderAccess(ctx, actorID, item.OwnerAdminID); err != nil {
+	if err := s.requireFolderManageAccess(ctx, actorID, item.OwnerAdminID); err != nil {
 		return FolderResponse{}, err
 	}
-	name := strings.TrimSpace(request.Name)
-	if name == "" || len([]rune(name)) > 128 {
-		return FolderResponse{}, badRequest("文件夹名称长度必须为1到128个字符")
+	name, err := normalizeFolderName(request.Name)
+	if err != nil {
+		return FolderResponse{}, err
 	}
 	duplicate, err := s.folders.FindByName(ctx, item.OwnerAdminID, item.ParentID, name, &id)
 	if err != nil {
@@ -183,10 +188,16 @@ func (s *Service) UpdateFolder(ctx context.Context, actorID string, request Fold
 		return FolderResponse{}, conflict("同级文件夹名称已存在")
 	}
 	if err := s.folders.UpdateName(ctx, id, name); err != nil {
+		if isDuplicate(err) {
+			return FolderResponse{}, conflict("同级文件夹名称已存在")
+		}
 		return FolderResponse{}, err
 	}
-	item.Name = name
-	return s.folderResponse(ctx, *item), nil
+	updated, err := s.requireFolder(ctx, id)
+	if err != nil {
+		return FolderResponse{}, err
+	}
+	return s.folderResponse(ctx, *updated), nil
 }
 
 // SoftDeleteFolder removes a leaf folder and its direct images from active queries.
@@ -199,7 +210,7 @@ func (s *Service) SoftDeleteFolder(ctx context.Context, actorID string, request 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireFolderAccess(ctx, actorID, item.OwnerAdminID); err != nil {
+	if err := s.requireFolderManageAccess(ctx, actorID, item.OwnerAdminID); err != nil {
 		return nil, err
 	}
 	children, err := s.folders.ListChildren(ctx, id)
@@ -221,6 +232,9 @@ func (s *Service) SoftDeleteFolder(ctx context.Context, actorID string, request 
 
 // ListImages returns only images directly contained by one folder.
 func (s *Service) ListImages(ctx context.Context, actorID string, query ImageListQuery) (ImagePage, error) {
+	if err := query.Validate(); err != nil {
+		return ImagePage{}, err
+	}
 	folderID, err := parseID(query.FolderID)
 	if err != nil {
 		return ImagePage{}, err
@@ -245,6 +259,9 @@ func (s *Service) ListImages(ctx context.Context, actorID string, query ImageLis
 
 // SearchImages searches original names inside the selected recursive scope.
 func (s *Service) SearchImages(ctx context.Context, actorID string, query ImageSearchQuery) (ImagePage, error) {
+	if err := query.Validate(); err != nil {
+		return ImagePage{}, err
+	}
 	keyword := strings.TrimSpace(query.Keyword)
 	if keyword == "" {
 		return ImagePage{}, badRequest("请输入搜索关键词")
@@ -257,6 +274,9 @@ func (s *Service) SearchImages(ctx context.Context, actorID string, query ImageS
 	if err != nil {
 		return ImagePage{}, err
 	}
+	if len(folderIDs) == 0 {
+		return ImagePage{Items: []ImageResponse{}, Total: 0, Page: page, PageSize: pageSize}, nil
+	}
 	items, total, err := s.images.Search(ctx, folderIDs, keyword, page, pageSize)
 	if err != nil {
 		return ImagePage{}, err
@@ -266,8 +286,10 @@ func (s *Service) SearchImages(ctx context.Context, actorID string, query ImageS
 
 // UpdateImage renames an image while retaining its original extension.
 func (s *Service) UpdateImage(ctx context.Context, actorID string, request ImageUpdateRequest) (ImageResponse, error) {
-	actor, err := parseID(actorID)
-	if err != nil {
+	if err := request.Validate(); err != nil {
+		return ImageResponse{}, err
+	}
+	if _, err := parseID(actorID); err != nil {
 		return ImageResponse{}, err
 	}
 	id, err := parseID(request.ID)
@@ -281,9 +303,9 @@ func (s *Service) UpdateImage(ctx context.Context, actorID string, request Image
 	if err := s.requireFolderAccess(ctx, actorID, item.OwnerAdminID); err != nil {
 		return ImageResponse{}, err
 	}
-	name := normalizeImageName(item.OriginalName, request.OriginalName)
-	if name == "" {
-		return ImageResponse{}, badRequest("请输入有效的图片名称")
+	name, err := normalizeImageName(item.OriginalName, request.OriginalName)
+	if err != nil {
+		return ImageResponse{}, err
 	}
 	duplicate, err := s.images.FindByName(ctx, item.FolderID, name, &id)
 	if err != nil {
@@ -295,9 +317,11 @@ func (s *Service) UpdateImage(ctx context.Context, actorID string, request Image
 	if err := s.images.UpdateName(ctx, id, name); err != nil {
 		return ImageResponse{}, err
 	}
-	item.OriginalName = name
-	item.CreatorAdminID = actor
-	return s.imageResponse(*item), nil
+	updated, err := s.requireImage(ctx, id)
+	if err != nil {
+		return ImageResponse{}, err
+	}
+	return s.imageResponse(*updated), nil
 }
 
 // SoftDeleteImage removes one active image from asset queries.
@@ -318,6 +342,9 @@ func (s *Service) SoftDeleteImage(ctx context.Context, actorID string, request I
 
 // MoveImage moves one image across folders within the permitted owner scope.
 func (s *Service) MoveImage(ctx context.Context, actorID string, request ImageMoveRequest) (ImageResponse, error) {
+	if err := request.Validate(); err != nil {
+		return ImageResponse{}, err
+	}
 	id, err := parseID(request.ID)
 	if err != nil {
 		return ImageResponse{}, err
@@ -348,13 +375,16 @@ func (s *Service) MoveImage(ctx context.Context, actorID string, request ImageMo
 		return ImageResponse{}, err
 	}
 	if duplicate != nil {
-		return ImageResponse{}, badRequest("同一文件夹内图片名称不能重复")
+		return ImageResponse{}, badRequest("目标文件夹内已存在同名图片")
 	}
 	if err := s.images.Move(ctx, id, target.ID, target.OwnerAdminID); err != nil {
 		return ImageResponse{}, err
 	}
-	item.FolderID, item.OwnerAdminID = target.ID, target.OwnerAdminID
-	return s.imageResponse(*item), nil
+	updated, err := s.requireImage(ctx, id)
+	if err != nil {
+		return ImageResponse{}, err
+	}
+	return s.imageResponse(*updated), nil
 }
 
 // UploadImages stores asset images and compensates object storage when metadata creation fails.
@@ -377,15 +407,26 @@ func (s *Service) UploadImages(ctx context.Context, actorID, folderID string, fi
 	if err := s.requireFolderAccess(ctx, actorID, folder.OwnerAdminID); err != nil {
 		return ImageUploadResult{}, err
 	}
-	if err := s.uploads.ValidateBatch(files); err != nil {
-		return ImageUploadResult{}, err
+	if len(files) == 0 {
+		return ImageUploadResult{}, badRequest("请选择要上传的图片")
+	}
+	var totalBytes int64
+	for _, file := range files {
+		totalBytes += int64(len(file.Buffer))
+		if totalBytes > s.uploads.GetMemoryBudget() {
+			return ImageUploadResult{}, badRequest(fmt.Sprintf("本次上传文件总大小不能超过 %d 字节", s.uploads.GetMemoryBudget()))
+		}
 	}
 
 	result := ImageUploadResult{Success: make([]ImageResponse, 0, len(files)), Failed: make([]ImageUploadFailure, 0), TotalCount: len(files)}
 	prefix := fmt.Sprintf("assets/%d/%d", folder.OwnerAdminID, folder.ID)
+	libvipsFailures := 0
 	for _, file := range files {
 		stored, uploadErr := s.uploads.UploadImage(ctx, file, "asset", prefix, true)
 		if uploadErr != nil {
+			if errors.Is(uploadErr, upload.ErrLibvipsUnavailable) {
+				libvipsFailures++
+			}
 			result.Failed = append(result.Failed, ImageUploadFailure{Filename: upload.CleanFilename(file.OriginalName), Reason: uploadFailureReason(uploadErr)})
 			continue
 		}
@@ -393,9 +434,6 @@ func (s *Service) UploadImages(ctx context.Context, actorID, folderID string, fi
 			FolderID: folder.ID, OwnerAdminID: folder.OwnerAdminID, CreatorAdminID: owner,
 			OriginalName: upload.CleanFilename(file.OriginalName), StorageKey: stored.StorageKey,
 			MIMEType: stored.MIMEType, Size: stored.Size, Width: stored.Width, Height: stored.Height,
-		}
-		if item.OriginalName == "" {
-			item.OriginalName = "unnamed"
 		}
 		if err := s.images.Create(ctx, item); err != nil {
 			_ = s.uploads.DeleteObject(ctx, stored.StorageKey)
@@ -406,6 +444,19 @@ func (s *Service) UploadImages(ctx context.Context, actorID, folderID string, fi
 		result.SuccessCount++
 	}
 	if result.SuccessCount == 0 {
+		if libvipsFailures > 0 && libvipsFailures == len(result.Failed) {
+			return ImageUploadResult{}, &response.Error{Status: 500, Code: response.CodeInternal, Message: "图片处理服务不可用，请使用带 libvips 的构建", Expose: true, Cause: upload.ErrLibvipsUnavailable}
+		}
+		allDefault := true
+		for _, item := range result.Failed {
+			if item.Reason != "图片上传失败，请稍后重试" {
+				allDefault = false
+				break
+			}
+		}
+		if allDefault {
+			return ImageUploadResult{}, response.New(response.CodeInternal, "图片上传失败，请稍后重试")
+		}
 		failure := response.New(response.CodeBadRequest, "所有图片上传失败")
 		failure.Data = result
 		return ImageUploadResult{}, failure
@@ -447,7 +498,7 @@ func (s *Service) resolveSearchFolderIDs(ctx context.Context, actorID string, qu
 		return folderIDs(items), nil
 	}
 	if query.All {
-		if err := s.requirePermission(ctx, actorID, PermissionFolderAll); err != nil {
+		if err := s.requireGlobalSearchPermission(ctx, actorID); err != nil {
 			return nil, err
 		}
 		items, err := s.folders.List(ctx, nil)
@@ -481,6 +532,45 @@ func (s *Service) requireFolderAccess(ctx context.Context, actorID string, owner
 	return s.requirePermission(ctx, actorID, PermissionFolderAll)
 }
 
+func (s *Service) requireFolderManageAccess(ctx context.Context, actorID string, ownerID uint64) error {
+	actor, err := parseID(actorID)
+	if err != nil {
+		return err
+	}
+	if actor == ownerID {
+		return nil
+	}
+	return s.requireGlobalFolderPermission(ctx, actorID)
+}
+
+func (s *Service) requireGlobalFolderPermission(ctx context.Context, actorID string) error {
+	if s.authorization == nil {
+		return nil
+	}
+	allowed, err := s.authorization.HasPermission(ctx, actorID, PermissionFolderAll)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return forbidden("无权执行该素材文件夹操作")
+	}
+	return nil
+}
+
+func (s *Service) requireGlobalSearchPermission(ctx context.Context, actorID string) error {
+	if s.authorization == nil {
+		return nil
+	}
+	allowed, err := s.authorization.HasPermission(ctx, actorID, PermissionFolderAll)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return forbidden("无权搜索全部账号素材")
+	}
+	return nil
+}
+
 func (s *Service) requirePermission(ctx context.Context, actorID, code string) error {
 	if s.authorization == nil {
 		return nil
@@ -490,7 +580,7 @@ func (s *Service) requirePermission(ctx context.Context, actorID, code string) e
 		return err
 	}
 	if !allowed {
-		return forbidden("无权访问该素材资源")
+		return forbidden("无权访问该素材文件夹")
 	}
 	return nil
 }
@@ -503,7 +593,7 @@ func (s *Service) requireAdmin(ctx context.Context, id uint64) error {
 	if err != nil {
 		return err
 	}
-	if admin == nil || !admin.IsActive {
+	if admin == nil {
 		return notFound("素材归属账号不存在")
 	}
 	return nil
@@ -526,7 +616,7 @@ func (s *Service) requireImage(ctx context.Context, id uint64) (*model.AssetImag
 		return nil, err
 	}
 	if item == nil {
-		return nil, notFound("图片不存在")
+		return nil, notFound("素材图片不存在")
 	}
 	return item, nil
 }
@@ -546,9 +636,10 @@ func (s *Service) ownerResponse(ctx context.Context, id uint64) OwnerResponse {
 func (s *Service) folderResponse(ctx context.Context, item model.AssetFolder) FolderResponse {
 	owner := s.ownerResponse(ctx, item.OwnerAdminID)
 	creator := s.ownerResponse(ctx, item.CreatorAdminID)
-	parent := ""
+	var parent *string
 	if item.ParentID != nil {
-		parent = strconv.FormatUint(*item.ParentID, 10)
+		value := strconv.FormatUint(*item.ParentID, 10)
+		parent = &value
 	}
 	return FolderResponse{ID: strconv.FormatUint(item.ID, 10), ParentID: parent, Name: item.Name, OwnerID: owner.ID, CreatorID: creator.ID, OwnerUsername: owner.Username, CreatorUsername: creator.Username, CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}
 }
@@ -569,9 +660,11 @@ func (s *Service) imagePage(items []model.AssetImage, total int64, page, pageSiz
 	for _, item := range items {
 		result.Items = append(result.Items, s.imageResponse(item))
 	}
-	result.TotalPages = int((total + int64(pageSize) - 1) / int64(pageSize))
+	if total > 0 {
+		result.TotalPages = int((total + int64(pageSize) - 1) / int64(pageSize))
+	}
 	result.HasNextPage = page < result.TotalPages
-	result.HasPreviousPage = page > 1
+	result.HasPreviousPage = page > 1 && total > 0
 	return result
 }
 
@@ -597,11 +690,23 @@ func buildTree(items []model.AssetFolder, owner func(context.Context, uint64) Ow
 		for _, item := range input {
 			ownerRecord := owner(ctx, item.OwnerAdminID)
 			creatorRecord := owner(ctx, item.CreatorAdminID)
-			parent := ""
+			var parent *string
 			if item.ParentID != nil {
-				parent = strconv.FormatUint(*item.ParentID, 10)
+				value := strconv.FormatUint(*item.ParentID, 10)
+				parent = &value
 			}
-			result = append(result, FolderTreeNode{Folder: FolderResponse{ID: strconv.FormatUint(item.ID, 10), ParentID: parent, Name: item.Name, OwnerID: ownerRecord.ID, CreatorID: creatorRecord.ID, OwnerUsername: ownerRecord.Username, CreatorUsername: creatorRecord.Username, CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}, Owner: ownerRecord, Creator: creatorRecord, Children: build(children[item.ID])})
+			result = append(result, FolderTreeNode{
+				ID:        strconv.FormatUint(item.ID, 10),
+				ParentID:  parent,
+				Name:      item.Name,
+				OwnerID:   ownerRecord.ID,
+				CreatorID: creatorRecord.ID,
+				CreatedAt: ginext.Time(item.CreatedAt),
+				UpdatedAt: ginext.Time(item.UpdatedAt),
+				Owner:     ownerRecord,
+				Creator:   creatorRecord,
+				Children:  build(children[item.ID]),
+			})
 		}
 		return result
 	}
@@ -644,17 +749,34 @@ func parentIDValue(item *model.AssetFolder) *uint64 {
 	return &value
 }
 
-func normalizeImageName(current, requested string) string {
-	name := upload.CleanFilename(strings.TrimSpace(requested))
+func normalizeFolderName(value string) (string, error) {
+	name := ginext.JSTrim(value)
+	if name == "" || ginext.UTF16Length(name) > 128 {
+		return "", badRequest("文件夹名称长度必须为 1 到 128 个字符")
+	}
+	return name, nil
+}
+
+func normalizeImageName(current, requested string) (string, error) {
+	name := ginext.JSTrim(requested)
+	name = strings.ReplaceAll(name, "\\", "")
+	name = strings.ReplaceAll(name, "/", "")
 	if name == "" {
-		return ""
+		return "", badRequest("请输入图片名称")
 	}
-	extension := filepath.Ext(current)
-	base := strings.TrimSuffix(name, filepath.Ext(name))
-	if strings.TrimSpace(base) == "" {
-		return ""
+	extension := ""
+	if index := strings.LastIndex(current, "."); index > 0 {
+		extension = current[index:]
 	}
-	return strings.TrimSpace(base) + extension
+	base := name
+	if index := strings.LastIndex(name, "."); index >= 0 && index < len(name)-1 {
+		base = name[:index]
+	}
+	base = ginext.JSTrim(base)
+	if base == "" {
+		return "", badRequest("请输入有效的图片名称")
+	}
+	return ginext.TruncateUTF16(base+extension, 255), nil
 }
 
 func normalizePage(page, pageSize int) (int, int, error) {
@@ -671,9 +793,12 @@ func normalizePage(page, pageSize int) (int, int, error) {
 }
 
 func parseID(value string) (uint64, error) {
-	parsed, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+	if !assetIDPattern.MatchString(value) {
+		return 0, badRequest("资源 ID 必须为正整数字符串")
+	}
+	parsed, err := strconv.ParseUint(value, 10, 64)
 	if err != nil || parsed == 0 {
-		return 0, badRequest("资源 ID 必须为正整数")
+		return 0, badRequest("资源 ID 必须为正整数字符串")
 	}
 	return parsed, nil
 }
@@ -695,7 +820,7 @@ func isDuplicate(err error) bool {
 func uploadFailureReason(err error) string {
 	var public *response.Error
 	if errors.As(err, &public) && public != nil {
-		if public.Message == "图片文件不能为空" || public.Message == "图片处理失败，请检查文件格式" || strings.HasPrefix(public.Message, "图片大小不能超过") || public.Message == "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片" {
+		if public.Message == "图片文件不能为空" || public.Message == "图片处理失败，请检查文件格式" || public.Message == "图片实际格式与文件类型不一致" || strings.HasPrefix(public.Message, "图片大小不能超过") || public.Message == "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片" {
 			return public.Message
 		}
 	}

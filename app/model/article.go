@@ -20,8 +20,7 @@ type Article struct {
 	ReadCount           uint64     `gorm:"not null;default:0"`
 	CreatedBy           uint64     `gorm:"not null"`
 	CreatedByName       string     `gorm:"type:varchar(64);not null"`
-	CreatedAt           time.Time  `gorm:"not null;autoCreateTime"`
-	UpdatedAt           time.Time  `gorm:"not null;autoUpdateTime"`
+	CreatedAt           time.Time  `gorm:"column:gmt_create;not null;autoCreateTime"`
 	PublishedBy         *uint64    `gorm:"index"`
 	PublishedByName     *string    `gorm:"type:varchar(64)"`
 	PublishedAt         *time.Time `gorm:"index"`
@@ -56,9 +55,8 @@ type ArticleVersion struct {
 	RejectedBy           *uint64
 	RejectedByName       *string `gorm:"type:varchar(64)"`
 	RejectedAt           *time.Time
-	RejectReason         *string   `gorm:"type:varchar(500)"`
-	CreatedAt            time.Time `gorm:"not null;autoCreateTime"`
-	UpdatedAt            time.Time `gorm:"not null;autoUpdateTime"`
+	RejectReason         *string `gorm:"type:varchar(500)"`
+	PendingMarker        *int    `gorm:"->"`
 }
 
 // TableName returns the singular article version table name.
@@ -78,9 +76,9 @@ type ArticleDraft struct {
 	BaseVersionID   *uint64   `gorm:"index"`
 	Revision        int       `gorm:"not null"`
 	ContentSHA1     string    `gorm:"type:char(40);not null"`
-	BlankMarker     *int      `gorm:"->;uniqueIndex:uk_article_draft_owner_blank,priority:2"`
-	CreatedAt       time.Time `gorm:"not null;autoCreateTime"`
-	UpdatedAt       time.Time `gorm:"not null;autoUpdateTime;index"`
+	BlankMarker     *int      `gorm:"->"`
+	CreatedAt       time.Time `gorm:"column:gmt_create;not null;autoCreateTime"`
+	UpdatedAt       time.Time `gorm:"column:gmt_modified;not null;autoUpdateTime;index"`
 }
 
 // TableName returns the singular article draft table name.
@@ -93,10 +91,10 @@ type ArticleCategory struct {
 	SortOrder     int        `gorm:"not null;default:0"`
 	CreatedBy     uint64     `gorm:"not null"`
 	CreatedByName string     `gorm:"type:varchar(64);not null"`
-	CreatedAt     time.Time  `gorm:"not null;autoCreateTime;index"`
-	UpdatedAt     time.Time  `gorm:"not null;autoUpdateTime"`
+	CreatedAt     time.Time  `gorm:"column:gmt_create;not null;autoCreateTime"`
+	UpdatedAt     time.Time  `gorm:"column:gmt_modified;not null;autoUpdateTime"`
 	DeletedAt     *time.Time `gorm:"index"`
-	ActiveMarker  *int       `gorm:"->;uniqueIndex:uk_article_category_active_name,priority:2"`
+	ActiveMarker  *int       `gorm:"->"`
 }
 
 // TableName returns the singular article category table name.

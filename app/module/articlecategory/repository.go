@@ -3,10 +3,12 @@ package articlecategory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/database"
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -19,17 +21,25 @@ func (r *Repository) List(ctx context.Context, query CategoryQuery) ([]model.Art
 		return nil, 0, err
 	}
 	db := database.Handle(ctx, r.db).Model(&model.ArticleCategory{}).Where("deleted_at IS NULL")
-	if query.Name != "" {
-		db = db.Where("name LIKE ?", "%"+query.Name+"%")
+	db = filterContains(db, "name", query.Name)
+	db = filterContains(db, "created_by_name", query.CreatedByName)
+	if strings.TrimSpace(query.CreatedFrom) != "" {
+		if from, ok, err := parseTime(query.CreatedFrom); err != nil {
+			return nil, 0, err
+		} else if ok {
+			db = db.Where("gmt_create >= ?", from)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
-	if query.CreatedByName != "" {
-		db = db.Where("created_by_name LIKE ?", "%"+query.CreatedByName+"%")
-	}
-	if from, ok := parseTime(query.CreatedFrom); ok {
-		db = db.Where("created_at >= ?", from)
-	}
-	if to, ok := parseTime(query.CreatedTo); ok {
-		db = db.Where("created_at <= ?", to)
+	if strings.TrimSpace(query.CreatedTo) != "" {
+		if to, ok, err := parseTime(query.CreatedTo); err != nil {
+			return nil, 0, err
+		} else if ok {
+			db = db.Where("gmt_create <= ?", to)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
@@ -38,6 +48,13 @@ func (r *Repository) List(ctx context.Context, query CategoryQuery) ([]model.Art
 	var items []model.ArticleCategory
 	err = db.Order("sort_order ASC").Order("id ASC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
 	return items, total, err
+}
+
+func filterContains(db *gorm.DB, column, value string) *gorm.DB {
+	if value == "" {
+		return db
+	}
+	return db.Where(fmt.Sprintf("LOCATE(CAST(LOWER(?) AS BINARY), CAST(LOWER(%s) AS BINARY)) > 0", column), value)
 }
 
 // FindByID returns an active category, optionally locked for a write transaction.
@@ -85,10 +102,10 @@ func (r *Repository) Run(ctx context.Context, work func(context.Context, Store) 
 	return database.Transaction(ctx, r.db, func(txctx context.Context) error { return work(txctx, &Repository{db: database.Handle(txctx, r.db)}) })
 }
 
-func parseTime(value string) (time.Time, bool) {
+func parseTime(value string) (time.Time, bool, error) {
 	if strings.TrimSpace(value) == "" {
-		return time.Time{}, false
+		return time.Time{}, false, nil
 	}
-	t, err := time.Parse(time.RFC3339Nano, value)
-	return t.UTC(), err == nil
+	t, ok := ginext.ParseISO8601Lenient(value)
+	return t, ok, nil
 }

@@ -3,6 +3,7 @@ package asset
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
@@ -100,7 +101,7 @@ func (r *GormImageStore) Search(ctx context.Context, folderIDs []uint64, keyword
 	if len(folderIDs) == 0 {
 		return []model.AssetImage{}, 0, nil
 	}
-	query := withContext(ctx, r.db).Model(&model.AssetImage{}).Where("folder_id IN ? AND deleted_at IS NULL", folderIDs).Where("LOWER(original_name) LIKE ?", "%"+keyword+"%")
+	query := withContext(ctx, r.db).Model(&model.AssetImage{}).Where("folder_id IN ? AND deleted_at IS NULL", folderIDs).Where("LOWER(original_name) LIKE ?", "%"+strings.ToLower(keyword)+"%")
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err

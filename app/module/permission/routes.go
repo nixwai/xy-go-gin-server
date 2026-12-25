@@ -15,11 +15,11 @@ func registerStatusRoute(router gin.IRouter, service *Service, guard middleware.
 	if enable {
 		path = "/permission/enable"
 	}
-	router.POST(path, guard(middleware.Access{Role: middleware.Admin, Root: true}), ginext.WrapJSON(func(c *gin.Context, input statusRequest) (any, error) {
+	router.POST(path, guard(middleware.Access{Role: middleware.Admin, Root: true}), ginext.WrapJSON(func(c *gin.Context, input statusRequest) (PermissionResponse, error) {
 		actor := middleware.Current(c)
 		item, err := service.SetActive(c.Request.Context(), actor.ID, input.ID, enable)
 		if err != nil {
-			return nil, err
+			return PermissionResponse{}, err
 		}
 		return item, nil
 	}))

@@ -50,28 +50,35 @@ func validateCodeLocal(value string) error {
 	return nil
 }
 func validateNameLocal(value string) error {
-	if strings.TrimSpace(value) == "" || len([]rune(value)) > 128 {
+	if len(value) == 0 || len([]rune(value)) > 128 {
 		return response.New(response.CodeBadRequest, "角色名称无效")
 	}
 	return nil
 }
-func normalizeLocal(query *ListQuery) {
-	if query.Page < 1 {
+func normalizeLocal(query *ListQuery) error {
+	if query.Page == 0 {
 		query.Page = 1
+	} else if query.Page < 1 {
+		return badRequestLocal("分页参数错误")
 	}
-	if query.PageSize < 1 {
+	if query.PageSize == 0 {
 		query.PageSize = 20
+	} else if query.PageSize < 1 || query.PageSize > 100 {
+		return badRequestLocal("分页参数错误")
 	}
-	if query.PageSize > 100 {
-		query.PageSize = 100
-	}
+	return nil
 }
 func toResponseLocal(item model.Role) Response {
 	ids := make([]string, 0, len(item.PermissionIDs))
 	for _, id := range item.PermissionIDs {
 		ids = append(ids, strconv.FormatUint(id, 10))
 	}
-	return Response{ID: strconv.FormatUint(item.ID, 10), Code: item.Code, Name: item.Name, Description: item.Description, IsActive: item.IsActive, IsSystem: item.IsSystem, IsProtected: item.IsProtected, PermissionIDs: ids, CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}
+	var deletedAt *string
+	if item.DeletedAt != nil {
+		value := ginext.Time(*item.DeletedAt)
+		deletedAt = &value
+	}
+	return Response{ID: strconv.FormatUint(item.ID, 10), Code: item.Code, Name: item.Name, Description: item.Description, IsActive: item.IsActive, IsSystem: item.IsSystem, IsProtected: item.IsProtected, DeletedAt: deletedAt, PermissionIDs: ids}
 }
 func stringPtrLocal(value string) *string { return &value }
 func badRequestLocal(message string) *response.Error {

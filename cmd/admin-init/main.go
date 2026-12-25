@@ -1,4 +1,4 @@
-// Command admin-init creates or updates the root administrator.
+// Command admin-init creates or updates the root administrator and default operator role.
 package main
 
 import (
@@ -10,9 +10,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nixwai/xy-go-gin-server/app/bootstrap"
 	"github.com/nixwai/xy-go-gin-server/app/config"
-	"github.com/nixwai/xy-go-gin-server/app/database"
-	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/security"
 	"golang.org/x/term"
 	"gorm.io/driver/mysql"
@@ -35,7 +34,10 @@ func main() {
 	if password != confirmation {
 		fail(fmt.Errorf("两次输入的密码不一致"))
 	}
-	hash, err := security.HashPassword(password)
+	if err := security.ValidatePassword(password); err != nil {
+		fail(errors.New("密码必须为 8-72 位且同时包含字母和数字"))
+	}
+	hash, salt, err := security.HashPassword(password)
 	if err != nil {
 		fail(err)
 	}
@@ -52,20 +54,9 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	var current model.Admin
-	query := database.Handle(context.Background(), db).Where("username = ?", username).First(&current)
-	if query.Error != nil && !errors.Is(query.Error, gorm.ErrRecordNotFound) {
-		fail(query.Error)
-	}
-	if errors.Is(query.Error, gorm.ErrRecordNotFound) {
-		current = model.Admin{Username: username, PasswordHash: hash, IsActive: true, IsRoot: true}
-		if err := db.Create(&current).Error; err != nil {
-			fail(err)
-		}
-	} else {
-		if err := db.Model(&model.Admin{}).Where("id = ?", current.ID).Updates(map[string]any{"password_hash": hash, "is_active": true, "is_root": true, "deleted_at": nil}).Error; err != nil {
-			fail(err)
-		}
+	current, err := bootstrap.InitializeAdmin(context.Background(), db, bootstrap.AdminInitInput{Username: username, PasswordHash: hash, PasswordSalt: salt})
+	if err != nil {
+		fail(err)
 	}
 	fmt.Printf("根管理员 %s 已就绪，ID=%d\n", current.Username, current.ID)
 }

@@ -107,27 +107,28 @@ func (s *Service) GetAuthorization(ctx context.Context, adminID string) (admin.A
 			}
 		}
 	}
-	permissions, err := s.permissions.List(ctx)
+	var permissions []model.Permission
+	if item.IsRoot {
+		permissions, err = s.permissions.List(ctx)
+	} else {
+		permissions, err = s.permissions.FindByIDs(ctx, permissionIDs)
+	}
 	if err != nil {
 		return admin.AuthorizationView{}, err
 	}
-	if !item.IsRoot && len(permissionIDs) > 0 {
-		permissions, err = s.permissions.FindByIDs(ctx, permissionIDs)
-		if err != nil {
-			return admin.AuthorizationView{}, err
-		}
-	}
+	permissionCodes := make([]string, 0, len(permissions))
 	allowed := make(map[string]struct{})
 	for _, permission := range permissions {
 		if permission.IsActive && (item.IsRoot || (permission.IsAssignable && !permission.IsProtected)) {
 			allowed[permission.Code] = struct{}{}
+			permissionCodes = append(permissionCodes, permission.Code)
 		}
 	}
 	menus, err := s.menus.List(ctx)
 	if err != nil {
 		return admin.AuthorizationView{}, err
 	}
-	return admin.AuthorizationView{Permissions: sortedStrings(allowed), Menus: buildMenuTree(menus, item.IsRoot, allowed)}, nil
+	return admin.AuthorizationView{Permissions: permissionCodes, Menus: buildMenuTree(menus, item.IsRoot, allowed)}, nil
 }
 
 func buildMenuTree(items []model.Menu, root bool, allowed map[string]struct{}) []admin.MenuNode {
@@ -179,14 +180,6 @@ func sortMenus(items []model.Menu) {
 		}
 		return items[i].Order < items[j].Order
 	})
-}
-func sortedStrings(values map[string]struct{}) []string {
-	result := make([]string, 0, len(values))
-	for value := range values {
-		result = append(result, value)
-	}
-	sort.Strings(result)
-	return result
 }
 func notFound(resource string) *response.Error {
 	return &response.Error{Status: 404, Code: response.CodeNotFound, Message: resource + "不存在"}

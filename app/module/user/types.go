@@ -2,8 +2,8 @@ package user
 
 import (
 	"context"
-	"encoding/json"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
 	"github.com/nixwai/xy-go-gin-server/app/module/auth"
@@ -27,33 +27,12 @@ type ListQuery struct {
 	IsActive *bool  `form:"isActive" json:"isActive"`
 }
 
-// OptionalString preserves the difference between an omitted value and null.
-type OptionalString struct {
-	Set   bool
-	Value *string
-}
-
-// UnmarshalJSON records an explicit string or null value.
-func (v *OptionalString) UnmarshalJSON(data []byte) error {
-	v.Set = true
-	if string(data) == "null" {
-		v.Value = nil
-		return nil
-	}
-	var value string
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	v.Value = &value
-	return nil
-}
-
 // UpdateRequest contains administrator-editable user fields.
 type UpdateRequest struct {
-	ID        string         `json:"id"`
-	Nickname  OptionalString `json:"nickname"`
-	AvatarURL OptionalString `json:"avatarUrl"`
-	IsActive  *bool          `json:"isActive"`
+	ID        string                `json:"id"`
+	Nickname  ginext.NullableString `json:"nickname"`
+	AvatarURL ginext.NullableString `json:"avatarUrl"`
+	IsActive  ginext.NullableBool   `json:"isActive"`
 }
 
 // AuditEvent is the narrow audit payload emitted after a user update.
@@ -72,7 +51,7 @@ type UserResponse struct {
 	Nickname    *string `json:"nickname"`
 	AvatarURL   *string `json:"avatarUrl"`
 	IsActive    bool    `json:"isActive"`
-	LastLoginAt string  `json:"lastLoginAt,omitempty"`
+	LastLoginAt *string `json:"lastLoginAt"`
 	CreatedAt   string  `json:"createdAt"`
 	UpdatedAt   string  `json:"updatedAt"`
 }

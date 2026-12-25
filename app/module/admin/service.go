@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	mysqlDriver "github.com/go-sql-driver/mysql"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
@@ -25,6 +26,11 @@ func NewService(db *gorm.DB, deps Dependencies) *Service {
 // NewServiceWithRepository creates an administrator service with an explicit repository.
 func NewServiceWithRepository(repository Repository, deps Dependencies) *Service {
 	return &Service{repository: repository, deps: deps}
+}
+
+// SetSessionRevoker completes the circular auth wiring after authentication is constructed.
+func (s *Service) SetSessionRevoker(revoker SessionRevoker) {
+	s.deps.Sessions = revoker
 }
 
 // ListActive returns active administrators used by ownership views.
@@ -80,7 +86,9 @@ func (s *Service) ListNonRootIDs(ctx context.Context) ([]string, error) {
 
 // ListAdmins returns a page of public administrator records.
 func (s *Service) ListAdmins(ctx context.Context, query ListQuery) (ListResult, error) {
-	normalizeListQuery(&query)
+	if err := normalizeListQuery(&query); err != nil {
+		return ListResult{}, err
+	}
 	items, total, err := s.repository.List(ctx, query)
 	if err != nil {
 		return ListResult{}, err
@@ -141,26 +149,42 @@ func (s *Service) CreateAdmin(ctx context.Context, actorID string, input CreateI
 			return PublicAdmin{}, forbidden("当前密码错误")
 		}
 	}
-	hash, err := s.hashPassword(input.Password)
+	hash, salt, err := s.hashPassword(input.Password)
 	if err != nil {
 		return PublicAdmin{}, err
 	}
-	item, err := s.repository.Create(ctx, &model.Admin{
-		Username: input.Username, PasswordHash: hash, IsActive: true, IsRoot: input.IsRoot,
-	})
-	if err != nil {
-		return PublicAdmin{}, err
-	}
+	var operator *model.Role
 	if !input.IsRoot && s.deps.Roles != nil {
-		role, findErr := s.deps.Roles.FindByCode(ctx, "operator")
-		if findErr != nil {
-			return PublicAdmin{}, findErr
+		operator, err = s.deps.Roles.FindByCode(ctx, "operator")
+		if err != nil {
+			return PublicAdmin{}, err
 		}
-		if role != nil {
-			if err := s.repository.BindRole(ctx, item.ID, role.ID); err != nil {
-				return PublicAdmin{}, err
-			}
+	}
+	var item *model.Admin
+	var createErr error
+	err = s.repository.Transaction(ctx, func(txCtx context.Context, repository Repository) error {
+		item, createErr = repository.Create(txCtx, &model.Admin{
+			Username: input.Username, PasswordHash: hash, PasswordSalt: salt, IsActive: true, IsRoot: input.IsRoot,
+		})
+		if createErr != nil {
+			return createErr
 		}
+		if operator != nil {
+			return repository.BindRole(txCtx, item.ID, operator.ID)
+		}
+		return nil
+	})
+	if createErr != nil {
+		if isDuplicate(createErr) {
+			return PublicAdmin{}, conflict("管理员用户名已存在")
+		}
+		return PublicAdmin{}, createErr
+	}
+	if err != nil {
+		if isDuplicate(err) {
+			return PublicAdmin{}, conflict("管理员角色关系已存在")
+		}
+		return PublicAdmin{}, err
 	}
 	if err := s.record(ctx, actorID, "admin.create", "admin", strconv.FormatUint(item.ID, 10), map[string]any{"isRoot": item.IsRoot}); err != nil {
 		return PublicAdmin{}, err
@@ -168,11 +192,11 @@ func (s *Service) CreateAdmin(ctx context.Context, actorID string, input CreateI
 	return s.publicByID(ctx, item)
 }
 
-// UpdateAdmin updates an administrator and revokes affected sessions.
+// UpdateAdmin updates an administrator account.
 func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input UpdateInput) (PublicAdmin, error) {
 	id, err := parseID(input.ID)
 	if err != nil {
-		return PublicAdmin{}, badRequest("管理员 ID 无效")
+		return PublicAdmin{}, notFound("管理员")
 	}
 	target, err := s.repository.FindByID(ctx, id)
 	if err != nil {
@@ -181,7 +205,20 @@ func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input UpdateI
 	if target == nil {
 		return PublicAdmin{}, notFound("管理员")
 	}
-	needsPassword := target.IsRoot || (input.IsRoot != nil && *input.IsRoot) || input.Password != ""
+	usernameSet := input.UsernameSet || input.Username != nil
+	usernameNull := input.UsernameNull || (input.UsernameSet && input.Username == nil)
+	if usernameSet && !usernameNull && input.Username != nil {
+		if err := validateUsername(*input.Username); err != nil {
+			return PublicAdmin{}, err
+		}
+	}
+	isActiveSet := input.IsActiveSet || input.IsActive != nil
+	isActiveNull := input.IsActiveNull || (input.IsActiveSet && input.IsActive == nil)
+	isRootSet := input.IsRootSet || input.IsRoot != nil
+	isRootNull := input.IsRootNull || (input.IsRootSet && input.IsRoot == nil)
+
+	needsPassword := target.IsRoot || (isRootSet && !isRootNull && input.IsRoot != nil && *input.IsRoot) || input.Password != ""
+	passwordVerified := !needsPassword
 	if needsPassword {
 		valid, verifyErr := s.verifyPassword(ctx, actorID, input.CurrentPassword)
 		if verifyErr != nil {
@@ -190,8 +227,9 @@ func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input UpdateI
 		if !valid {
 			return PublicAdmin{}, forbidden("当前密码错误")
 		}
+		passwordVerified = true
 	}
-	if target.IsRoot && target.IsActive && ((input.IsRoot != nil && !*input.IsRoot) || (input.IsActive != nil && !*input.IsActive)) {
+	if target.IsRoot && target.IsActive && disablesActiveRoot(input, isRootSet, isRootNull, isActiveSet, isActiveNull) {
 		count, countErr := s.repository.CountActiveRoots(ctx)
 		if countErr != nil {
 			return PublicAdmin{}, countErr
@@ -200,26 +238,57 @@ func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input UpdateI
 			return PublicAdmin{}, forbidden("系统必须至少保留一名启用的根管理员")
 		}
 	}
-	patch := AdminPatch{Username: input.Username, IsActive: input.IsActive, IsRoot: input.IsRoot}
+	patch := AdminPatch{
+		Username:     input.Username,
+		UsernameNull: usernameNull,
+		IsActive:     input.IsActive,
+		IsActiveNull: isActiveNull,
+		IsRoot:       input.IsRoot,
+		IsRootNull:   isRootNull,
+	}
 	passwordChanged := input.Password != ""
 	if passwordChanged {
 		if err := validatePassword(input.Password, "密码"); err != nil {
 			return PublicAdmin{}, err
 		}
-		hash, hashErr := s.hashPassword(input.Password)
+		hash, salt, hashErr := s.hashPassword(input.Password)
 		if hashErr != nil {
 			return PublicAdmin{}, hashErr
 		}
 		patch.PasswordHash = &hash
+		patch.PasswordSalt = &salt
 	}
-	updated, err := s.repository.Update(ctx, id, patch)
-	if err != nil {
-		return PublicAdmin{}, err
-	}
-	if passwordChanged || (input.IsActive != nil && !*input.IsActive) {
-		if err := s.revokeSessions(ctx, id); err != nil {
-			return PublicAdmin{}, err
+	var updated *model.Admin
+	err = s.rootTransaction(ctx, func(txCtx context.Context, repository Repository) error {
+		current, findErr := repository.FindByID(txCtx, id)
+		if findErr != nil {
+			return findErr
 		}
+		if current == nil {
+			return notFound("管理员")
+		}
+		needsPasswordNow := current.IsRoot || (isRootSet && !isRootNull && input.IsRoot != nil && *input.IsRoot) || passwordChanged
+		if needsPasswordNow && !passwordVerified {
+			return forbidden("当前密码错误")
+		}
+		if current.IsRoot && current.IsActive && disablesActiveRoot(input, isRootSet, isRootNull, isActiveSet, isActiveNull) {
+			count, countErr := repository.CountActiveRoots(txCtx)
+			if countErr != nil {
+				return countErr
+			}
+			if count <= 1 {
+				return forbidden("系统必须至少保留一名启用的根管理员")
+			}
+		}
+		var updateErr error
+		updated, updateErr = repository.Update(txCtx, id, patch)
+		return updateErr
+	})
+	if err != nil {
+		if isDuplicate(err) {
+			return PublicAdmin{}, conflict("管理员用户名已存在")
+		}
+		return PublicAdmin{}, err
 	}
 	if err := s.record(ctx, actorID, "admin.update", "admin", input.ID, map[string]any{"passwordChanged": passwordChanged, "isRoot": updated.IsRoot}); err != nil {
 		return PublicAdmin{}, err
@@ -231,7 +300,7 @@ func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input UpdateI
 func (s *Service) ResetAdminPassword(ctx context.Context, actorID, targetID, password, currentPassword string) (PublicAdmin, error) {
 	id, err := parseID(targetID)
 	if err != nil {
-		return PublicAdmin{}, badRequest("管理员 ID 无效")
+		return PublicAdmin{}, notFound("管理员")
 	}
 	target, err := s.repository.FindByID(ctx, id)
 	if err != nil {
@@ -250,15 +319,12 @@ func (s *Service) ResetAdminPassword(ctx context.Context, actorID, targetID, pas
 	if err := validatePassword(password, "密码"); err != nil {
 		return PublicAdmin{}, err
 	}
-	hash, err := s.hashPassword(password)
+	hash, salt, err := s.hashPassword(password)
 	if err != nil {
 		return PublicAdmin{}, err
 	}
-	updated, err := s.repository.Update(ctx, id, AdminPatch{PasswordHash: &hash})
+	updated, err := s.repository.Update(ctx, id, AdminPatch{PasswordHash: &hash, PasswordSalt: &salt})
 	if err != nil {
-		return PublicAdmin{}, err
-	}
-	if err := s.revokeSessions(ctx, id); err != nil {
 		return PublicAdmin{}, err
 	}
 	if err := s.record(ctx, actorID, "admin.reset-password", "admin", targetID, nil); err != nil {
@@ -271,7 +337,7 @@ func (s *Service) ResetAdminPassword(ctx context.Context, actorID, targetID, pas
 func (s *Service) SoftDeleteAdmin(ctx context.Context, actorID, targetID, currentPassword string) error {
 	id, err := parseID(targetID)
 	if err != nil {
-		return badRequest("管理员 ID 无效")
+		return notFound("管理员")
 	}
 	target, err := s.repository.FindByID(ctx, id)
 	if err != nil {
@@ -296,10 +362,28 @@ func (s *Service) SoftDeleteAdmin(ctx context.Context, actorID, targetID, curren
 			return forbidden("系统必须至少保留一名启用的根管理员")
 		}
 	}
-	if err := s.repository.SoftDelete(ctx, id); err != nil {
-		return err
-	}
-	if err := s.revokeSessions(ctx, id); err != nil {
+	if err := s.rootTransaction(ctx, func(txCtx context.Context, repository Repository) error {
+		current, findErr := repository.FindByID(txCtx, id)
+		if findErr != nil {
+			return findErr
+		}
+		if current == nil {
+			return notFound("管理员")
+		}
+		if current.IsRoot && current.IsActive {
+			count, countErr := repository.CountActiveRoots(txCtx)
+			if countErr != nil {
+				return countErr
+			}
+			if count <= 1 {
+				return forbidden("系统必须至少保留一名启用的根管理员")
+			}
+		}
+		if deleteErr := repository.SoftDelete(txCtx, id); deleteErr != nil {
+			return deleteErr
+		}
+		return s.revokeSessions(txCtx, id)
+	}); err != nil {
 		return err
 	}
 	return s.record(ctx, actorID, "admin.soft-delete", "admin", targetID, nil)
@@ -309,11 +393,7 @@ func (s *Service) SoftDeleteAdmin(ctx context.Context, actorID, targetID, curren
 func (s *Service) BindRole(ctx context.Context, actorID, adminID, roleID string) error {
 	adminValue, err := parseID(adminID)
 	if err != nil {
-		return badRequest("管理员 ID 无效")
-	}
-	roleValue, err := parseID(roleID)
-	if err != nil {
-		return badRequest("角色 ID 无效")
+		return notFound("管理员")
 	}
 	item, err := s.repository.FindByID(ctx, adminValue)
 	if err != nil {
@@ -330,6 +410,10 @@ func (s *Service) BindRole(ctx context.Context, actorID, adminID, roleID string)
 		return err
 	}
 	if role == nil {
+		return notFound("角色")
+	}
+	roleValue, err := parseID(roleID)
+	if err != nil {
 		return notFound("角色")
 	}
 	if err := s.repository.BindRole(ctx, adminValue, roleValue); err != nil {
@@ -342,11 +426,7 @@ func (s *Service) BindRole(ctx context.Context, actorID, adminID, roleID string)
 func (s *Service) UnbindRole(ctx context.Context, actorID, adminID, roleID string) error {
 	adminValue, err := parseID(adminID)
 	if err != nil {
-		return badRequest("管理员 ID 无效")
-	}
-	roleValue, err := parseID(roleID)
-	if err != nil {
-		return badRequest("角色 ID 无效")
+		return notFound("管理员")
 	}
 	item, err := s.repository.FindByID(ctx, adminValue)
 	if err != nil {
@@ -365,29 +445,33 @@ func (s *Service) UnbindRole(ctx context.Context, actorID, adminID, roleID strin
 	if role == nil {
 		return notFound("角色")
 	}
+	roleValue, err := parseID(roleID)
+	if err != nil {
+		return notFound("角色")
+	}
 	if err := s.repository.UnbindRole(ctx, adminValue, roleValue); err != nil {
 		return err
 	}
 	return s.record(ctx, actorID, "admin.role-unbind", "admin", adminID, map[string]any{"roleId": roleID})
 }
 
-// CreateInitialAdmin creates or updates the root administrator used by initialization.
-func (s *Service) CreateInitialAdmin(ctx context.Context, username, passwordHash string) (*model.Admin, error) {
+// CreateInitialAdmin creates or restores the root administrator used by initialization.
+func (s *Service) CreateInitialAdmin(ctx context.Context, username, passwordHash, passwordSalt string) (*model.Admin, error) {
 	if err := validateUsername(username); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(passwordHash) == "" {
+	if strings.TrimSpace(passwordHash) == "" || strings.TrimSpace(passwordSalt) == "" {
 		return nil, response.New(response.CodeBadRequest, "密码哈希不能为空")
 	}
-	existing, err := s.repository.FindByUsername(ctx, username)
+	existing, err := s.repository.FindByUsernameIncludingDeleted(ctx, username)
 	if err != nil {
 		return nil, err
 	}
 	if existing == nil {
-		return s.repository.Create(ctx, &model.Admin{Username: username, PasswordHash: passwordHash, IsActive: true, IsRoot: true})
+		return s.repository.Create(ctx, &model.Admin{Username: username, PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true, IsRoot: true})
 	}
 	active, root := true, true
-	return s.repository.Update(ctx, existing.ID, AdminPatch{PasswordHash: &passwordHash, IsActive: &active, IsRoot: &root})
+	return s.repository.Restore(ctx, existing.ID, AdminPatch{PasswordHash: &passwordHash, PasswordSalt: &passwordSalt, IsActive: &active, IsRoot: &root})
 }
 
 func (s *Service) publicByID(ctx context.Context, item *model.Admin) (PublicAdmin, error) {
@@ -399,10 +483,10 @@ func (s *Service) publicByID(ctx context.Context, item *model.Admin) (PublicAdmi
 }
 
 func (s *Service) decryptPassword(value string) (string, error) {
-	if value == "" {
-		return "", nil
-	}
 	if s.deps.Transport == nil {
+		if value == "" {
+			return "", response.New(response.CodeBadRequest, "密码解密失败")
+		}
 		return value, nil
 	}
 	plain, err := s.deps.Transport.DecryptPassword(value)
@@ -411,18 +495,36 @@ func (s *Service) decryptPassword(value string) (string, error) {
 	}
 	return plain, nil
 }
-func (s *Service) hashPassword(password string) (string, error) {
-	if s.deps.Passwords == nil {
-		return "", errors.New("密码服务未装配")
-	}
-	hash, err := s.deps.Passwords.Hash(password)
+
+func (s *Service) decryptRequiredPassword(value, label string) (string, error) {
+	plain, err := s.decryptPassword(value)
 	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(hash) == "" {
-		return "", errors.New("密码服务返回空哈希")
+	if err := validatePassword(plain, label); err != nil {
+		return "", err
 	}
-	return hash, nil
+	return plain, nil
+}
+
+func (s *Service) decryptOptionalPassword(value ginext.NullableString, label string) (string, error) {
+	if !value.Set || value.Value == nil || *value.Value == "" {
+		return "", nil
+	}
+	return s.decryptRequiredPassword(*value.Value, label)
+}
+func (s *Service) hashPassword(password string) (string, string, error) {
+	if s.deps.Passwords == nil {
+		return "", "", errors.New("密码服务未装配")
+	}
+	hash, salt, err := s.deps.Passwords.Hash(password)
+	if err != nil {
+		return "", "", err
+	}
+	if strings.TrimSpace(hash) == "" || strings.TrimSpace(salt) == "" {
+		return "", "", errors.New("密码服务返回空哈希")
+	}
+	return hash, salt, nil
 }
 
 func (s *Service) verifyPassword(ctx context.Context, adminID, password string) (bool, error) {
@@ -433,7 +535,28 @@ func (s *Service) verifyPassword(ctx context.Context, adminID, password string) 
 	if err != nil || item == nil {
 		return false, err
 	}
-	return s.deps.Passwords.Verify(password, item.PasswordHash), nil
+	return s.deps.Passwords.Verify(password, item.PasswordHash, item.PasswordSalt), nil
+}
+
+type rootTransactionRunner interface {
+	RootTransaction(context.Context, func(context.Context, Repository) error) error
+}
+
+func (s *Service) rootTransaction(ctx context.Context, work func(context.Context, Repository) error) error {
+	if runner, ok := s.repository.(rootTransactionRunner); ok {
+		return runner.RootTransaction(ctx, work)
+	}
+	return s.repository.Transaction(ctx, work)
+}
+
+func disablesActiveRoot(input UpdateInput, isRootSet, isRootNull, isActiveSet, isActiveNull bool) bool {
+	if isRootSet && !isRootNull && input.IsRoot != nil && !*input.IsRoot {
+		return true
+	}
+	if isActiveSet && !isActiveNull && input.IsActive != nil && !*input.IsActive {
+		return true
+	}
+	return false
 }
 
 func (s *Service) revokeSessions(ctx context.Context, id uint64) error {
@@ -497,8 +620,12 @@ func validateUsername(value string) error {
 }
 
 func validatePassword(value, label string) error {
-	if len([]rune(value)) < 8 || len([]rune(value)) > 72 {
-		return response.New(response.CodeBadRequest, label+"必须为 8-72 位且同时包含字母和数字")
+	length := len([]rune(value))
+	if length < 8 {
+		return response.New(response.CodeBadRequest, label+"长度不能少于8个字符")
+	}
+	if length > 72 {
+		return response.New(response.CodeBadRequest, label+"长度不能超过72个字符")
 	}
 	hasLetter, hasDigit := false, false
 	for _, char := range value {
@@ -510,21 +637,23 @@ func validatePassword(value, label string) error {
 		}
 	}
 	if !hasLetter || !hasDigit {
-		return response.New(response.CodeBadRequest, label+"必须为 8-72 位且同时包含字母和数字")
+		return response.New(response.CodeBadRequest, label+"必须同时包含字母和数字")
 	}
 	return nil
 }
 
-func normalizeListQuery(query *ListQuery) {
-	if query.Page < 1 {
+func normalizeListQuery(query *ListQuery) error {
+	if query.Page == 0 {
 		query.Page = 1
+	} else if query.Page < 1 {
+		return badRequest("分页参数错误")
 	}
-	if query.PageSize < 1 {
+	if query.PageSize == 0 {
 		query.PageSize = 20
+	} else if query.PageSize < 1 || query.PageSize > 100 {
+		return badRequest("分页参数错误")
 	}
-	if query.PageSize > 100 {
-		query.PageSize = 100
-	}
+	return nil
 }
 
 func notFound(resource string) *response.Error {
@@ -540,3 +669,11 @@ func badRequest(message string) *response.Error {
 }
 
 func parseUint(value string) uint64 { id, _ := strconv.ParseUint(value, 10, 64); return id }
+
+func isDuplicate(err error) bool {
+	if err == nil {
+		return false
+	}
+	var mysqlErr *mysqlDriver.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062
+}

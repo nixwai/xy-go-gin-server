@@ -85,7 +85,7 @@ func (s *Service) ListUsers(ctx context.Context, query ListQuery) (Page, error) 
 // UpdateUser applies administrator-selected profile or status changes and records an audit event.
 func (s *Service) UpdateUser(ctx context.Context, actorID string, input UpdateRequest) (UserResponse, error) {
 	if _, err := strconv.ParseUint(strings.TrimSpace(input.ID), 10, 64); err != nil {
-		return UserResponse{}, response.New(response.CodeBadRequest, "用户 ID 无效")
+		return UserResponse{}, response.New(response.CodeNotFound, "用户不存在")
 	}
 	current, err := s.FindByID(ctx, input.ID)
 	if err != nil {
@@ -95,14 +95,22 @@ func (s *Service) UpdateUser(ctx context.Context, actorID string, input UpdateRe
 		return UserResponse{}, response.New(response.CodeNotFound, "用户不存在")
 	}
 	changes := make(map[string]any)
+	auditChanges := make([]string, 0, 3)
 	if input.Nickname.Set {
 		changes["nickname"] = normalizeNullable(input.Nickname.Value)
+		auditChanges = append(auditChanges, "nickname")
 	}
 	if input.AvatarURL.Set {
 		changes["avatar_url"] = normalizeNullable(input.AvatarURL.Value)
+		auditChanges = append(auditChanges, "avatarUrl")
 	}
-	if input.IsActive != nil {
-		changes["is_active"] = *input.IsActive
+	if input.IsActive.Set {
+		if input.IsActive.Value == nil {
+			changes["is_active"] = nil
+		} else {
+			changes["is_active"] = *input.IsActive.Value
+		}
+		auditChanges = append(auditChanges, "isActive")
 	}
 	if len(changes) == 0 {
 		return UserResponse{}, response.New(response.CodeBadRequest, "至少需要更新一个用户字段")
@@ -112,16 +120,12 @@ func (s *Service) UpdateUser(ctx context.Context, actorID string, input UpdateRe
 		return UserResponse{}, err
 	}
 	if s.auditor != nil {
-		keys := make([]string, 0, len(changes))
-		for key := range changes {
-			keys = append(keys, key)
-		}
 		var actorIDPtr *string
 		if strings.TrimSpace(actorID) != "" {
 			actorIDPtr = &actorID
 		}
 		targetID := input.ID
-		if err := s.auditor.Record(ctx, AuditEvent{ActorAdminID: actorIDPtr, Action: "user.update", ResourceType: "user", TargetID: &targetID, Details: map[string]any{"changes": keys}}); err != nil {
+		if err := s.auditor.Record(ctx, AuditEvent{ActorAdminID: actorIDPtr, Action: "user.update", ResourceType: "user", TargetID: &targetID, Details: map[string]any{"changes": auditChanges}}); err != nil {
 			return UserResponse{}, err
 		}
 	}
@@ -153,7 +157,8 @@ func normalizeNullable(value *string) *string {
 func toResponse(value model.User) UserResponse {
 	result := UserResponse{ID: strconv.FormatUint(value.ID, 10), OpenID: value.OpenID, UnionID: value.UnionID, Nickname: value.Nickname, AvatarURL: value.AvatarURL, IsActive: value.IsActive, CreatedAt: ginext.Time(value.CreatedAt), UpdatedAt: ginext.Time(value.UpdatedAt)}
 	if value.LastLoginAt != nil {
-		result.LastLoginAt = ginext.Time(*value.LastLoginAt)
+		formatted := ginext.Time(*value.LastLoginAt)
+		result.LastLoginAt = &formatted
 	}
 	return result
 }

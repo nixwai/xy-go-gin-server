@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 )
 
@@ -177,7 +178,7 @@ func (r *MemoryRepository) HasCategoryReferences(ctx context.Context, id uint64)
 	unlock := r.lockRead(ctx)
 	defer unlock()
 	for _, item := range r.articles {
-		if item.CategoryID == id {
+		if item.CategoryID == id && item.CurrentVersionID != nil {
 			return true, nil
 		}
 	}
@@ -217,7 +218,6 @@ func (r *MemoryRepository) CreateArticle(ctx context.Context, item *model.Articl
 	if item.CreatedAt.IsZero() {
 		item.CreatedAt = time.Now().UTC()
 	}
-	item.UpdatedAt = item.CreatedAt
 	r.articles[item.ID] = cloneArticle(*item)
 	return nil
 }
@@ -231,7 +231,6 @@ func (r *MemoryRepository) UpdateArticle(ctx context.Context, id uint64, changes
 		return nil
 	}
 	applyArticleMap(&item, changes)
-	item.UpdatedAt = time.Now().UTC()
 	r.articles[id] = item
 	return nil
 }
@@ -317,21 +316,15 @@ func (r *MemoryRepository) CreateVersion(ctx context.Context, item *model.Articl
 	defer unlock()
 	for _, existing := range r.versions {
 		if existing.ArticleID == item.ArticleID && existing.Version == item.Version {
-			return errRevisionMismatch
+			return errVersionConflict
 		}
 		if existing.ArticleID == item.ArticleID && existing.Status == model.ArticleVersionPending && item.Status == model.ArticleVersionPending {
-			return errRevisionMismatch
+			return errVersionConflict
 		}
 	}
 	if item.ID == 0 {
 		item.ID = r.nextVersion
 		r.nextVersion++
-	}
-	if item.CreatedAt.IsZero() {
-		item.CreatedAt = time.Now().UTC()
-	}
-	if item.UpdatedAt.IsZero() {
-		item.UpdatedAt = item.CreatedAt
 	}
 	r.versions[item.ID] = cloneVersion(*item)
 	return nil
@@ -346,7 +339,6 @@ func (r *MemoryRepository) UpdateVersion(ctx context.Context, id uint64, changes
 		return nil
 	}
 	applyVersionMap(&item, changes)
-	item.UpdatedAt = time.Now().UTC()
 	r.versions[id] = item
 	return nil
 }
@@ -397,7 +389,7 @@ func (r *MemoryRepository) CreateDraft(ctx context.Context, item *model.ArticleD
 		sameArticle := item.ArticleID != nil && existing.ArticleID != nil && *item.ArticleID == *existing.ArticleID && item.OwnerID == existing.OwnerID
 		blank := item.ArticleID == nil && existing.ArticleID == nil && item.OwnerID == existing.OwnerID && item.Title == "" && item.Summary == "" && item.BodyHTML == "" && item.CategoryID == nil && item.CoverURL == nil && existing.Title == "" && existing.Summary == "" && existing.BodyHTML == "" && existing.CategoryID == nil && existing.CoverURL == nil
 		if sameArticle || blank {
-			return errRevisionMismatch
+			return errDraftConflict
 		}
 	}
 	if item.ID == 0 {
@@ -422,9 +414,21 @@ func (r *MemoryRepository) UpdateDraft(ctx context.Context, id, owner uint64, re
 	if !ok || item.OwnerID != owner || item.Revision != revision {
 		return errRevisionMismatch
 	}
-	applyDraftMap(&item, changes)
-	item.UpdatedAt = time.Now().UTC()
-	r.drafts[id] = item
+	candidate := cloneDraft(item)
+	applyDraftMap(&candidate, changes)
+	blankCandidate := candidate.ArticleID == nil && candidate.Title == "" && candidate.Summary == "" && candidate.BodyHTML == "" && candidate.CategoryID == nil && candidate.CoverURL == nil
+	if blankCandidate {
+		for otherID, other := range r.drafts {
+			if otherID == id {
+				continue
+			}
+			if other.OwnerID == candidate.OwnerID && other.ArticleID == nil && other.Title == "" && other.Summary == "" && other.BodyHTML == "" && other.CategoryID == nil && other.CoverURL == nil {
+				return errBlankDraftConflict
+			}
+		}
+	}
+	candidate.UpdatedAt = time.Now().UTC()
+	r.drafts[id] = candidate
 	return nil
 }
 
@@ -503,43 +507,70 @@ func newer(a, b *time.Time, aid, bid uint64) bool {
 	return aid > bid
 }
 func matchArticle(item model.Article, q ArticleQuery) bool {
-	if q.Title != "" && !strings.Contains(item.Title, q.Title) {
+	if q.Title != "" && !containsFold(item.Title, q.Title) {
 		return false
 	}
 	if q.CategoryID != "" && strconv.FormatUint(item.CategoryID, 10) != q.CategoryID {
 		return false
 	}
-	if q.CreatedByName != "" && !strings.Contains(item.CreatedByName, q.CreatedByName) {
+	if q.CreatedByName != "" && !containsFold(item.CreatedByName, q.CreatedByName) {
 		return false
 	}
-	if q.PublishedByName != "" && (item.PublishedByName == nil || !strings.Contains(*item.PublishedByName, q.PublishedByName)) {
+	if q.PublishedByName != "" && (item.PublishedByName == nil || !containsFold(*item.PublishedByName, q.PublishedByName)) {
 		return false
 	}
 	if q.IsOnline != nil && item.IsOnline != *q.IsOnline {
 		return false
 	}
+	if q.PublishedFrom != "" {
+		from, ok := ginext.ParseISO8601Lenient(q.PublishedFrom)
+		if !ok || item.PublishedAt == nil || item.PublishedAt.Before(from) {
+			return false
+		}
+	}
+	if q.PublishedTo != "" {
+		to, ok := ginext.ParseISO8601Lenient(q.PublishedTo)
+		if !ok || item.PublishedAt == nil || item.PublishedAt.After(to) {
+			return false
+		}
+	}
 	return true
 }
 func matchReview(item model.ArticleVersion, q ReviewQuery) bool {
-	if q.Title != "" && !strings.Contains(item.Title, q.Title) {
+	if q.Title != "" && !containsFold(item.Title, q.Title) {
 		return false
 	}
 	if q.CategoryID != "" && strconv.FormatUint(item.CategoryID, 10) != q.CategoryID {
 		return false
 	}
-	if q.SubmittedByName != "" && !strings.Contains(item.SubmittedByName, q.SubmittedByName) {
+	if q.SubmittedByName != "" && !containsFold(item.SubmittedByName, q.SubmittedByName) {
 		return false
+	}
+	if q.SubmittedFrom != "" {
+		from, ok := ginext.ParseISO8601Lenient(q.SubmittedFrom)
+		if !ok || item.SubmittedAt.Before(from) {
+			return false
+		}
+	}
+	if q.SubmittedTo != "" {
+		to, ok := ginext.ParseISO8601Lenient(q.SubmittedTo)
+		if !ok || item.SubmittedAt.After(to) {
+			return false
+		}
 	}
 	return true
 }
 func matchDraft(item model.ArticleDraft, q DraftQuery) bool {
-	if q.Title != "" && !strings.Contains(item.Title, q.Title) {
+	if q.Title != "" && !containsFold(item.Title, q.Title) {
 		return false
 	}
 	if q.CategoryID != "" && (item.CategoryID == nil || strconv.FormatUint(*item.CategoryID, 10) != q.CategoryID) {
 		return false
 	}
 	return true
+}
+func containsFold(value, search string) bool {
+	return strings.Contains(strings.ToLower(value), strings.ToLower(search))
 }
 func cloneArticle(item model.Article) model.Article               { return item }
 func cloneVersion(item model.ArticleVersion) model.ArticleVersion { return item }

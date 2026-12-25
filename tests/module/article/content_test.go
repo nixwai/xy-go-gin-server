@@ -11,7 +11,7 @@ import (
 
 func TestNormalizeContentMigratesOwnedImagesAndRemovesExternalImages(t *testing.T) {
 	content, err := article.NormalizeContent(article.ArticleContent{
-		Title: " 标题 ", Summary: " 摘要 ", BodyHTML: `<p style="text-align:center">正文</p><img src="https://test.local/images/body.png"><img src="https://evil.example/x.png"><a href="javascript:alert(1)">坏链接</a>`,
+		Title: " 标题 ", Summary: " 摘要 ", BodyHTML: `<p style="text-align:center" onclick="x()">正文</p><script>secret()</script><img src="https://test.local/images/body.png"><img src="https://evil.example/x.png"><a href="javascript:alert(1)">坏链接</a>`,
 		CoverURL: stringPtr("https://test.local/images/cover.png"),
 	}, "https://test.local/images/")
 	if err != nil {
@@ -23,11 +23,11 @@ func TestNormalizeContentMigratesOwnedImagesAndRemovesExternalImages(t *testing.
 	if content.CoverURL == nil || *content.CoverURL != "/images/cover.png" {
 		t.Fatalf("cover path = %v", content.CoverURL)
 	}
-	if !strings.Contains(content.BodyHTML, `src="https://test.local/images/body.png"`) {
-		t.Fatalf("owned image was not retained: %s", content.BodyHTML)
+	if !strings.Contains(content.BodyHTML, `src="/images/body.png"`) {
+		t.Fatalf("owned image was not stored as an internal path: %s", content.BodyHTML)
 	}
-	if strings.Contains(content.BodyHTML, "evil.example") || strings.Contains(content.BodyHTML, "javascript:") {
-		t.Fatalf("unsafe image or link survived: %s", content.BodyHTML)
+	if strings.Contains(content.BodyHTML, "evil.example") || strings.Contains(content.BodyHTML, "javascript:") || strings.Contains(content.BodyHTML, "onclick") || strings.Contains(content.BodyHTML, "script") || strings.Contains(content.BodyHTML, "secret") {
+		t.Fatalf("unsafe content survived: %s", content.BodyHTML)
 	}
 }
 
@@ -36,11 +36,40 @@ func TestClientHTMLAdaptsFigureAndExternalLinks(t *testing.T) {
 	if !strings.Contains(got, `<div class="image">`) {
 		t.Fatalf("figure was not adapted: %s", got)
 	}
+	if !strings.Contains(got, `<p class="article-image-caption">说明</p>`) {
+		t.Fatalf("figcaption was not adapted to a paragraph: %s", got)
+	}
 	if !strings.Contains(got, `class="article-image-caption"`) {
 		t.Fatalf("caption was not adapted: %s", got)
 	}
 	if !strings.Contains(got, `target="_blank"`) || !strings.Contains(got, `rel="noopener noreferrer"`) {
 		t.Fatalf("external link was not normalized: %s", got)
+	}
+}
+
+func TestNormalizeContentRejectsTraversalImages(t *testing.T) {
+	content, err := article.NormalizeContent(article.ArticleContent{
+		Title:    "标题",
+		BodyHTML: `<p>正文</p><img src="https://test.local/images/../evil.png">`,
+	}, "https://test.local/images/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(content.BodyHTML, "evil.png") || !strings.Contains(content.BodyHTML, "正文") {
+		t.Fatalf("traversal image was not removed: %s", content.BodyHTML)
+	}
+}
+
+func TestNormalizeContentAllowsConfiguredImagePrefix(t *testing.T) {
+	content, err := article.NormalizeContent(article.ArticleContent{
+		Title:    "标题",
+		BodyHTML: `<p>正文</p><img src="https://cdn.example.test/resources/images/body.png">`,
+	}, "https://cdn.example.test/resources/images/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(content.BodyHTML, `src="/images/body.png"`) {
+		t.Fatalf("configured image prefix was not normalized: %s", content.BodyHTML)
 	}
 }
 
@@ -55,3 +84,226 @@ func stringPtr(value string) *string { return &value }
 
 var _ = context.Background
 var _ = articlecategory.CategoryOption{}
+
+func TestNormalizeAndClientHTMLMatchNestExactStringsAndHash(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	body := `<p title="a<b>c&d&nbsp;e">x &amp; y</p>` +
+		`<a href="javascript:alert(1)">bad</a>` +
+		`<a href="https://example.com" target="_blank" rel="opener">good</a>` +
+		`<figure class="image"><img src="https://CDN.TEST:443/images/a%20b.png" alt="a" width="100"><figcaption>cap</figcaption></figure>` +
+		`<table><tr><td width="100">x</td></tr></table>` +
+		`<script>alert(1)</script><br>`
+	content, err := article.NormalizeContent(article.ArticleContent{Title: " 标题 ", Summary: " 摘要 ", BodyHTML: body}, prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStored := `<p title="a&lt;b&gt;c&amp;d&nbsp;e">x &amp; y</p>` +
+		`<a rel="noopener noreferrer">bad</a>` +
+		`<a href="https://example.com" rel="noopener noreferrer">good</a>` +
+		`<figure class="image"><img src="/images/a%20b.png" alt="a" width="100"><figcaption>cap</figcaption></figure>` +
+		`<table><tbody><tr><td width="100">x</td></tr></tbody></table>` +
+		`<br>`
+	if content.BodyHTML != wantStored {
+		t.Fatalf("stored HTML mismatch:\n got: %s\nwant: %s", content.BodyHTML, wantStored)
+	}
+	if content.Title != "标题" || content.Summary != "摘要" {
+		t.Fatalf("trimmed content = %+v", content)
+	}
+	client := article.ClientHTML(content.BodyHTML, prefix)
+	wantClient := `<p title="a&lt;b&gt;c&amp;d&nbsp;e">x &amp; y</p>` +
+		`<a rel="noopener noreferrer">bad</a>` +
+		`<a href="https://example.com" rel="noopener noreferrer" target="_blank">good</a>` +
+		`<div class="image"><img src="https://cdn.test/images/a%20b.png" alt="a" width="100"><p class="article-image-caption">cap</p></div>` +
+		`<table><tbody><tr><td width="100">x</td></tr></tbody></table>` +
+		`<br>`
+	if client != wantClient {
+		t.Fatalf("client HTML mismatch:\n got: %s\nwant: %s", client, wantClient)
+	}
+}
+
+func TestArticleContentHashMatchesNest(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	content, err := article.NormalizeContent(article.ArticleContent{
+		Title: "标题", Summary: "摘要", CategoryID: uint64Pointer(1), CoverURL: stringPtr("https://CDN.TEST:443/images/cover.png"), BodyHTML: "<p>x</p>",
+	}, prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := article.HashArticleContent(content); got != "0ff5267a7a09a40fba3b7fbd91e1f3e82d2588be" {
+		t.Fatalf("hash = %s", got)
+	}
+}
+
+func TestArticleCoverURLNormalizationMatchesWHATWG(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	cases := []struct {
+		value string
+		want  string
+	}{
+		{"https://cdn.test:443/images/a.png", "/images/a.png"},
+		{"https://CDN.TEST/images/a.png", "/images/a.png"},
+		{"https://cdn.test/images/a%20b.png", "/images/a%20b.png"},
+		{"https://cdn.test/images/a%2Fb.png", "/images/a%2Fb.png"},
+		{"https://cdn.test/images/a%2fb.png", "/images/a%2fb.png"},
+		{"https://cdn.test:0443/images/a.png", "/images/a.png"},
+		{"https://cdn.test/images/a.png?", "/images/a.png"},
+		{"https://cdn.test/images/a.png#", "/images/a.png"},
+	}
+	for _, test := range cases {
+		t.Run(test.value, func(t *testing.T) {
+			content, err := article.NormalizeContent(article.ArticleContent{Title: "t", BodyHTML: "", CoverURL: stringPtr(test.value)}, prefix)
+			if err != nil {
+				t.Fatalf("cover %q rejected: %v", test.value, err)
+			}
+			if content.CoverURL == nil || *content.CoverURL != test.want {
+				t.Fatalf("cover %q path = %v", test.value, content.CoverURL)
+			}
+		})
+	}
+	for _, value := range []string{
+		"https://cdn.test/images/../evil.png",
+		"https://cdn.test/images/%2e%2e/evil.png",
+		"https://cdn.test/images/a.png?x=1",
+		"https://cdn.test/images/a.png#x",
+		"https://user:pass@cdn.test/images/a.png",
+		"https://other.test/images/a.png",
+	} {
+		_, err := article.NormalizeContent(article.ArticleContent{Title: "t", BodyHTML: "", CoverURL: stringPtr(value)}, prefix)
+		if err == nil {
+			t.Fatalf("cover %q was accepted", value)
+		}
+	}
+	_, err := article.NormalizeContent(article.ArticleContent{Title: "t", BodyHTML: "", CoverURL: stringPtr("https://cdn.test/images/a%.png")}, prefix)
+	if err == nil || !strings.Contains(err.Error(), "封面图片路径无效") {
+		t.Fatalf("invalid percent cover error = %v", err)
+	}
+	_, err = article.NormalizeContent(article.ArticleContent{Title: "t", BodyHTML: "", CoverURL: stringPtr("https://cdn.test/images/cover%2Egif")}, prefix)
+	if err == nil || !strings.Contains(err.Error(), "封面不支持 GIF 图片") {
+		t.Fatalf("encoded GIF cover error = %v", err)
+	}
+}
+
+func TestArticleHTMLSanitizationMatchesDOMPurifyEdgeCases(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	cases := []struct {
+		name   string
+		body   string
+		stored string
+		public string
+		client string
+	}{
+		{
+			name:   "trims href whitespace",
+			body:   `<a href="  https://example.com  ">sp</a>`,
+			stored: `<a href="https://example.com" rel="noopener noreferrer">sp</a>`,
+			public: `<a href="https://example.com" rel="noopener noreferrer">sp</a>`,
+			client: `<a href="https://example.com" rel="noopener noreferrer" target="_blank">sp</a>`,
+		},
+		{
+			name:   "trims title and keeps empty href in storage",
+			body:   `<p title="  t  ">x</p><a href="">e</a>`,
+			stored: `<p title="t">x</p><a href="" rel="noopener noreferrer">e</a>`,
+			public: `<p title="t">x</p><a href="" rel="noopener noreferrer">e</a>`,
+			client: `<p title="t">x</p><a rel="noopener noreferrer">e</a>`,
+		},
+		{
+			name:   "trims absolute image source before storage mapping",
+			body:   `<img src="  https://cdn.test/images/a.png  ">`,
+			stored: `<img src="/images/a.png">`,
+			public: `<img src="https://cdn.test/images/a.png">`,
+			client: `<img src="https://cdn.test/images/a.png">`,
+		},
+		{
+			name:   "drops attribute breakout values",
+			body:   `<p title="</script>">x</p><img src="https://cdn.test/images/a.png" alt="</TITLE>">`,
+			stored: `<p>x</p><img src="/images/a.png">`,
+			public: `<p>x</p><img src="https://cdn.test/images/a.png">`,
+			client: `<p>x</p><img src="https://cdn.test/images/a.png">`,
+		},
+		{
+			name:   "maps figure and keeps consecutive images",
+			body:   `<figure class="image"><img src="https://cdn.test/images/a.png"><figcaption class="x">cap</figcaption></figure><img src="https://cdn.test/images/b.png"><img src="https://cdn.test/images/c.png">`,
+			stored: `<figure class="image"><img src="/images/a.png"><figcaption>cap</figcaption></figure><img src="/images/b.png"><img src="/images/c.png">`,
+			public: `<figure class="image"><img src="https://cdn.test/images/a.png"><figcaption>cap</figcaption></figure><img src="https://cdn.test/images/b.png"><img src="https://cdn.test/images/c.png">`,
+			client: `<div class="image"><img src="https://cdn.test/images/a.png"><p class="article-image-caption">cap</p></div><img src="https://cdn.test/images/b.png"><img src="https://cdn.test/images/c.png">`,
+		},
+		{
+			name:   "leading noscript promotes element children",
+			body:   `<noscript><p>x</p></noscript>`,
+			stored: `<p>x</p>`,
+			public: `<p>x</p>`,
+			client: `<p>x</p>`,
+		},
+		{
+			name:   "leading noscript promotes plain text",
+			body:   `<noscript>plain</noscript>`,
+			stored: `plain`,
+			public: `plain`,
+			client: `plain`,
+		},
+		{
+			name:   "body noscript is dropped with content",
+			body:   `<div><noscript><p>x</p></noscript></div>`,
+			stored: ``,
+			public: ``,
+			client: ``,
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", BodyHTML: test.body}, prefix)
+			if err != nil {
+				t.Fatalf("normalize: %v", err)
+			}
+			if content.BodyHTML != test.stored {
+				t.Fatalf("stored mismatch:\n got: %s\nwant: %s", content.BodyHTML, test.stored)
+			}
+			if got := article.PublicHTML(content.BodyHTML, prefix); got != test.public {
+				t.Fatalf("public mismatch:\n got: %s\nwant: %s", got, test.public)
+			}
+			if got := article.ClientHTML(content.BodyHTML, prefix); got != test.client {
+				t.Fatalf("client mismatch:\n got: %s\nwant: %s", got, test.client)
+			}
+		})
+	}
+	if got := article.PublicHTML(`<img src="https://cdn.test/images/a.png"><img src="https://cdn.test/images/b.png">`, prefix); got != "" {
+		t.Fatalf("consecutive external images were not removed: %s", got)
+	}
+	if got := article.PublicHTML(`<p><img src="https://cdn.test/images/a.png"></p><p><img src="https://cdn.test/images/b.png"></p>`, prefix); got != "<p></p><p></p>" {
+		t.Fatalf("nested external images mismatch: %s", got)
+	}
+	if got := article.PublicHTML(`<img src="  /images/a.png  ">`, prefix); got != `<img src="https://cdn.test/images/a.png">` {
+		t.Fatalf("stored image src whitespace not trimmed: %s", got)
+	}
+}
+func TestLocalStorageRelativeImagePrefixRoundTrips(t *testing.T) {
+	prefix := "/images/"
+	content, err := article.NormalizeContent(article.ArticleContent{
+		Title:    "标题",
+		CoverURL: stringPtr("/images/cover.png"),
+		BodyHTML: `<p>正文</p><img src="/images/a%20b.png"><img src="https://evil.example/x.png">`,
+	}, prefix)
+	if err != nil {
+		t.Fatalf("local storage cover rejected: %v", err)
+	}
+	if content.CoverURL == nil || *content.CoverURL != "/images/cover.png" {
+		t.Fatalf("local cover path = %v", content.CoverURL)
+	}
+	if !strings.Contains(content.BodyHTML, `src="/images/a%20b.png"`) || strings.Contains(content.BodyHTML, "evil.example") {
+		t.Fatalf("local body images mismatch: %s", content.BodyHTML)
+	}
+	if got := article.PublicHTML(content.BodyHTML, prefix); !strings.Contains(got, `src="/images/a%20b.png"`) {
+		t.Fatalf("local public image mismatch: %s", got)
+	}
+	for _, value := range []string{"/images/../evil.png", "/images/%2e%2e/evil.png", "/images/", "/images/a.png?x=1", "https://cdn.test/images/a.png"} {
+		if _, err := article.NormalizeContent(article.ArticleContent{Title: "标题", BodyHTML: "正文", CoverURL: stringPtr(value)}, prefix); err == nil {
+			t.Fatalf("local cover %q was accepted", value)
+		}
+	}
+	_, err = article.NormalizeContent(article.ArticleContent{Title: "标题", BodyHTML: "正文", CoverURL: stringPtr("/images/a%.png")}, prefix)
+	if err == nil || !strings.Contains(err.Error(), "封面图片路径无效") {
+		t.Fatalf("invalid percent local cover error = %v", err)
+	}
+}
+
+func uint64Pointer(value uint64) *uint64 { return &value }

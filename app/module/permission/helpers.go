@@ -6,6 +6,22 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/model"
 )
 
+// PermissionResponse is the public permission catalog item without persistence timestamps.
+type PermissionResponse struct {
+	ID           string  `json:"id"`
+	Code         string  `json:"code"`
+	Name         string  `json:"name"`
+	Description  *string `json:"description"`
+	Category     string  `json:"category"`
+	IsAssignable bool    `json:"isAssignable"`
+	IsProtected  bool    `json:"isProtected"`
+	IsActive     bool    `json:"isActive"`
+}
+
+func toResponse(item model.Permission) PermissionResponse {
+	return PermissionResponse{ID: itoa(item.ID), Code: item.Code, Name: item.Name, Description: item.Description, Category: item.Category, IsAssignable: item.IsAssignable, IsProtected: item.IsProtected, IsActive: item.IsActive}
+}
+
 func group(items []model.Permission) []Group {
 	byCategory := make(map[string][]model.Permission)
 	for _, item := range items {
@@ -15,14 +31,44 @@ func group(items []model.Permission) []Group {
 	for category := range byCategory {
 		categories = append(categories, category)
 	}
-	sort.Strings(categories)
+	order := categoryOrder()
+	sort.Slice(categories, func(i, j int) bool {
+		left, leftOK := order[categories[i]]
+		right, rightOK := order[categories[j]]
+		if leftOK && rightOK && left != right {
+			return left < right
+		}
+		if leftOK != rightOK {
+			return leftOK
+		}
+		return categories[i] < categories[j]
+	})
 	groups := make([]Group, 0, len(categories))
 	for _, category := range categories {
-		items := byCategory[category]
-		sort.Slice(items, func(i, j int) bool { return items[i].Code < items[j].Code })
-		groups = append(groups, Group{Category: category, CategoryName: categoryName(category), Permissions: items})
+		entries := byCategory[category]
+		sort.SliceStable(entries, func(i, j int) bool {
+			if entries[i].Code != entries[j].Code {
+				return entries[i].Code < entries[j].Code
+			}
+			return entries[i].ID < entries[j].ID
+		})
+		public := make([]PermissionResponse, 0, len(entries))
+		for _, item := range entries {
+			public = append(public, toResponse(item))
+		}
+		groups = append(groups, Group{Category: category, CategoryName: categoryName(category), Permissions: public})
 	}
 	return groups
+}
+
+func categoryOrder() map[string]int {
+	order := map[string]int{}
+	for _, item := range RegisteredDefinitions() {
+		if _, exists := order[item.Category]; !exists {
+			order[item.Category] = len(order)
+		}
+	}
+	return order
 }
 
 func countGroups(groups []Group) int {
@@ -46,4 +92,16 @@ func activeAction(active bool) string {
 		return "permission.enable"
 	}
 	return "permission.disable"
+}
+
+func itoa(value uint64) string {
+	if value == 0 {
+		return "0"
+	}
+	buf := make([]byte, 0, 20)
+	for value > 0 {
+		buf = append([]byte{byte('0' + value%10)}, buf...)
+		value /= 10
+	}
+	return string(buf)
 }
