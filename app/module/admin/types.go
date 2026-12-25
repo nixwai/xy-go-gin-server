@@ -279,7 +279,7 @@ func (r RoleBindingRequest) Validate() error {
 
 func validateEncodedPassword(value, message string) error {
 	if value == "" {
-		return badRequest(message)
+		return nil
 	}
 	if len(value) > 512 {
 		return badRequest("密码密文过长")

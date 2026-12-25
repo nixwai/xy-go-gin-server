@@ -395,15 +395,11 @@ func (r StatusRequest) Validate() error {
 }
 
 func validateISODateRange(from, to, fromMessage, toMessage string) error {
-	if from != "" {
-		if _, err := ginext.ParseISO8601(from); err != nil {
-			return badRequest(fromMessage)
-		}
+	if from != "" && !ginext.ValidateISO8601(from, true) {
+		return badRequest(fromMessage)
 	}
-	if to != "" {
-		if _, err := ginext.ParseISO8601(to); err != nil {
-			return badRequest(toMessage)
-		}
+	if to != "" && !ginext.ValidateISO8601(to, true) {
+		return badRequest(toMessage)
 	}
 	if err := ginext.AssertDateRange(from, to); err != nil {
 		return badRequest("开始时间不能晚于结束时间")

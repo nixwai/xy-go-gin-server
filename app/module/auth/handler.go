@@ -48,27 +48,15 @@ func Register(router gin.IRouter, service *Service) {
 		return PublicKeyResponse{PublicKey: service.passwordTransport.PublicKey()}, nil
 	}))
 	group.POST("/admin/login", ginext.WrapJSON(func(c *gin.Context, input AdminLoginRequest) (TokenResponse, error) {
-		if err := input.Validate(); err != nil {
-			return TokenResponse{}, err
-		}
 		return service.AdminLogin(c.Request.Context(), input.Username, input.Password)
 	}))
 	group.POST("/refresh", ginext.WrapJSON(func(c *gin.Context, input RefreshRequest) (TokenResponse, error) {
-		if err := input.Validate(); err != nil {
-			return TokenResponse{}, err
-		}
 		return service.Refresh(c.Request.Context(), input.RefreshToken, RefreshKindAdmin)
 	}))
 	group.POST("/logout", ginext.WrapJSON(func(c *gin.Context, input RefreshRequest) (any, error) {
-		if err := input.Validate(); err != nil {
-			return nil, err
-		}
 		return nil, service.Logout(c.Request.Context(), input.RefreshToken, RefreshKindAdmin)
 	}))
 	group.POST("/wechat/login", ginext.WrapJSON(func(c *gin.Context, input WechatLoginRequest) (TokenResponse, error) {
-		if err := input.Validate(); err != nil {
-			return TokenResponse{}, err
-		}
 		avatarURL := ""
 		if input.AvatarURL != nil {
 			avatarURL = *input.AvatarURL
@@ -76,21 +64,12 @@ func Register(router gin.IRouter, service *Service) {
 		return service.WechatLogin(c.Request.Context(), input.Code, input.Nickname, avatarURL)
 	}))
 	group.POST("/dev/login", ginext.WrapJSON(func(c *gin.Context, input DevelopmentLoginRequest) (TokenResponse, error) {
-		if err := input.Validate(); err != nil {
-			return TokenResponse{}, err
-		}
 		return service.DevelopmentLogin(c.Request.Context(), input.Nickname)
 	}))
 	group.POST("/user/refresh", ginext.WrapJSON(func(c *gin.Context, input RefreshRequest) (TokenResponse, error) {
-		if err := input.Validate(); err != nil {
-			return TokenResponse{}, err
-		}
 		return service.Refresh(c.Request.Context(), input.RefreshToken, RefreshKindUser)
 	}))
 	group.POST("/user/logout", ginext.WrapJSON(func(c *gin.Context, input RefreshRequest) (any, error) {
-		if err := input.Validate(); err != nil {
-			return nil, err
-		}
 		return nil, service.Logout(c.Request.Context(), input.RefreshToken, RefreshKindUser)
 	}))
 }

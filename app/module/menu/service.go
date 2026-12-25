@@ -79,7 +79,7 @@ func (r Request) Validate() error {
 			return response.New(response.CodeBadRequest, "菜单标题长度必须为1到128个字符")
 		}
 	}
-	if r.Order != nil && (*r.Order < 0 || *r.Order > 2147483647) {
+	if r.Order != nil && *r.Order < 0 {
 		return response.New(response.CodeBadRequest, "菜单排序不能小于0")
 	}
 	return nil
@@ -309,14 +309,10 @@ func RegisterRoutes(router gin.IRouter, s *Service, guard middleware.Guard) {
 	router.POST("/menu/update", guard(root), ginext.WrapJSON(func(c *gin.Context, req Request) (Response, error) {
 		return s.Update(c.Request.Context(), middleware.Current(c).ID, req)
 	}))
-	router.POST("/menu/enable", guard(root), ginext.WrapJSON(func(c *gin.Context, req struct {
-		ID string `json:"id" binding:"required"`
-	}) (Response, error) {
+	router.POST("/menu/enable", guard(root), ginext.WrapJSON(func(c *gin.Context, req StatusRequest) (Response, error) {
 		return s.SetActive(c.Request.Context(), middleware.Current(c).ID, req.ID, true)
 	}))
-	router.POST("/menu/disable", guard(root), ginext.WrapJSON(func(c *gin.Context, req struct {
-		ID string `json:"id" binding:"required"`
-	}) (Response, error) {
+	router.POST("/menu/disable", guard(root), ginext.WrapJSON(func(c *gin.Context, req StatusRequest) (Response, error) {
 		return s.SetActive(c.Request.Context(), middleware.Current(c).ID, req.ID, false)
 	}))
 }

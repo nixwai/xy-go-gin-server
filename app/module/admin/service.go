@@ -426,10 +426,10 @@ func (s *Service) publicByID(ctx context.Context, item *model.Admin) (PublicAdmi
 }
 
 func (s *Service) decryptPassword(value string) (string, error) {
-	if value == "" {
-		return "", nil
-	}
 	if s.deps.Transport == nil {
+		if value == "" {
+			return "", response.New(response.CodeBadRequest, "密码解密失败")
+		}
 		return value, nil
 	}
 	plain, err := s.deps.Transport.DecryptPassword(value)

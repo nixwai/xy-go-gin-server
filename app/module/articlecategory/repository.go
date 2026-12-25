@@ -98,9 +98,6 @@ func parseTime(value string) (time.Time, bool, error) {
 	if strings.TrimSpace(value) == "" {
 		return time.Time{}, false, nil
 	}
-	t, err := ginext.ParseISO8601(value)
-	if err != nil {
-		return time.Time{}, false, badRequest("时间格式无效")
-	}
-	return t, true, nil
+	t, ok := ginext.ParseISO8601Lenient(value)
+	return t, ok, nil
 }

@@ -14,15 +14,38 @@ import (
 
 // ParseMultipart reads one file field and whitelisted text fields into memory.
 func (s *Service) ParseMultipart(c *gin.Context, field string, maxFiles int, allowedFields ...string) ([]File, map[string]string, error) {
-	return s.parseMultipart(c, field, maxFiles, allowedFields...)
+	files, entries, err := s.parseMultipartValues(c, field, maxFiles, true, allowedFields...)
+	if err != nil {
+		return nil, nil, err
+	}
+	values := make(map[string]string, len(entries))
+	for name, items := range entries {
+		if len(items) > 1 {
+			return nil, nil, badRequest()
+		}
+		if len(items) == 1 {
+			values[name] = items[0]
+		}
+	}
+	return files, values, nil
+}
+
+// ParseMultipartValues reads multipart values while preserving duplicate text fields for DTO validation.
+func (s *Service) ParseMultipartValues(c *gin.Context, field string, maxFiles int, allowedFields ...string) ([]File, map[string][]string, error) {
+	return s.parseMultipartValues(c, field, maxFiles, false, allowedFields...)
 }
 
 // ParseMultipartPartial reads an asset batch using the configured file-count and size limits.
 func (s *Service) ParseMultipartPartial(c *gin.Context, field string, allowedFields ...string) ([]File, map[string]string, error) {
-	return s.parseMultipart(c, field, s.options.MaxFiles, allowedFields...)
+	return s.ParseMultipart(c, field, s.options.MaxFiles, allowedFields...)
 }
 
-func (s *Service) parseMultipart(c *gin.Context, field string, maxFiles int, allowedFields ...string) ([]File, map[string]string, error) {
+// ParseMultipartPartialValues reads an asset batch while preserving duplicate text fields for DTO validation.
+func (s *Service) ParseMultipartPartialValues(c *gin.Context, field string, allowedFields ...string) ([]File, map[string][]string, error) {
+	return s.ParseMultipartValues(c, field, s.options.MaxFiles, allowedFields...)
+}
+
+func (s *Service) parseMultipartValues(c *gin.Context, field string, maxFiles int, requireFiles bool, allowedFields ...string) ([]File, map[string][]string, error) {
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || contentType != "multipart/form-data" {
 		return nil, nil, response.New(response.CodeBadRequest, "请求格式错误")
@@ -47,15 +70,12 @@ func (s *Service) parseMultipart(c *gin.Context, field string, maxFiles int, all
 	for _, name := range allowedFields {
 		allowed[name] = struct{}{}
 	}
-	for name, entries := range form.Value {
+	for name := range form.Value {
 		if len(allowed) == 0 {
 			return nil, nil, badRequest()
 		}
 		if _, ok := allowed[name]; !ok {
 			return nil, nil, response.New(response.CodeBadRequest, "不允许提交字段："+name)
-		}
-		if len(entries) > 1 {
-			return nil, nil, response.New(response.CodeBadRequest, "请求参数错误")
 		}
 	}
 	for name := range form.File {
@@ -64,7 +84,7 @@ func (s *Service) parseMultipart(c *gin.Context, field string, maxFiles int, all
 		}
 	}
 	headers := form.File[field]
-	if len(headers) == 0 {
+	if len(headers) == 0 && requireFiles {
 		return nil, nil, response.New(response.CodeBadRequest, "请选择要上传的图片")
 	}
 	if maxFiles > 0 && len(headers) > maxFiles {
@@ -118,11 +138,9 @@ func (s *Service) parseMultipart(c *gin.Context, field string, maxFiles int, all
 		})
 	}
 
-	values := make(map[string]string, len(form.Value))
+	values := make(map[string][]string, len(form.Value))
 	for name, entries := range form.Value {
-		if len(entries) > 0 {
-			values[name] = entries[0]
-		}
+		values[name] = append([]string(nil), entries...)
 	}
 	return files, values, nil
 }

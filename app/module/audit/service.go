@@ -54,15 +54,11 @@ func (q ListQuery) Validate() error {
 	if len([]rune(q.ActorAdminID)) > 64 || len([]rune(q.TargetID)) > 64 || len([]rune(q.Action)) > 64 || len([]rune(q.ResourceType)) > 64 {
 		return response.New(response.CodeBadRequest, "查询参数过长")
 	}
-	if q.CreatedFrom != "" {
-		if _, err := ginext.ParseISO8601(q.CreatedFrom); err != nil {
-			return response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
-		}
+	if q.CreatedFrom != "" && !ginext.ValidateISO8601(q.CreatedFrom, false) {
+		return response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
 	}
-	if q.CreatedTo != "" {
-		if _, err := ginext.ParseISO8601(q.CreatedTo); err != nil {
-			return response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
-		}
+	if q.CreatedTo != "" && !ginext.ValidateISO8601(q.CreatedTo, false) {
+		return response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
 	}
 	return nil
 }
@@ -271,18 +267,14 @@ func (r *gormRepository) List(ctx context.Context, query ListQuery, position *Cu
 		db = db.Where("succeeded = ?", *query.Succeeded)
 	}
 	if query.CreatedFrom != "" {
-		value, err := ginext.ParseISO8601(query.CreatedFrom)
-		if err != nil {
-			return nil, response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
+		if value, ok := ginext.ParseISO8601Lenient(query.CreatedFrom); ok {
+			db = db.Where("gmt_create >= ?", value)
 		}
-		db = db.Where("gmt_create >= ?", value)
 	}
 	if query.CreatedTo != "" {
-		value, err := ginext.ParseISO8601(query.CreatedTo)
-		if err != nil {
-			return nil, response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
+		if value, ok := ginext.ParseISO8601Lenient(query.CreatedTo); ok {
+			db = db.Where("gmt_create <= ?", value)
 		}
-		db = db.Where("gmt_create <= ?", value)
 	}
 	var items []model.AuditLog
 	if err := db.Find(&items).Error; err != nil {
@@ -356,17 +348,14 @@ func (r *MemoryRepository) List(_ context.Context, query ListQuery, position *Cu
 
 func parseTimes(query ListQuery) (time.Time, time.Time, error) {
 	var from, to time.Time
-	var err error
 	if query.CreatedFrom != "" {
-		from, err = ginext.ParseISO8601(query.CreatedFrom)
-		if err != nil {
-			return time.Time{}, time.Time{}, response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
+		if parsed, ok := ginext.ParseISO8601Lenient(query.CreatedFrom); ok {
+			from = parsed
 		}
 	}
 	if query.CreatedTo != "" {
-		to, err = ginext.ParseISO8601(query.CreatedTo)
-		if err != nil {
-			return time.Time{}, time.Time{}, response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
+		if parsed, ok := ginext.ParseISO8601Lenient(query.CreatedTo); ok {
+			to = parsed
 		}
 	}
 	return from, to, nil

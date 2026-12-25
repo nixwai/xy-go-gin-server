@@ -200,14 +200,12 @@ func matchCategory(item model.ArticleCategory, q CategoryQuery) bool {
 		return false
 	}
 	if q.CreatedFrom != "" {
-		from, err := ginext.ParseISO8601(q.CreatedFrom)
-		if err != nil || item.CreatedAt.Before(from) {
+		if from, ok := ginext.ParseISO8601Lenient(q.CreatedFrom); ok && item.CreatedAt.Before(from) {
 			return false
 		}
 	}
 	if q.CreatedTo != "" {
-		to, err := ginext.ParseISO8601(q.CreatedTo)
-		if err != nil || item.CreatedAt.After(to) {
+		if to, ok := ginext.ParseISO8601Lenient(q.CreatedTo); ok && item.CreatedAt.After(to) {
 			return false
 		}
 	}

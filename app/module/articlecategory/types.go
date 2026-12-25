@@ -46,15 +46,11 @@ func (q CategoryQuery) Validate() error {
 	if len([]rune(q.Name)) > 128 || len([]rune(q.CreatedByName)) > 128 {
 		return badRequest("分类查询参数过长")
 	}
-	if q.CreatedFrom != "" {
-		if _, err := ginext.ParseISO8601(q.CreatedFrom); err != nil {
-			return badRequest("创建开始时间格式无效")
-		}
+	if q.CreatedFrom != "" && !ginext.ValidateISO8601(q.CreatedFrom, true) {
+		return badRequest("创建开始时间格式无效")
 	}
-	if q.CreatedTo != "" {
-		if _, err := ginext.ParseISO8601(q.CreatedTo); err != nil {
-			return badRequest("创建结束时间格式无效")
-		}
+	if q.CreatedTo != "" && !ginext.ValidateISO8601(q.CreatedTo, true) {
+		return badRequest("创建结束时间格式无效")
 	}
 	if err := ginext.AssertDateRange(q.CreatedFrom, q.CreatedTo); err != nil {
 		return badRequest("开始时间不能晚于结束时间")

@@ -2,6 +2,7 @@ package admin_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
+	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/admin"
 	"github.com/nixwai/xy-go-gin-server/app/response"
@@ -172,6 +174,15 @@ func TestAdminInvalidIDsReturnNotFound(t *testing.T) {
 	}
 }
 
+type passwordTransportStub struct{}
+
+func (passwordTransportStub) DecryptPassword(value string) (string, error) {
+	if value == "" {
+		return "", errors.New("empty ciphertext")
+	}
+	return "ValidPass123", nil
+}
+
 func TestAdminOptionalPasswordNullAndEmptyValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	bind := func(body string, dst any) error {
@@ -185,11 +196,46 @@ func TestAdminOptionalPasswordNullAndEmptyValidation(t *testing.T) {
 		t.Fatalf("explicit null optional password was rejected: %v", err)
 	}
 	var update admin.UpdateRequest
-	if err := bind(`{"id":"1","password":"","currentPassword":""}`, &update); err == nil || !strings.Contains(err.Error(), "Base64") {
-		t.Fatalf("empty optional passwords must fail base64 validation, got %v", err)
+	if err := bind(`{"id":"1","password":"","currentPassword":""}`, &update); err != nil {
+		t.Fatalf("empty optional passwords must pass DTO validation: %v", err)
 	}
 	var createEmpty admin.CreateRequest
-	if err := bind(`{"username":"operator","password":"Y2lwaGVy","currentPassword":""}`, &createEmpty); err == nil || !strings.Contains(err.Error(), "Base64") {
-		t.Fatalf("empty optional current password must fail base64 validation, got %v", err)
+	if err := bind(`{"username":"operator","password":"Y2lwaGVy","currentPassword":""}`, &createEmpty); err != nil {
+		t.Fatalf("empty optional current password must pass DTO validation: %v", err)
+	}
+}
+
+func TestAdminOptionalPasswordEmptyReachesDecryptFailure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := admin.NewService(nil, admin.Dependencies{Transport: passwordTransportStub{}})
+	authenticate := func(context.Context, string) (middleware.Actor, error) {
+		return middleware.Actor{ID: "1", Role: middleware.Admin, IsRoot: true}, nil
+	}
+	allow := func(context.Context, string, string) (bool, error) { return true, nil }
+	router := gin.New()
+	admin.RegisterRoutes(router, service, nil, middleware.NewGuard(authenticate, allow))
+	cases := []struct{ name, path, body string }{
+		{"update password empty", "/admin/update", `{"id":"1","password":""}`},
+		{"update current password empty", "/admin/update", `{"id":"1","currentPassword":""}`},
+		{"create current password empty", "/admin/create", `{"username":"operator","password":"AQ==","currentPassword":""}`},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, test.path, strings.NewReader(test.body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer test")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			var envelope struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusOK || envelope.Code != response.CodeBadRequest || envelope.Message != "密码解密失败" {
+				t.Fatalf("status=%d envelope=%+v body=%s", rec.Code, envelope, rec.Body.String())
+			}
+		})
 	}
 }
