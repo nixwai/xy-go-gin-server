@@ -6,7 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -103,7 +106,7 @@ func (r *failingBindRepository) BindRole(context.Context, uint64, uint64) error 
 }
 
 func (r *failingBindRepository) Transaction(ctx context.Context, work func(context.Context, admin.Repository) error) error {
-	return r.MemoryRepository.Transaction(ctx, func(txCtx context.Context, _ admin.Repository) error {
+	return r.MemoryRepository.RootTransaction(ctx, func(txCtx context.Context, _ admin.Repository) error {
 		return work(txCtx, r)
 	})
 }
@@ -205,19 +208,34 @@ func TestAdminOptionalPasswordNullAndEmptyValidation(t *testing.T) {
 	}
 }
 
-func TestAdminOptionalPasswordEmptyReachesDecryptFailure(t *testing.T) {
+func TestAdminOptionalPasswordEmptyFollowsNestSemantics(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	service := admin.NewService(nil, admin.Dependencies{Transport: passwordTransportStub{}})
+	service := admin.NewService(nil, admin.Dependencies{Transport: passwordTransportStub{}, Passwords: passwordStub{}})
+	root, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1", "salt:rootPass1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := service.CreateAdmin(context.Background(), "1", admin.CreateInput{Username: "target", Password: "ValidPass123"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	authenticate := func(context.Context, string) (middleware.Actor, error) {
 		return middleware.Actor{ID: "1", Role: middleware.Admin, IsRoot: true}, nil
 	}
 	allow := func(context.Context, string, string) (bool, error) { return true, nil }
 	router := gin.New()
 	admin.RegisterRoutes(router, service, nil, middleware.NewGuard(authenticate, allow))
-	cases := []struct{ name, path, body string }{
-		{"update password empty", "/admin/update", `{"id":"1","password":""}`},
-		{"update current password empty", "/admin/update", `{"id":"1","currentPassword":""}`},
-		{"create current password empty", "/admin/create", `{"username":"operator","password":"AQ==","currentPassword":""}`},
+	cases := []struct {
+		name       string
+		path       string
+		body       string
+		wantStatus int
+		wantCode   int
+	}{
+		{"update password empty is no-op", "/admin/update", `{"id":"` + target.ID + `","password":""}`, http.StatusOK, response.CodeSuccess},
+		{"update current password empty is no-op", "/admin/update", `{"id":"` + target.ID + `","currentPassword":""}`, http.StatusOK, response.CodeSuccess},
+		{"create non-root ignores empty current password", "/admin/create", `{"username":"other","password":"AQ==","currentPassword":""}`, http.StatusOK, response.CodeSuccess},
+		{"root update rejects empty current password", "/admin/update", `{"id":"` + strconv.FormatUint(root.ID, 10) + `","currentPassword":""}`, http.StatusOK, response.CodeForbidden},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -233,9 +251,72 @@ func TestAdminOptionalPasswordEmptyReachesDecryptFailure(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 				t.Fatal(err)
 			}
-			if rec.Code != http.StatusOK || envelope.Code != response.CodeBadRequest || envelope.Message != "密码解密失败" {
+			if rec.Code != test.wantStatus || envelope.Code != test.wantCode {
 				t.Fatalf("status=%d envelope=%+v body=%s", rec.Code, envelope, rec.Body.String())
 			}
 		})
+	}
+}
+
+type rootTransactionSpy struct {
+	*admin.MemoryRepository
+	calls atomic.Int32
+}
+
+func (r *rootTransactionSpy) RootTransaction(ctx context.Context, work func(context.Context, admin.Repository) error) error {
+	r.calls.Add(1)
+	return r.MemoryRepository.RootTransaction(ctx, func(txCtx context.Context, _ admin.Repository) error {
+		return work(txCtx, r)
+	})
+}
+
+func TestConcurrentRootDisableUsesAtomicRootTransaction(t *testing.T) {
+	repository := &rootTransactionSpy{MemoryRepository: admin.NewMemoryRepository()}
+	service := admin.NewServiceWithRepository(repository, admin.Dependencies{Passwords: passwordStub{}, Roles: roleStub{}})
+	if _, err := service.CreateInitialAdmin(context.Background(), "root1", "hash:rootPass1", "salt:rootPass1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CreateAdmin(context.Background(), "1", admin.CreateInput{Username: "root2", Password: "rootPass2", IsRoot: true, CurrentPassword: "rootPass1"}); err != nil {
+		t.Fatal(err)
+	}
+	active := false
+	var wait sync.WaitGroup
+	wait.Add(2)
+	errs := make(chan error, 2)
+	go func() {
+		defer wait.Done()
+		_, err := service.UpdateAdmin(context.Background(), "1", admin.UpdateInput{ID: "1", IsActive: &active, CurrentPassword: "rootPass1"})
+		errs <- err
+	}()
+	go func() {
+		defer wait.Done()
+		_, err := service.UpdateAdmin(context.Background(), "2", admin.UpdateInput{ID: "2", IsActive: &active, CurrentPassword: "rootPass2"})
+		errs <- err
+	}()
+	wait.Wait()
+	close(errs)
+	successes := 0
+	for err := range errs {
+		if err == nil {
+			successes++
+			continue
+		}
+		var public *response.Error
+		if !errors.As(err, &public) || public.Code != response.CodeForbidden {
+			t.Fatalf("unexpected concurrent update error: %v", err)
+		}
+	}
+	if repository.calls.Load() < 1 {
+		t.Fatal("root mutation bypassed the atomic root transaction")
+	}
+	if successes != 1 {
+		t.Fatalf("successful concurrent disables=%d, want 1", successes)
+	}
+	activeRoots, err := repository.CountActiveRoots(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if activeRoots != 1 {
+		t.Fatalf("active roots=%d, want 1", activeRoots)
 	}
 }

@@ -156,7 +156,10 @@ func TestOSSConfiguredDisablesLocalFileRoutes(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/images/photo.png", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("OSS static route status=%d, want 404", rec.Code)
+	var envelope struct {
+		Code int `json:"code"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil || rec.Code != http.StatusOK || envelope.Code != 40400 {
+		t.Fatalf("OSS static route status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

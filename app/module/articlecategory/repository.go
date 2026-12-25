@@ -23,15 +23,23 @@ func (r *Repository) List(ctx context.Context, query CategoryQuery) ([]model.Art
 	db := database.Handle(ctx, r.db).Model(&model.ArticleCategory{}).Where("deleted_at IS NULL")
 	db = filterContains(db, "name", query.Name)
 	db = filterContains(db, "created_by_name", query.CreatedByName)
-	if from, ok, err := parseTime(query.CreatedFrom); err != nil {
-		return nil, 0, err
-	} else if ok {
-		db = db.Where("gmt_create >= ?", from)
+	if strings.TrimSpace(query.CreatedFrom) != "" {
+		if from, ok, err := parseTime(query.CreatedFrom); err != nil {
+			return nil, 0, err
+		} else if ok {
+			db = db.Where("gmt_create >= ?", from)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
-	if to, ok, err := parseTime(query.CreatedTo); err != nil {
-		return nil, 0, err
-	} else if ok {
-		db = db.Where("gmt_create <= ?", to)
+	if strings.TrimSpace(query.CreatedTo) != "" {
+		if to, ok, err := parseTime(query.CreatedTo); err != nil {
+			return nil, 0, err
+		} else if ok {
+			db = db.Where("gmt_create <= ?", to)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
 	var total int64
 	if err := db.Count(&total).Error; err != nil {

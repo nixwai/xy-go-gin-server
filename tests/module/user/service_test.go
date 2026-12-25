@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/module/auth"
 	"github.com/nixwai/xy-go-gin-server/app/module/user"
@@ -46,7 +47,7 @@ func TestUserServiceProfileListUpdateAndAudit(t *testing.T) {
 		t.Fatalf("page=%+v", page)
 	}
 	updatedNickname := "更新用户"
-	updated, err := service.UpdateUser(context.Background(), "9", user.UpdateRequest{ID: "1", Nickname: user.OptionalString{Set: true, Value: &updatedNickname}, IsActive: boolPointer(false)})
+	updated, err := service.UpdateUser(context.Background(), "9", user.UpdateRequest{ID: "1", Nickname: ginext.NullableString{Set: true, Value: &updatedNickname}, IsActive: ginext.NullableBool{Set: true, Value: boolPointer(false)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestUserServiceProfileListUpdateAndAudit(t *testing.T) {
 func TestUserInvalidIDReturnsNotFound(t *testing.T) {
 	service := user.NewService(nil, nil)
 	nickname := "用户"
-	_, err := service.UpdateUser(context.Background(), "1", user.UpdateRequest{ID: "abc", Nickname: user.OptionalString{Set: true, Value: &nickname}})
+	_, err := service.UpdateUser(context.Background(), "1", user.UpdateRequest{ID: "abc", Nickname: ginext.NullableString{Set: true, Value: &nickname}})
 	var public *response.Error
 	if !errors.As(err, &public) || public.Code != response.CodeNotFound {
 		t.Fatalf("expected not-found business error, got %v", err)

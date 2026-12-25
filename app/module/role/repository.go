@@ -93,12 +93,39 @@ func (r *gormRepositoryLocal) FindByCode(ctx context.Context, code string) (*mod
 	}
 	return &item, nil
 }
+func (r *gormRepositoryLocal) FindByCodeIncludingDeleted(ctx context.Context, code string) (*model.Role, error) {
+	var item model.Role
+	if err := database.Handle(ctx, r.db).Where("code = ?", code).First(&item).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &item, nil
+}
+
 func (r *gormRepositoryLocal) Create(ctx context.Context, item *model.Role) (*model.Role, error) {
 	if err := database.Handle(ctx, r.db).Create(item).Error; err != nil {
 		return nil, err
 	}
 	return item, nil
 }
+func (r *gormRepositoryLocal) Restore(ctx context.Context, id uint64, changes map[string]any) (*model.Role, error) {
+	updates := make(map[string]any, len(changes)+1)
+	for key, value := range changes {
+		updates[key] = value
+	}
+	updates["deleted_at"] = nil
+	if err := database.Handle(ctx, r.db).Model(&model.Role{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	var item model.Role
+	if err := database.Handle(ctx, r.db).Where("id = ?", id).First(&item).Error; err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
 func (r *gormRepositoryLocal) Update(ctx context.Context, id uint64, changes map[string]any) (*model.Role, error) {
 	if err := database.Handle(ctx, r.db).Model(&model.Role{}).Where("id = ? AND deleted_at IS NULL", id).Updates(changes).Error; err != nil {
 		return nil, err
@@ -218,6 +245,18 @@ func (r *MemoryRepositoryLocal) FindByCode(_ context.Context, code string) (*mod
 	}
 	return nil, nil
 }
+func (r *MemoryRepositoryLocal) FindByCodeIncludingDeleted(_ context.Context, code string) (*model.Role, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, item := range r.items {
+		if item.Code == code {
+			copied := cloneRole(item)
+			return &copied, nil
+		}
+	}
+	return nil, nil
+}
+
 func (r *MemoryRepositoryLocal) Create(_ context.Context, item *model.Role) (*model.Role, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -244,6 +283,29 @@ func (r *MemoryRepositoryLocal) Create(_ context.Context, item *model.Role) (*mo
 	result := cloneRole(copyItem)
 	return &result, nil
 }
+func (r *MemoryRepositoryLocal) Restore(_ context.Context, id uint64, changes map[string]any) (*model.Role, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	item, ok := r.items[id]
+	if !ok {
+		return nil, notFoundLocal("角色")
+	}
+	item.DeletedAt = nil
+	if value, ok := changes["is_active"].(bool); ok {
+		item.IsActive = value
+	}
+	if value, ok := changes["is_system"].(bool); ok {
+		item.IsSystem = value
+	}
+	if value, ok := changes["is_protected"].(bool); ok {
+		item.IsProtected = value
+	}
+	item.UpdatedAt = time.Now().UTC()
+	r.items[id] = item
+	result := cloneRole(item)
+	return &result, nil
+}
+
 func (r *MemoryRepositoryLocal) Update(_ context.Context, id uint64, changes map[string]any) (*model.Role, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -251,13 +313,25 @@ func (r *MemoryRepositoryLocal) Update(_ context.Context, id uint64, changes map
 	if !ok || item.DeletedAt != nil {
 		return nil, notFoundLocal("角色")
 	}
-	if value, ok := changes["name"].(string); ok {
+	if raw, exists := changes["name"]; exists {
+		value, ok := raw.(string)
+		if !ok {
+			return nil, errors.New("NOT NULL constraint failed: role.name")
+		}
 		item.Name = value
 	}
 	if value, ok := changes["description"].(*string); ok {
 		item.Description = value
+	} else if value, ok := changes["description"].(string); ok {
+		item.Description = &value
+	} else if value, exists := changes["description"]; exists && value == nil {
+		item.Description = nil
 	}
-	if value, ok := changes["is_active"].(bool); ok {
+	if raw, exists := changes["is_active"]; exists {
+		value, ok := raw.(bool)
+		if !ok {
+			return nil, errors.New("NOT NULL constraint failed: role.is_active")
+		}
 		item.IsActive = value
 	}
 	if value, ok := changes["is_system"].(bool); ok {

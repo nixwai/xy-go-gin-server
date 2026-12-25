@@ -22,6 +22,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 	"github.com/nixwai/xy-go-gin-server/app/response"
+	"github.com/nixwai/xy-go-gin-server/docs"
 )
 
 func TestErrorEnvelopeAndStatus(t *testing.T) {
@@ -149,17 +150,69 @@ func TestPublicArticleHeadCacheAndRouterSecurityHeaders(t *testing.T) {
 	}
 }
 
-func TestDevelopmentDocsReturnJSON(t *testing.T) {
+func TestDevelopmentDocsMatchNestSwaggerRoutes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
-	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/docs-json", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
-		t.Fatalf("docs JSON status=%d contentType=%q", rec.Code, rec.Header().Get("Content-Type"))
+	cases := []struct {
+		path        string
+		contentType string
+		contains    string
+	}{
+		{"/api/docs-yaml", "text/yaml; charset=utf-8", "openapi:"},
+		{"/api/docs/", "text/html; charset=utf-8", "swagger-ui-bundle.js"},
+		{"/api/docs", "text/html; charset=utf-8", "swagger-ui-bundle.js"},
+		{"/api/docs/index.html", "text/html; charset=utf-8", "swagger-ui-bundle.js"},
+		{"/api/docs/swagger-ui.css", "text/css; charset=utf-8", ".swagger-ui"},
+		{"/api/docs/docs/swagger-ui.css", "text/css; charset=utf-8", ".swagger-ui"},
+		{"/api/docs/swagger-ui-bundle.js", "application/javascript; charset=utf-8", "SwaggerUIBundle"},
+		{"/api/docs/docs/swagger-ui-bundle.js", "application/javascript; charset=utf-8", "SwaggerUIBundle"},
+		{"/api/docs/swagger-ui-init.js", "application/javascript; charset=utf-8", `"openapi"`},
+		{"/api/docs/docs/swagger-ui-init.js", "application/javascript; charset=utf-8", `"openapi"`},
+		{"/api/docs/favicon-32x32.png", "image/png", ""},
+		{"/api/docs-json", "application/json; charset=utf-8", `"openapi"`},
 	}
+	for _, test := range cases {
+		t.Run(test.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, test.path, nil))
+			if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != test.contentType || rec.Header().Get("Location") != "" {
+				t.Fatalf("status=%d contentType=%q location=%q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Location"))
+			}
+			if test.contains != "" && !strings.Contains(rec.Body.String(), test.contains) {
+				t.Fatalf("body does not contain %q", test.contains)
+			}
+		})
+	}
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/docs-yaml", nil))
+	if !bytes.Equal(rec.Body.Bytes(), docs.OpenAPIYAML) {
+		t.Fatal("docs YAML does not match the embedded repository OpenAPI document")
+	}
+	rec = httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/docs-json", nil))
 	var document map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &document); err != nil || document["openapi"] == nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &document); err != nil || document["openapi"] == nil || len(document["paths"].(map[string]any)) == 0 {
 		t.Fatalf("docs JSON body invalid: %v %s", err, rec.Body.String())
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("article/public/detail")) {
+		t.Fatal("docs JSON does not expose the aligned OpenAPI contract")
+	}
+}
+
+func TestProductionDoesNotExposeGoDocsOrLocalStaticRoutes(t *testing.T) {
+	t.Chdir(t.TempDir())
+	engine := newLocalStorageRouter(t, "production", config.OSSConfig{
+		Region: "oss-cn-hangzhou", Bucket: "bucket", AccessKeyID: "id", AccessKeySecret: "secret",
+	})
+	for _, path := range []string{"/api/docs", "/api/docs/", "/api/docs-json", "/api/docs-yaml", "/images/photo.png", "/assets/photo.png"} {
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		var envelope struct {
+			Code int `json:"code"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil || rec.Code != http.StatusOK || envelope.Code != 40400 {
+			t.Fatalf("production path %s status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
 	}
 }
 
@@ -328,5 +381,42 @@ func TestEveryBusinessGETRouteHasEquivalentHEAD(t *testing.T) {
 	}
 	if checked != 29 {
 		t.Fatalf("checked %d GET business routes, want 29", checked)
+	}
+}
+
+func TestUnknownRoutesAndWrongMethodsUseNestEnvelope(t *testing.T) {
+	t.Chdir(t.TempDir())
+	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
+	cases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/nope"},
+		{http.MethodPost, "/api/health"},
+		{http.MethodGet, "/api/upload/image"},
+		{http.MethodPost, "/api/docs-json"},
+		{http.MethodPost, "/images/photo.png"},
+	}
+	for _, test := range cases {
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, httptest.NewRequest(test.method, test.path, nil))
+			var envelope struct {
+				Code    int             `json:"code"`
+				Message string          `json:"message"`
+				Data    json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+				t.Fatalf("status=%d body=%s err=%v", rec.Code, rec.Body.String(), err)
+			}
+			if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json; charset=utf-8" || envelope.Code != response.CodeNotFound || envelope.Message != "请求的资源不存在" || string(envelope.Data) != "null" {
+				t.Fatalf("status=%d contentType=%q envelope=%+v", rec.Code, rec.Header().Get("Content-Type"), envelope)
+			}
+		})
+	}
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/api/nope", nil))
+	if rec.Code != http.StatusOK || rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "application/json; charset=utf-8" || rec.Header().Get("Content-Length") == "" {
+		t.Fatalf("HEAD unknown status=%d bodyLen=%d headers=%v", rec.Code, rec.Body.Len(), rec.Header())
 	}
 }

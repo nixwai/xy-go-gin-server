@@ -48,7 +48,7 @@ func (s *Service) ParseMultipartPartialValues(c *gin.Context, field string, allo
 func (s *Service) parseMultipartValues(c *gin.Context, field string, maxFiles int, requireFiles bool, allowedFields ...string) ([]File, map[string][]string, error) {
 	contentType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || contentType != "multipart/form-data" {
-		return nil, nil, response.New(response.CodeBadRequest, "请求格式错误")
+		return nil, nil, response.New(response.CodeBadRequest, "请求参数错误")
 	}
 	if c.Request.Body != nil {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, s.options.MemoryBudget+16*1024*1024)
@@ -58,11 +58,11 @@ func (s *Service) parseMultipartValues(c *gin.Context, field string, maxFiles in
 		if errors.As(err, &maxBytes) {
 			return nil, nil, response.New(response.CodeBadRequest, fmt.Sprintf("本次上传文件总大小不能超过 %d 字节", s.options.MemoryBudget))
 		}
-		return nil, nil, response.New(response.CodeBadRequest, "请求格式错误")
+		return nil, nil, response.New(response.CodeBadRequest, "请求参数错误")
 	}
 	form := c.Request.MultipartForm
 	if form == nil {
-		return nil, nil, response.New(response.CodeBadRequest, "请求格式错误")
+		return nil, nil, response.New(response.CodeBadRequest, "请求参数错误")
 	}
 	defer form.RemoveAll()
 

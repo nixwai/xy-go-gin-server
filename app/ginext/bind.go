@@ -83,42 +83,51 @@ func bindJSON(body []byte, dst any) error {
 	if typ == nil || typ.Kind() != reflect.Pointer || reflect.ValueOf(dst).IsNil() {
 		return errors.New("invalid DTO target")
 	}
+	parsed, err := parseJSONValue(body)
+	if err != nil {
+		return badRequest()
+	}
 	if provider, ok := dst.(SchemaProvider); ok {
-		parsed, err := parseJSONValue(body)
-		if err != nil {
-			return badRequest()
+		schema := provider.ValidationSchema()
+		if parsed.kind == valueNull {
+			if _, err := validateSchema(nil, schema); err != nil {
+				return err
+			}
+			return nil
 		}
-		var object *orderedObject
-		if parsed.kind == valueObject {
-			object = parsed.object
-		}
-		if _, err := validateSchema(object, provider.ValidationSchema()); err != nil {
-			return err
-		}
-		if object != nil {
-			if err := json.Unmarshal(body, dst); err != nil {
+		if parsed.kind != valueObject {
+			if schemaHasRules(schema) {
 				return badRequest()
 			}
+			return nil
+		}
+		values, err := validateSchema(parsed.object, schema)
+		if err != nil {
+			return err
+		}
+		if err := assignJSONFields(dst, values); err != nil {
+			return badRequest()
 		}
 		return nil
 	}
 	if typ.Elem().Kind() == reflect.Struct && typ.Elem().NumField() == 0 {
-		parsed, err := parseJSONValue(body)
-		if err != nil {
-			return badRequest()
-		}
-		var object *orderedObject
 		if parsed.kind == valueObject {
-			object = parsed.object
+			_, err := validateSchema(parsed.object, Schema{})
+			return err
 		}
-		_, err = validateSchema(object, Schema{})
-		return err
+		return nil
 	}
-	unknown := unexpectedJSON(body, typ.Elem())
+	if parsed.kind == valueNull {
+		return nil
+	}
+	if parsed.kind != valueObject {
+		return badRequest()
+	}
+	unknown := unexpectedJSONObject(body, typ.Elem())
 	if len(unknown) != 0 {
 		return fieldError(unknown)
 	}
-	if err := json.Unmarshal(body, dst); err != nil {
+	if err := assignJSONFields(dst, parsed.object.values); err != nil {
 		return badRequest()
 	}
 	return validate(dst)

@@ -1,6 +1,10 @@
 package config_test
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -120,5 +124,98 @@ func TestImageMaxFileSizeClampsToThirtyMiB(t *testing.T) {
 	}
 	if cfg.Image.MaxFileSize != 30*1024*1024 {
 		t.Fatalf("max file size = %d", cfg.Image.MaxFileSize)
+	}
+}
+
+func TestProductionURIsAndRSAFollowNestValidation(t *testing.T) {
+	for _, value := range []string{
+		"https:foo",
+		" https://example.com ",
+		"https://example.com/a b",
+		"https:/example.com",
+		"https:///example.com",
+		"https://",
+		"/relative",
+		"//example.com",
+	} {
+		t.Run("oss "+value, func(t *testing.T) {
+			env := productionEnvironment(t)
+			env["OSS_PUBLIC_BASE_URL"] = value
+			if _, err := config.LoadFrom(t.TempDir(), env); err == nil {
+				t.Fatalf("OSS_PUBLIC_BASE_URL=%q was accepted", value)
+			}
+		})
+	}
+	for _, value := range []string{
+		"https:foo",
+		"https://example.com/a b",
+		"https:///example.com",
+		"//example.com",
+		"/relative",
+	} {
+		t.Run("cors "+value, func(t *testing.T) {
+			env := productionEnvironment(t)
+			env["CORS_ORIGINS"] = value
+			if _, err := config.LoadFrom(t.TempDir(), env); err == nil {
+				t.Fatalf("CORS_ORIGINS=%q was accepted", value)
+			}
+		})
+	}
+	env := productionEnvironment(t)
+	env["CORS_ORIGINS"] = " https://example.com , http://localhost:3000 "
+	if cfg, err := config.LoadFrom(t.TempDir(), env); err != nil || len(cfg.CORS.Origins) != 2 || cfg.CORS.Origins[0] != "https://example.com" {
+		t.Fatalf("Nest trims CORS origin list items: cfg=%+v err=%v", cfg.CORS, err)
+	}
+	for _, value := range []string{
+		"https://example.com",
+		"http://localhost:3000",
+		"ftp://example.com",
+		"mailto:admin@example.com",
+		"https://user:pass@example.com/path?x=1#f",
+	} {
+		t.Run("valid uri "+value, func(t *testing.T) {
+			env := productionEnvironment(t)
+			env["OSS_PUBLIC_BASE_URL"] = value
+			if _, err := config.LoadFrom(t.TempDir(), env); err != nil {
+				t.Fatalf("valid OSS_PUBLIC_BASE_URL=%q rejected: %v", value, err)
+			}
+		})
+	}
+
+	env = productionEnvironment(t)
+	key := env["AUTH_RSA_PRIVATE_KEY"]
+	if len(key) < 8 {
+		t.Fatal("test key unexpectedly short")
+	}
+	env["AUTH_RSA_PRIVATE_KEY"] = key[:4] + "\n" + key[4:]
+	if _, err := config.LoadFrom(t.TempDir(), env); err == nil {
+		t.Fatal("RSA key containing a newline was accepted")
+	}
+}
+
+func TestRSAValidationRequiresCanonicalBase64PKCS8And2048Bits(t *testing.T) {
+	env := productionEnvironment(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalid := []string{
+		"!!!!",
+		base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PrivateKey(key)),
+	}
+	short, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shortDER, err := x509.MarshalPKCS8PrivateKey(short)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalid = append(invalid, base64.StdEncoding.EncodeToString(shortDER))
+	for _, value := range invalid {
+		env["AUTH_RSA_PRIVATE_KEY"] = value
+		if _, err := config.LoadFrom(t.TempDir(), env); err == nil {
+			t.Fatalf("invalid RSA key was accepted: %q", value)
+		}
 	}
 }

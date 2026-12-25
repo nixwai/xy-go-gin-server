@@ -92,9 +92,15 @@ type CreateInput struct {
 type UpdateInput struct {
 	ID              string
 	Username        *string
+	UsernameSet     bool
+	UsernameNull    bool
 	Password        string
 	IsActive        *bool
+	IsActiveSet     bool
+	IsActiveNull    bool
 	IsRoot          *bool
+	IsRootSet       bool
+	IsRootNull      bool
 	CurrentPassword string
 }
 
@@ -146,19 +152,24 @@ type MeResponse struct {
 // AdminPatch describes repository-level administrator changes.
 type AdminPatch struct {
 	Username     *string
+	UsernameNull bool
 	PasswordHash *string
 	PasswordSalt *string
 	IsActive     *bool
+	IsActiveNull bool
 	IsRoot       *bool
+	IsRootNull   bool
 }
 
 // Repository persists administrator accounts and administrator-role assignments.
 type Repository interface {
 	FindByID(context.Context, uint64) (*model.Admin, error)
 	FindByUsername(context.Context, string) (*model.Admin, error)
+	FindByUsernameIncludingDeleted(context.Context, string) (*model.Admin, error)
 	List(context.Context, ListQuery) ([]model.Admin, int64, error)
 	Create(context.Context, *model.Admin) (*model.Admin, error)
 	Update(context.Context, uint64, AdminPatch) (*model.Admin, error)
+	Restore(context.Context, uint64, AdminPatch) (*model.Admin, error)
 	SoftDelete(context.Context, uint64) error
 	CountActiveRoots(context.Context) (int64, error)
 	ListRoleIDs(context.Context, uint64) ([]uint64, error)
@@ -191,10 +202,10 @@ type CreateRequest struct {
 // UpdateRequest is the transport request for administrator updates.
 type UpdateRequest struct {
 	ID              string                `json:"id" binding:"required"`
-	Username        *string               `json:"username"`
+	Username        ginext.NullableString `json:"username"`
 	Password        ginext.NullableString `json:"password"`
-	IsActive        *bool                 `json:"isActive"`
-	IsRoot          *bool                 `json:"isRoot"`
+	IsActive        ginext.NullableBool   `json:"isActive"`
+	IsRoot          ginext.NullableBool   `json:"isRoot"`
 	CurrentPassword ginext.NullableString `json:"currentPassword"`
 }
 
@@ -236,8 +247,8 @@ func (r UpdateRequest) Validate() error {
 	if r.ID == "" {
 		return badRequest("ID 不能为空")
 	}
-	if r.Username != nil {
-		if err := validateUsername(*r.Username); err != nil {
+	if r.Username.Set && r.Username.Value != nil {
+		if err := validateUsername(*r.Username.Value); err != nil {
 			return err
 		}
 	}

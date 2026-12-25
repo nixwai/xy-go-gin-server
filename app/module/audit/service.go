@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"regexp"
 	"sort"
 	"strconv"
@@ -214,7 +215,7 @@ func (s *Service) List(ctx context.Context, query ListQuery) (Page, error) {
 	}
 	var next *string
 	if hasMore && len(items) > 0 {
-		value := encodeCursor(Cursor{CreatedAt: items[len(items)-1].CreatedAt.UTC(), ID: items[len(items)-1].ID})
+		value := encodeCursor(Cursor{CreatedAt: items[len(items)-1].CreatedAt.UTC(), ID: new(big.Int).SetUint64(items[len(items)-1].ID)})
 		next = &value
 	}
 	return Page{Items: result, NextCursor: next, HasMore: hasMore}, nil
@@ -237,7 +238,7 @@ func RegisterRoutes(router gin.IRouter, service *Service, guard middleware.Guard
 // Cursor identifies the last record returned by a cursor page.
 type Cursor struct {
 	CreatedAt time.Time
-	ID        uint64
+	ID        *big.Int
 }
 
 type gormRepository struct{ db *gorm.DB }
@@ -249,7 +250,15 @@ func (r *gormRepository) Create(ctx context.Context, item *model.AuditLog) error
 func (r *gormRepository) List(ctx context.Context, query ListQuery, position *Cursor) ([]model.AuditLog, error) {
 	db := database.Handle(ctx, r.db).Model(&model.AuditLog{}).Order("gmt_create DESC").Order("id DESC").Limit(query.Limit + 1)
 	if position != nil {
-		db = db.Where("(gmt_create < ? OR (gmt_create = ? AND id < ?))", position.CreatedAt, position.CreatedAt, position.ID)
+		switch {
+		case position.ID == nil || position.ID.Sign() == 0:
+			db = db.Where("gmt_create < ?", position.CreatedAt)
+		case position.ID.IsUint64():
+			db = db.Where("(gmt_create < ? OR (gmt_create = ? AND id < ?))", position.CreatedAt, position.CreatedAt, position.ID.Uint64())
+		default:
+			// A cursor id larger than any MySQL BIGINT UNSIGNED matches every row at the same timestamp.
+			db = db.Where("gmt_create <= ?", position.CreatedAt)
+		}
 	}
 	if value := strings.TrimSpace(query.ActorAdminID); value != "" {
 		db = db.Where("CAST(actor_admin_id AS CHAR) LIKE ?", "%"+value+"%")
@@ -269,11 +278,15 @@ func (r *gormRepository) List(ctx context.Context, query ListQuery, position *Cu
 	if query.CreatedFrom != "" {
 		if value, ok := ginext.ParseISO8601Lenient(query.CreatedFrom); ok {
 			db = db.Where("gmt_create >= ?", value)
+		} else {
+			db = db.Where("1 = 0")
 		}
 	}
 	if query.CreatedTo != "" {
 		if value, ok := ginext.ParseISO8601Lenient(query.CreatedTo); ok {
 			db = db.Where("gmt_create <= ?", value)
+		} else {
+			db = db.Where("1 = 0")
 		}
 	}
 	var items []model.AuditLog
@@ -322,9 +335,9 @@ func (r *MemoryRepository) List(_ context.Context, query ListQuery, position *Cu
 		items[i] = cloneLog(item)
 	}
 	r.mu.RUnlock()
-	from, to, err := parseTimes(query)
-	if err != nil {
-		return nil, err
+	from, to, invalid := parseTimes(query)
+	if invalid {
+		return []model.AuditLog{}, nil
 	}
 	filtered := make([]model.AuditLog, 0, len(items))
 	for _, item := range items {
@@ -346,24 +359,39 @@ func (r *MemoryRepository) List(_ context.Context, query ListQuery, position *Cu
 	return filtered, nil
 }
 
-func parseTimes(query ListQuery) (time.Time, time.Time, error) {
+func parseTimes(query ListQuery) (time.Time, time.Time, bool) {
 	var from, to time.Time
 	if query.CreatedFrom != "" {
-		if parsed, ok := ginext.ParseISO8601Lenient(query.CreatedFrom); ok {
-			from = parsed
+		parsed, ok := ginext.ParseISO8601Lenient(query.CreatedFrom)
+		if !ok {
+			return time.Time{}, time.Time{}, true
 		}
+		from = parsed
 	}
 	if query.CreatedTo != "" {
-		if parsed, ok := ginext.ParseISO8601Lenient(query.CreatedTo); ok {
-			to = parsed
+		parsed, ok := ginext.ParseISO8601Lenient(query.CreatedTo)
+		if !ok {
+			return time.Time{}, time.Time{}, true
 		}
+		to = parsed
 	}
-	return from, to, nil
+	return from, to, false
 }
 
 func matches(item model.AuditLog, query ListQuery, position *Cursor, from, to time.Time) bool {
-	if position != nil && !item.CreatedAt.Before(position.CreatedAt) && !(item.CreatedAt.Equal(position.CreatedAt) && item.ID < position.ID) {
-		return false
+	if position != nil {
+		if item.CreatedAt.After(position.CreatedAt) {
+			return false
+		}
+		if item.CreatedAt.Equal(position.CreatedAt) {
+			cursorID := position.ID
+			if cursorID == nil {
+				cursorID = big.NewInt(0)
+			}
+			if new(big.Int).SetUint64(item.ID).Cmp(cursorID) >= 0 {
+				return false
+			}
+		}
 	}
 	if query.ActorAdminID != "" {
 		actor := strings.ToLower(strings.TrimSpace(query.ActorAdminID))
@@ -437,7 +465,7 @@ func encodeCursor(value Cursor) string {
 	payload, _ := json.Marshal(struct {
 		CreatedAt string `json:"createdAt"`
 		ID        string `json:"id"`
-	}{CreatedAt: ginext.Time(value.CreatedAt), ID: strconv.FormatUint(value.ID, 10)})
+	}{CreatedAt: value.CreatedAt.UTC().Format(time.RFC3339Nano), ID: value.ID.String()})
 	return base64.RawURLEncoding.EncodeToString(payload)
 }
 
@@ -456,8 +484,8 @@ func decodeCursor(value string) (*Cursor, error) {
 	if json.Unmarshal(payload, &decoded) != nil || !idPattern.MatchString(decoded.ID) {
 		return nil, errors.New("invalid cursor")
 	}
-	id, err := strconv.ParseUint(decoded.ID, 10, 64)
-	if err != nil || id == 0 {
+	id, ok := new(big.Int).SetString(decoded.ID, 10)
+	if !ok || id.Sign() < 0 {
 		return nil, errors.New("invalid cursor")
 	}
 	createdAt, err := time.Parse(time.RFC3339Nano, decoded.CreatedAt)

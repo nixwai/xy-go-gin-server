@@ -158,6 +158,14 @@ func (r *MemoryRepository) Update(_ context.Context, id string, changes map[stri
 	if !ok || value.DeletedAt != nil {
 		return nil, errors.New("用户不存在")
 	}
+	if raw, exists := changes["is_active"]; exists {
+		if raw == nil {
+			return nil, errors.New("NOT NULL constraint failed: user.is_active")
+		}
+		if _, ok := raw.(bool); !ok {
+			return nil, errors.New("invalid is_active update")
+		}
+	}
 	for field, change := range changes {
 		switch field {
 		case "nickname":
@@ -165,10 +173,14 @@ func (r *MemoryRepository) Update(_ context.Context, id string, changes map[stri
 		case "avatar_url":
 			value.AvatarURL = nullableString(change)
 		case "is_active":
-			active, ok := change.(bool)
-			if ok {
-				value.IsActive = active
+			if change == nil {
+				return nil, errors.New("NOT NULL constraint failed: user.is_active")
 			}
+			active, ok := change.(bool)
+			if !ok {
+				return nil, errors.New("invalid is_active update")
+			}
+			value.IsActive = active
 		}
 	}
 	value.UpdatedAt = time.Now().UTC()

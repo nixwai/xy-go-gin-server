@@ -7,7 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"net/url"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,6 +24,7 @@ const imageUploadMaxBytes int64 = 30 * 1024 * 1024
 var (
 	weakProductionSecretPattern = regexp.MustCompile(`(?i)replace-with|change-me|test-only|example|default-secret`)
 	durationPattern             = regexp.MustCompile(`^([0-9]+)([smhd])$`)
+	rsaBase64Pattern            = regexp.MustCompile(`^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$`)
 )
 
 // Config contains the runtime settings used by the HTTP service.
@@ -351,6 +352,9 @@ func environmentMap(items []string) map[string]string {
 	return out
 }
 func parseRSA(value string) (*rsa.PrivateKey, error) {
+	if !rsaBase64Pattern.MatchString(value) {
+		return nil, errors.New("AUTH_RSA_PRIVATE_KEY 配置无效")
+	}
 	raw, err := base64.StdEncoding.DecodeString(value)
 	if err != nil {
 		return nil, errors.New("AUTH_RSA_PRIVATE_KEY 配置无效")
@@ -475,9 +479,220 @@ func originsValue(raw string, provided bool, defaults []string) ([]string, error
 	return out, nil
 }
 func validAbsoluteURI(value string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(value))
-	return err == nil && parsed.IsAbs() && (parsed.Host != "" || parsed.Opaque != "")
+	return validJoiURI(value)
 }
+
+// validJoiURI mirrors Joi.string().uri({ allowRelative: false }) as used by Nest config validation.
+func validJoiURI(value string) bool {
+	if value == "" {
+		return false
+	}
+	colon := strings.IndexByte(value, ':')
+	if colon <= 0 {
+		return false
+	}
+	scheme := value[:colon]
+	if !validJoiScheme(scheme) {
+		return false
+	}
+	rest := value[colon+1:]
+	lowerScheme := strings.ToLower(scheme)
+	if lowerScheme == "http" || lowerScheme == "https" {
+		if !strings.HasPrefix(rest, "//") || strings.HasPrefix(rest, "///") || len(rest) == 2 {
+			return false
+		}
+	}
+	if rest == "" {
+		return false
+	}
+	fragment := ""
+	if index := strings.IndexByte(rest, '#'); index >= 0 {
+		fragment = rest[index+1:]
+		rest = rest[:index]
+	}
+	query := ""
+	if index := strings.IndexByte(rest, '?'); index >= 0 {
+		query = rest[index+1:]
+		rest = rest[:index]
+	}
+	if !validJoiQueryOrFragment(query) || !validJoiQueryOrFragment(fragment) || rest == "" {
+		return false
+	}
+	if strings.HasPrefix(rest, "///") {
+		return validJoiPathAbEmpty(rest[2:])
+	}
+	if strings.HasPrefix(rest, "//") {
+		authorityPath := rest[2:]
+		authority := authorityPath
+		path := ""
+		if slash := strings.IndexByte(authorityPath, '/'); slash >= 0 {
+			authority = authorityPath[:slash]
+			path = authorityPath[slash:]
+		}
+		return validJoiAuthority(authority) && validJoiPathAbEmpty(path)
+	}
+	if strings.HasPrefix(rest, "/") {
+		return validJoiPathAbsolute(rest)
+	}
+	return validJoiPathRootless(rest)
+}
+
+func validJoiScheme(value string) bool {
+	if value == "" || !isASCIIAlpha(value[0]) {
+		return false
+	}
+	for index := 1; index < len(value); index++ {
+		char := value[index]
+		if isASCIIAlpha(char) || char >= '0' && char <= '9' || char == '+' || char == '-' || char == '.' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func isASCIIAlpha(char byte) bool {
+	return char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z'
+}
+
+func validJoiPchar(r rune) bool {
+	if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+		return true
+	}
+	switch r {
+	case '-', '.', '_', '~', '%', '!', '$', '&', '\'', '(', ')', '*', '+', ',', ';', '=', ':', '@':
+		return true
+	}
+	return false
+}
+
+func validJoiRegNameChar(r rune) bool {
+	return validJoiPchar(r) && r != ':' && r != '@'
+}
+
+func validJoiPathAbEmpty(value string) bool {
+	for _, r := range value {
+		if r != '/' && !validJoiPchar(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func validJoiPathAbsolute(value string) bool {
+	if value == "/" {
+		return true
+	}
+	if !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") {
+		return false
+	}
+	return validJoiPathAbEmpty(value[1:])
+}
+
+func validJoiPathRootless(value string) bool {
+	if value == "" || value[0] == '/' {
+		return false
+	}
+	return validJoiPathAbEmpty(value)
+}
+
+func validJoiQueryOrFragment(value string) bool {
+	for _, r := range value {
+		if r != '/' && r != '?' && !validJoiPchar(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func validJoiAuthority(value string) bool {
+	if value == "" || strings.Count(value, "@") > 1 {
+		return false
+	}
+	hostPort := value
+	if at := strings.IndexByte(value, '@'); at >= 0 {
+		userInfo := value[:at]
+		for _, r := range userInfo {
+			if !validJoiPchar(r) || r == '@' {
+				return false
+			}
+		}
+		hostPort = value[at+1:]
+	}
+	if hostPort == "" {
+		return false
+	}
+	if strings.HasPrefix(hostPort, "[") {
+		close := strings.IndexByte(hostPort, ']')
+		if close < 0 {
+			return false
+		}
+		literal := hostPort[1:close]
+		suffix := hostPort[close+1:]
+		if suffix != "" {
+			if suffix[0] != ':' || !allASCIIDigits(suffix[1:]) {
+				return false
+			}
+		}
+		return validJoiIPLiteral(literal)
+	}
+	host := hostPort
+	if colon := strings.LastIndexByte(hostPort, ':'); colon >= 0 {
+		host = hostPort[:colon]
+		if !allASCIIDigits(hostPort[colon+1:]) {
+			return false
+		}
+	}
+	if host == "" || len(host) > 255 {
+		return false
+	}
+	for _, r := range host {
+		if !validJoiRegNameChar(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func allASCIIDigits(value string) bool {
+	for index := 0; index < len(value); index++ {
+		if value[index] < '0' || value[index] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func validJoiIPLiteral(value string) bool {
+	if strings.ContainsRune(value, '%') {
+		return false
+	}
+	if len(value) > 0 && value[0] == 'v' {
+		dot := strings.IndexByte(value, '.')
+		if dot < 2 {
+			return false
+		}
+		for index := 1; index < dot; index++ {
+			char := value[index]
+			if !(char >= '0' && char <= '9' || char >= 'a' && char <= 'f' || char >= 'A' && char <= 'F') {
+				return false
+			}
+		}
+		tail := value[dot+1:]
+		if tail == "" {
+			return false
+		}
+		for _, r := range tail {
+			if validJoiPchar(r) && r != '%' {
+				continue
+			}
+			return false
+		}
+		return true
+	}
+	return strings.Contains(value, ":") && net.ParseIP(value) != nil
+}
+
 func nested(root map[string]any, group, key string) any {
 	v, ok := root[group].(map[string]any)
 	if !ok {

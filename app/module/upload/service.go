@@ -238,6 +238,9 @@ func (s *Service) processBatch(ctx context.Context, files []File) ([]ProcessedIm
 }
 
 func (s *Service) processImage(ctx context.Context, file File, allowGIF bool) (ProcessedImage, error) {
+	if !allowGIF && (file.MIMEType == "image/gif" || isGIFBuffer(file.Buffer)) {
+		return ProcessedImage{}, response.New(response.CodeBadRequest, "封面不支持 GIF 图片")
+	}
 	options := ProcessOptions{
 		Quality:        s.options.Quality,
 		MaxWidth:       s.options.MaxWidth,
@@ -268,6 +271,9 @@ func (s *Service) processImage(ctx context.Context, file File, allowGIF bool) (P
 	}
 }
 
+func isGIFBuffer(buffer []byte) bool {
+	return len(buffer) >= 6 && (string(buffer[:6]) == "GIF87a" || string(buffer[:6]) == "GIF89a")
+}
 func (s *Service) uploadProcessedImage(ctx context.Context, processed ProcessedImage, category, keyPrefix string) (Image, error) {
 	prefix, err := normalizeKeyPrefix(keyPrefix, category)
 	if err != nil {

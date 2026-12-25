@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -227,7 +228,6 @@ func TestJSONDTOValidationMatchesNest(t *testing.T) {
 		{"review submit null version", `{"id":"1","revision":1,"expectedCurrentVersionId":null}`, &article.ReviewSubmitRequest{}},
 		{"asset folder nullable fields", `{"name":"x","ownerId":null,"parentId":null}`, &asset.CreateFolderRequest{}},
 		{"wechat nullable avatar", `{"code":"x","avatarUrl":null}`, &auth.WechatLoginRequest{}},
-		{"non-object optional root", `[]`, &auth.DevelopmentLoginRequest{}},
 		{"non-object empty dto root", `[]`, &struct{}{}},
 	}
 	for _, test := range accepted {
@@ -653,5 +653,229 @@ func TestAdditionalDTOValidationMatchesNest(t *testing.T) {
 				t.Fatalf("message mismatch:\n got: %s\nwant: %s", got, test.want)
 			}
 		})
+	}
+}
+
+func TestJSONNumericFormsNormalizeLikeNest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name  string
+		body  string
+		dst   any
+		check func(t *testing.T)
+	}{
+		{
+			name: "draft revision 1.0",
+			body: `{"id":"1","revision":1.0,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
+			dst:  &article.DraftSaveRequest{},
+			check: func(t *testing.T) {
+				// The concrete value is checked by the generic wrapper below.
+			},
+		},
+		{
+			name:  "draft revision 1e2",
+			body:  `{"id":"1","revision":1e2,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
+			dst:   &article.DraftSaveRequest{},
+			check: func(t *testing.T) {},
+		},
+		{
+			name:  "category create sortOrder 1.0",
+			body:  `{"name":"分类","sortOrder":1.0}`,
+			dst:   &articlecategory.CreateRequest{},
+			check: func(t *testing.T) {},
+		},
+		{
+			name:  "category update sortOrder 1e2",
+			body:  `{"id":"1","sortOrder":1e2}`,
+			dst:   &articlecategory.UpdateRequest{},
+			check: func(t *testing.T) {},
+		},
+		{
+			name:  "menu order 1.0",
+			body:  `{"id":"1","order":1.0}`,
+			dst:   &menu.Request{},
+			check: func(t *testing.T) {},
+		},
+		{
+			name:  "menu order 1e2",
+			body:  `{"id":"1","order":1e2}`,
+			dst:   &menu.Request{},
+			check: func(t *testing.T) {},
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(test.body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			if err := ginext.JSON(c, test.dst); err != nil {
+				t.Fatalf("valid JSON number rejected: %v", err)
+			}
+			switch value := test.dst.(type) {
+			case *article.DraftSaveRequest:
+				if value.Revision == nil || (*value.Revision != 1 && *value.Revision != 100) {
+					t.Fatalf("revision was not normalized: %#v", value.Revision)
+				}
+			case *articlecategory.CreateRequest:
+				if !value.SortOrder.Set || value.SortOrder.Value == nil || *value.SortOrder.Value != 1 {
+					t.Fatalf("sortOrder was not normalized: %#v", value.SortOrder)
+				}
+			case *articlecategory.UpdateRequest:
+				if !value.SortOrder.Set || value.SortOrder.Value == nil || *value.SortOrder.Value != 100 {
+					t.Fatalf("sortOrder was not normalized: %#v", value.SortOrder)
+				}
+			case *menu.Request:
+				if !value.Order.Set || value.Order.Value == nil || (*value.Order.Value != 1 && *value.Order.Value != 100) {
+					t.Fatalf("menu order was not normalized: %#v", value.Order)
+				}
+			}
+		})
+	}
+
+	for _, body := range []string{
+		`{"id":"1","revision":1.5,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
+		`{"id":"1","revision":2147483648,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
+		`{"id":"1","revision":2147483647.5,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
+		`{"id":"1","revision":1e400,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		if err := ginext.JSON(c, &article.DraftSaveRequest{}); err == nil {
+			t.Fatalf("invalid revision %s was accepted", body)
+		}
+	}
+	for _, body := range []string{
+		`{"id":"1","order":1.5}`,
+		`{"id":"1","order":-1}`,
+		`{"id":"1","order":-1e2}`,
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		if err := ginext.JSON(c, &menu.Request{}); err == nil {
+			t.Fatalf("invalid menu order %s was accepted", body)
+		}
+	}
+}
+
+func TestJSONRootValidationMatchesNest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, body := range []string{`[]`, `"x"`, `123`, `true`} {
+		t.Run("optional schema root "+body, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			err := ginext.JSON(c, &auth.DevelopmentLoginRequest{})
+			var public *response.Error
+			if !errors.As(err, &public) || public.Message != "请求参数错误" {
+				t.Fatalf("root %s error=%v", body, err)
+			}
+		})
+		t.Run("required schema root "+body, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			err := ginext.JSON(c, &auth.AdminLoginRequest{})
+			var public *response.Error
+			if !errors.As(err, &public) || public.Message != "请求参数错误" {
+				t.Fatalf("root %s error=%v", body, err)
+			}
+		})
+		t.Run("empty dto root "+body, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			if err := ginext.JSON(c, &struct{}{}); err != nil {
+				t.Fatalf("empty DTO root %s rejected: %v", body, err)
+			}
+		})
+	}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`null`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	if err := ginext.JSON(c, &auth.DevelopmentLoginRequest{}); err != nil {
+		t.Fatalf("optional schema null root rejected: %v", err)
+	}
+}
+
+func TestURLValidatorUnicodeHostsAndIPv6ZonesMatchNest(t *testing.T) {
+	valid := []string{
+		"http://😀.com",
+		"http://" + strings.Repeat("😀", 31) + ".com",
+		"http://[::1%25]",
+		"https://example.com:443/path",
+		"http://example.com:80/path",
+	}
+	for _, value := range valid {
+		if got := jsonBindingMessage(t, `{"id":"1","avatarUrl":`+strconv.Quote(value)+`}`, &user.UpdateRequest{}); got != "" {
+			t.Fatalf("valid URL %q rejected: %s", value, got)
+		}
+	}
+	invalid := []string{
+		"http://[::1%bad!]",
+		"http://[::1%25bad!]",
+		"http://" + strings.Repeat("😀", 32) + ".com",
+		"http://😀",
+	}
+	for _, value := range invalid {
+		if got := jsonBindingMessage(t, `{"id":"1","avatarUrl":`+strconv.Quote(value)+`}`, &user.UpdateRequest{}); got != "头像地址必须是合法的 HTTP(S) URL" {
+			t.Fatalf("invalid URL %q message=%q", value, got)
+		}
+	}
+}
+
+func TestMalformedMultipartUsesRequestParameterError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service, err := upload.NewService(upload.Options{MaxFileSize: 4, MaxFiles: 3, MemoryBudget: 128}, upload.NewMemoryStorage(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	allow := func(middleware.Access) gin.HandlerFunc { return func(c *gin.Context) { c.Next() } }
+	upload.RegisterRoutes(r, service, allow)
+	cases := []struct {
+		name, contentType, body, want string
+	}{
+		{"missing boundary", "multipart/form-data", "x", "请求参数错误"},
+		{"invalid multipart body", "multipart/form-data; boundary=bad", "not-a-multipart-body", "请求参数错误"},
+		{"non multipart content type", "application/json", "{}", "请求参数错误"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/upload/image", strings.NewReader(test.body))
+			req.Header.Set("Content-Type", test.contentType)
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			var envelope struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusOK || envelope.Code != response.CodeBadRequest || envelope.Message != test.want {
+				t.Fatalf("status=%d envelope=%+v body=%s", rec.Code, envelope, rec.Body.String())
+			}
+		})
+	}
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, _ := writer.CreateFormFile("file", "large.png")
+	_, _ = part.Write([]byte("12345"))
+	_ = writer.Close()
+	req := httptest.NewRequest(http.MethodPost, "/upload/image", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	var envelope struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || envelope.Code != response.CodeBadRequest || envelope.Message != "请求内容过大" {
+		t.Fatalf("file size status=%d envelope=%+v body=%s", rec.Code, envelope, rec.Body.String())
 	}
 }

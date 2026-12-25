@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/nixwai/xy-go-gin-server/app/bootstrap"
 	"github.com/nixwai/xy-go-gin-server/app/config"
-	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/security"
 	"golang.org/x/term"
 	"gorm.io/driver/mysql"
@@ -54,83 +54,11 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	var current model.Admin
-	err = db.WithContext(context.Background()).Transaction(func(tx *gorm.DB) error {
-		operator, err := ensureOperatorRole(tx)
-		if err != nil {
-			return err
-		}
-		if err := bindOperatorToNonRootAdmins(tx, operator.ID); err != nil {
-			return err
-		}
-		query := tx.Where("username = ? AND deleted_at IS NULL", username).First(&current)
-		if query.Error != nil && !errors.Is(query.Error, gorm.ErrRecordNotFound) {
-			return query.Error
-		}
-		if errors.Is(query.Error, gorm.ErrRecordNotFound) {
-			current = model.Admin{Username: username, PasswordHash: hash, PasswordSalt: salt, IsActive: true, IsRoot: true}
-			return tx.Create(&current).Error
-		}
-		return tx.Model(&model.Admin{}).Where("id = ?", current.ID).Updates(map[string]any{
-			"password_hash": hash,
-			"password_salt": salt,
-			"is_active":     true,
-			"is_root":       true,
-			"deleted_at":    nil,
-		}).Error
-	})
+	current, err := bootstrap.InitializeAdmin(context.Background(), db, bootstrap.AdminInitInput{Username: username, PasswordHash: hash, PasswordSalt: salt})
 	if err != nil {
 		fail(err)
 	}
 	fmt.Printf("根管理员 %s 已就绪，ID=%d\n", current.Username, current.ID)
-}
-
-func ensureOperatorRole(tx *gorm.DB) (*model.Role, error) {
-	var role model.Role
-	err := tx.Where("code = ? AND deleted_at IS NULL", "operator").First(&role).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		description := "默认普通管理员角色"
-		role = model.Role{Code: "operator", Name: "普通管理员", Description: &description, IsActive: true, IsSystem: true, IsProtected: true}
-		if err := tx.Create(&role).Error; err != nil {
-			return nil, err
-		}
-		return &role, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.Model(&model.Role{}).Where("id = ?", role.ID).Updates(map[string]any{
-		"is_active":    true,
-		"is_system":    true,
-		"is_protected": true,
-		"deleted_at":   nil,
-	}).Error; err != nil {
-		return nil, err
-	}
-	role.IsActive, role.IsSystem, role.IsProtected = true, true, true
-	role.DeletedAt = nil
-	return &role, nil
-}
-
-func bindOperatorToNonRootAdmins(tx *gorm.DB, roleID uint64) error {
-	var admins []model.Admin
-	if err := tx.Where("is_root = ? AND deleted_at IS NULL", false).Find(&admins).Error; err != nil {
-		return err
-	}
-	for _, admin := range admins {
-		var relation model.AdminRoleAssignment
-		err := tx.Where("admin_id = ? AND role_id = ?", admin.ID, roleID).First(&relation).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			if err := tx.Create(&model.AdminRoleAssignment{AdminID: admin.ID, RoleID: roleID}).Error; err != nil {
-				return err
-			}
-			continue
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func prompt(reader *bufio.Reader, label string) string {

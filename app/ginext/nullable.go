@@ -34,6 +34,27 @@ func (v NullableString) StringValue() string {
 	return *v.Value
 }
 
+// NullableBool preserves the distinction between an omitted JSON field and an explicit null.
+type NullableBool struct {
+	Set   bool
+	Value *bool
+}
+
+// UnmarshalJSON records field presence and accepts either a JSON boolean or null.
+func (v *NullableBool) UnmarshalJSON(data []byte) error {
+	v.Set = true
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		v.Value = nil
+		return nil
+	}
+	var value bool
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	v.Value = &value
+	return nil
+}
+
 // NullableInt preserves the distinction between an omitted JSON field and an explicit null.
 type NullableInt struct {
 	Set   bool
@@ -47,10 +68,15 @@ func (v *NullableInt) UnmarshalJSON(data []byte) error {
 		v.Value = nil
 		return nil
 	}
-	var value int
-	if err := json.Unmarshal(data, &value); err != nil {
+	parsed, err := parseJSONValue(data)
+	if err != nil {
 		return err
 	}
-	v.Value = &value
+	value, err := jsonNumberToInt(parsed, 0)
+	if err != nil {
+		return err
+	}
+	integer := int(value)
+	v.Value = &integer
 	return nil
 }

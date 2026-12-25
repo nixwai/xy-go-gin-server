@@ -7,8 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
+	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/article"
 	"github.com/nixwai/xy-go-gin-server/app/module/articlecategory"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
@@ -220,3 +222,41 @@ func TestEmptyArticlePageMetadata(t *testing.T) {
 }
 
 var _ = upload.DefaultOptions
+
+func TestInvalidV8DateFiltersReturnEmptyForArticleAndCategory(t *testing.T) {
+	ctx := context.Background()
+	versionID := uint64(1)
+	publishedAt := time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
+	articleStore := article.NewMemoryRepository()
+	if err := articleStore.CreateArticle(ctx, &model.Article{
+		ID: 1, Title: "article", CategoryID: 1, CoverURL: "/images/a.png", CurrentVersionID: &versionID,
+		Version: 1, IsOnline: true, CreatedBy: 1, CreatedByName: "admin", CreatedAt: publishedAt, PublishedAt: &publishedAt,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"2025-W01-7", "2025-W01", "2025-01-02T"} {
+		items, total, err := articleStore.ListArticles(ctx, article.ArticleQuery{PageQuery: article.PageQuery{Page: 1, PageSize: 20}, PublishedFrom: value})
+		if err != nil || total != 0 || len(items) != 0 {
+			t.Fatalf("article publishedFrom=%q items=%d total=%d err=%v", value, len(items), total, err)
+		}
+	}
+	items, total, err := articleStore.ListArticles(ctx, article.ArticleQuery{PageQuery: article.PageQuery{Page: 1, PageSize: 20}, PublishedFrom: "2025-01-01"})
+	if err != nil || total != 1 || len(items) != 1 {
+		t.Fatalf("valid article date items=%d total=%d err=%v", len(items), total, err)
+	}
+
+	categoryStore := articlecategory.NewMemoryRepository()
+	if err := categoryStore.Create(ctx, &model.ArticleCategory{ID: 1, Name: "cat", CreatedBy: 1, CreatedByName: "admin", CreatedAt: publishedAt}); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"2025-W01-7", "2025-W01", "2025-01-02T"} {
+		items, total, err := categoryStore.List(ctx, articlecategory.CategoryQuery{CreatedFrom: value, Page: 1, PageSize: 20})
+		if err != nil || total != 0 || len(items) != 0 {
+			t.Fatalf("category createdFrom=%q items=%d total=%d err=%v", value, len(items), total, err)
+		}
+	}
+	categoryItems, categoryTotal, categoryErr := categoryStore.List(ctx, articlecategory.CategoryQuery{CreatedFrom: "2025-01-01", Page: 1, PageSize: 20})
+	if categoryErr != nil || categoryTotal != 1 || len(categoryItems) != 1 {
+		t.Fatalf("valid category date items=%d total=%d err=%v", len(categoryItems), categoryTotal, categoryErr)
+	}
+}

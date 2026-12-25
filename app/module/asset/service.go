@@ -105,11 +105,6 @@ func (s *Service) CreateFolder(ctx context.Context, actorID string, request Fold
 	if err != nil {
 		return FolderResponse{}, err
 	}
-	name := strings.TrimSpace(request.Name)
-	if name == "" || len([]rune(name)) > 128 {
-		return FolderResponse{}, badRequest("文件夹名称长度必须为 1 到 128 个字符")
-	}
-
 	var parent *model.AssetFolder
 	if request.ParentID != nil {
 		parentID, parseErr := parseID(*request.ParentID)
@@ -141,6 +136,10 @@ func (s *Service) CreateFolder(ctx context.Context, actorID string, request Fold
 		}
 	}
 	if err := s.requireAdmin(ctx, ownerID); err != nil {
+		return FolderResponse{}, err
+	}
+	name, err := normalizeFolderName(request.Name)
+	if err != nil {
 		return FolderResponse{}, err
 	}
 	parentID := parentIDValue(parent)
@@ -177,9 +176,9 @@ func (s *Service) UpdateFolder(ctx context.Context, actorID string, request Upda
 	if err := s.requireFolderManageAccess(ctx, actorID, item.OwnerAdminID); err != nil {
 		return FolderResponse{}, err
 	}
-	name := strings.TrimSpace(request.Name)
-	if name == "" || len([]rune(name)) > 128 {
-		return FolderResponse{}, badRequest("文件夹名称长度必须为 1 到 128 个字符")
+	name, err := normalizeFolderName(request.Name)
+	if err != nil {
+		return FolderResponse{}, err
 	}
 	duplicate, err := s.folders.FindByName(ctx, item.OwnerAdminID, item.ParentID, name, &id)
 	if err != nil {
@@ -617,7 +616,7 @@ func (s *Service) requireImage(ctx context.Context, id uint64) (*model.AssetImag
 		return nil, err
 	}
 	if item == nil {
-		return nil, notFound("图片不存在")
+		return nil, notFound("素材图片不存在")
 	}
 	return item, nil
 }
@@ -750,8 +749,16 @@ func parentIDValue(item *model.AssetFolder) *uint64 {
 	return &value
 }
 
+func normalizeFolderName(value string) (string, error) {
+	name := ginext.JSTrim(value)
+	if name == "" || ginext.UTF16Length(name) > 128 {
+		return "", badRequest("文件夹名称长度必须为 1 到 128 个字符")
+	}
+	return name, nil
+}
+
 func normalizeImageName(current, requested string) (string, error) {
-	name := strings.TrimSpace(requested)
+	name := ginext.JSTrim(requested)
 	name = strings.ReplaceAll(name, "\\", "")
 	name = strings.ReplaceAll(name, "/", "")
 	if name == "" {
@@ -765,15 +772,11 @@ func normalizeImageName(current, requested string) (string, error) {
 	if index := strings.LastIndex(name, "."); index >= 0 && index < len(name)-1 {
 		base = name[:index]
 	}
-	base = strings.TrimSpace(base)
+	base = ginext.JSTrim(base)
 	if base == "" {
 		return "", badRequest("请输入有效的图片名称")
 	}
-	normalized := []rune(base + extension)
-	if len(normalized) > 255 {
-		normalized = normalized[:255]
-	}
-	return string(normalized), nil
+	return ginext.TruncateUTF16(base+extension, 255), nil
 }
 
 func normalizePage(page, pageSize int) (int, int, error) {

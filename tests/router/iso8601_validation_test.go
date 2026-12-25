@@ -268,3 +268,31 @@ func TestURLValidatorMatchesNest(t *testing.T) {
 		})
 	}
 }
+
+func TestISO8601RareNormalizationMatchesV8Date(t *testing.T) {
+	for _, value := range []string{
+		"2025-366", "2025-W01-7", "2025-W01", "2025-01-02T", "2025-01-02T03",
+		"2025-01-02T03:04:05+08", "2025-01-02T24:00:01Z", "20250102", "2025-01-02T030405",
+	} {
+		if parsed, ok := ginext.ParseISO8601Lenient(value); ok {
+			t.Fatalf("V8-invalid ISO %q normalized to %v", value, parsed)
+		}
+	}
+	valid := []struct {
+		value string
+		want  string
+	}{
+		{"2025-02-29", "2025-03-01T00:00:00.000Z"},
+		{"2025-02-30", "2025-03-02T00:00:00.000Z"},
+		{"2025-01-02T24:00Z", "2025-01-03T00:00:00.000Z"},
+		{"2025-01-02T03:04:05.123456Z", "2025-01-02T03:04:05.123Z"},
+		{"2025-01-02T03:04:05+0800", "2025-01-01T19:04:05.000Z"},
+		{"2025-01-02T03:04:05+23:59", "2025-01-01T03:05:05.000Z"},
+	}
+	for _, test := range valid {
+		parsed, ok := ginext.ParseISO8601Lenient(test.value)
+		if !ok || ginext.Time(parsed) != test.want {
+			t.Fatalf("ParseISO8601Lenient(%q)=%v, ok=%v; want %s", test.value, parsed, ok, test.want)
+		}
+	}
+}

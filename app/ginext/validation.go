@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
@@ -33,6 +32,7 @@ type value struct {
 	kind    valueKind
 	str     string
 	num     float64
+	numRaw  string
 	boolean bool
 	array   []value
 	object  *orderedObject
@@ -276,11 +276,12 @@ func decodeJSONValue(decoder *json.Decoder) (value, error) {
 	case bool:
 		return value{kind: valueBool, boolean: item}, nil
 	case json.Number:
-		number, err := strconv.ParseFloat(item.String(), 64)
+		raw := item.String()
+		number, err := strconv.ParseFloat(raw, 64)
 		if err != nil && !errors.Is(err, strconv.ErrRange) {
 			return value{}, err
 		}
-		return value{kind: valueNumber, num: number}, nil
+		return value{kind: valueNumber, num: number, numRaw: raw}, nil
 	case json.Delim:
 		switch item {
 		case '{':
@@ -391,6 +392,7 @@ func validateSchema(object *orderedObject, schema Schema) (map[string]value, err
 			}
 			item = value{kind: valueMissing}
 		} else if item.kind == valueNull && (field.Optional == OptionalValue || field.Optional == SkipIfNullValue) {
+			transformed[field.Name] = item
 			continue
 		}
 		item = applyTransform(item, field.Transform)
@@ -583,8 +585,11 @@ func isValidatorBase64(value string) bool {
 }
 
 func jsTrim(value string) string {
-	return strings.TrimFunc(value, func(r rune) bool { return unicode.IsSpace(r) || r == '\uFEFF' })
+	return strings.TrimFunc(value, isJSWhitespaceRune)
 }
+
+// JSTrim trims the same Unicode whitespace set as JavaScript String.prototype.trim.
+func JSTrim(value string) string { return jsTrim(value) }
 
 var jsDecimalPattern = regexp.MustCompile(`^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$`)
 
@@ -668,6 +673,325 @@ func jsStringLength(value string) int {
 		previousVariation = variation
 	}
 	return length
+}
+
+func schemaHasRules(schema Schema) bool {
+	for _, field := range schema.Fields {
+		if len(field.Rules) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func assignJSONFields(dst any, values map[string]value) error {
+	target := reflect.ValueOf(dst)
+	if target.Kind() != reflect.Pointer || target.IsNil() || target.Elem().Kind() != reflect.Struct {
+		return errors.New("invalid JSON target")
+	}
+	return assignJSONStruct(target.Elem(), values)
+}
+
+func assignJSONStruct(target reflect.Value, values map[string]value) error {
+	typ := target.Type()
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		tag := strings.SplitN(field.Tag.Get("json"), ",", 2)[0]
+		if tag == "-" {
+			continue
+		}
+		if tag == "" && field.Anonymous && indirect(field.Type).Kind() == reflect.Struct {
+			if err := assignJSONStruct(target.Field(i), values); err != nil {
+				return err
+			}
+			continue
+		}
+		if tag == "" {
+			tag = field.Name
+		}
+		item, ok := values[tag]
+		if !ok {
+			continue
+		}
+		if err := assignJSONValue(target.Field(i), item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func assignJSONValue(target reflect.Value, item value) error {
+	if !target.CanSet() {
+		return nil
+	}
+	if target.CanAddr() {
+		switch value := target.Addr().Interface().(type) {
+		case *NullableString:
+			if item.kind == valueNull {
+				value.Set = true
+				value.Value = nil
+				return nil
+			}
+			if item.kind != valueString {
+				return errors.New("nullable string type mismatch")
+			}
+			text := item.str
+			value.Set = true
+			value.Value = &text
+			return nil
+		case *NullableBool:
+			if item.kind == valueNull {
+				value.Set = true
+				value.Value = nil
+				return nil
+			}
+			if item.kind != valueBool {
+				return errors.New("nullable bool type mismatch")
+			}
+			boolean := item.boolean
+			value.Set = true
+			value.Value = &boolean
+			return nil
+		case *NullableInt:
+			if item.kind == valueNull {
+				value.Set = true
+				value.Value = nil
+				return nil
+			}
+			number, err := jsonNumberToInt(item, strconv.IntSize)
+			if err != nil {
+				return err
+			}
+			integer := int(number)
+			value.Set = true
+			value.Value = &integer
+			return nil
+		}
+	}
+	if target.Kind() == reflect.Pointer {
+		if item.kind == valueNull {
+			target.SetZero()
+			return nil
+		}
+		if target.IsNil() {
+			target.Set(reflect.New(target.Type().Elem()))
+		}
+		return assignJSONValue(target.Elem(), item)
+	}
+	if item.kind == valueNull {
+		switch target.Kind() {
+		case reflect.Slice, reflect.Map, reflect.Interface:
+			target.SetZero()
+		}
+		return nil
+	}
+	if target.CanAddr() {
+		if unmarshaler, ok := target.Addr().Interface().(json.Unmarshaler); ok {
+			raw, err := valueJSONRaw(item)
+			if err != nil {
+				return err
+			}
+			return unmarshaler.UnmarshalJSON(raw)
+		}
+	}
+	switch target.Kind() {
+	case reflect.Struct:
+		if item.kind != valueObject {
+			return errors.New("JSON object type mismatch")
+		}
+		return assignJSONStruct(target, item.object.values)
+	case reflect.Slice:
+		if item.kind != valueArray {
+			return errors.New("JSON array type mismatch")
+		}
+		result := reflect.MakeSlice(target.Type(), len(item.array), len(item.array))
+		for i := range item.array {
+			if err := assignJSONValue(result.Index(i), item.array[i]); err != nil {
+				return err
+			}
+		}
+		target.Set(result)
+		return nil
+	case reflect.String:
+		if item.kind != valueString {
+			return errors.New("JSON string type mismatch")
+		}
+		target.SetString(item.str)
+		return nil
+	case reflect.Bool:
+		if item.kind != valueBool {
+			return errors.New("JSON bool type mismatch")
+		}
+		target.SetBool(item.boolean)
+		return nil
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		number, err := jsonNumberToInt(item, target.Type().Bits())
+		if err != nil {
+			return err
+		}
+		target.SetInt(number)
+		return nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		number, err := jsonNumberToUint(item, target.Type().Bits())
+		if err != nil {
+			return err
+		}
+		target.SetUint(number)
+		return nil
+	case reflect.Interface:
+		target.Set(reflect.ValueOf(item.generic()))
+		return nil
+	default:
+		return errors.New("unsupported JSON field type")
+	}
+}
+
+func jsonNumberToInt(item value, bits int) (int64, error) {
+	if item.kind != valueNumber || math.IsNaN(item.num) || math.IsInf(item.num, 0) || math.Trunc(item.num) != item.num {
+		return 0, errors.New("JSON number is not an integer")
+	}
+	if bits == 0 {
+		bits = strconv.IntSize
+	}
+	if bits < 64 {
+		min := -math.Pow(2, float64(bits-1))
+		max := math.Pow(2, float64(bits-1)) - 1
+		if item.num < min || item.num > max {
+			return 0, errors.New("JSON integer out of range")
+		}
+	} else if item.num < -9223372036854775808 || item.num >= 9223372036854775808 {
+		return 0, errors.New("JSON integer out of range")
+	}
+	return int64(item.num), nil
+}
+
+func jsonNumberToUint(item value, bits int) (uint64, error) {
+	if item.kind != valueNumber || math.IsNaN(item.num) || math.IsInf(item.num, 0) || math.Trunc(item.num) != item.num || item.num < 0 {
+		return 0, errors.New("JSON number is not an unsigned integer")
+	}
+	if bits == 0 {
+		bits = strconv.IntSize
+	}
+	if bits < 64 {
+		max := math.Pow(2, float64(bits)) - 1
+		if item.num > max {
+			return 0, errors.New("JSON unsigned integer out of range")
+		}
+	} else if item.num >= 18446744073709551616 {
+		return 0, errors.New("JSON unsigned integer out of range")
+	}
+	return uint64(item.num), nil
+}
+
+func valueJSONRaw(item value) ([]byte, error) {
+	switch item.kind {
+	case valueMissing, valueNull:
+		return []byte("null"), nil
+	case valueString:
+		return json.Marshal(item.str)
+	case valueNumber:
+		if item.numRaw != "" {
+			return []byte(item.numRaw), nil
+		}
+		return []byte(strconv.FormatFloat(item.num, 'g', -1, 64)), nil
+	case valueBool:
+		if item.boolean {
+			return []byte("true"), nil
+		}
+		return []byte("false"), nil
+	case valueArray:
+		raw := make([]json.RawMessage, len(item.array))
+		for i := range item.array {
+			value, err := valueJSONRaw(item.array[i])
+			if err != nil {
+				return nil, err
+			}
+			raw[i] = value
+		}
+		return json.Marshal(raw)
+	case valueObject:
+		raw := make(map[string]json.RawMessage, len(item.object.values))
+		for key, child := range item.object.values {
+			value, err := valueJSONRaw(child)
+			if err != nil {
+				return nil, err
+			}
+			raw[key] = value
+		}
+		return json.Marshal(raw)
+	default:
+		return nil, errors.New("unsupported JSON value")
+	}
+}
+
+func (v value) generic() any {
+	switch v.kind {
+	case valueNull, valueMissing:
+		return nil
+	case valueString:
+		return v.str
+	case valueNumber:
+		return v.num
+	case valueBool:
+		return v.boolean
+	case valueArray:
+		result := make([]any, len(v.array))
+		for i := range v.array {
+			result[i] = v.array[i].generic()
+		}
+		return result
+	case valueObject:
+		result := make(map[string]any, len(v.object.values))
+		for key, child := range v.object.values {
+			result[key] = child.generic()
+		}
+		return result
+	default:
+		return nil
+	}
+}
+
+// UTF16Length returns JavaScript String.length for a valid UTF-8 string.
+func UTF16Length(value string) int {
+	length := 0
+	for _, r := range value {
+		if r > 0xFFFF {
+			length += 2
+		} else {
+			length++
+		}
+	}
+	return length
+}
+
+// TruncateUTF16 truncates a string to at most max JavaScript UTF-16 code units.
+func TruncateUTF16(value string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	if UTF16Length(value) <= max {
+		return value
+	}
+	units := 0
+	var builder strings.Builder
+	for _, r := range value {
+		width := 1
+		if r > 0xFFFF {
+			width = 2
+		}
+		if units+width > max {
+			if units < max {
+				builder.WriteRune('\uFFFD')
+			}
+			break
+		}
+		builder.WriteRune(r)
+		units += width
+	}
+	return builder.String()
 }
 
 func bindQueryValues(dst any, values map[string]value) error {

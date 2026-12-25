@@ -220,64 +220,45 @@ func (s *GormSessionStore) DeleteExpiredFamilies(ctx context.Context, now, cutof
 	if limit <= 0 {
 		return 0, nil
 	}
-	var admins []model.AdminSession
-	if err := sessionDB(ctx, s.db).Find(&admins).Error; err != nil {
-		return 0, err
-	}
-	var users []model.UserSession
-	if err := sessionDB(ctx, s.db).Find(&users).Error; err != nil {
-		return 0, err
-	}
-	type familyGroup struct {
-		role     string
-		familyID string
-		latest   time.Time
-		active   bool
-	}
-	groups := map[string]*familyGroup{}
-	record := func(role, family string, revoked *time.Time, expires time.Time) {
-		key := role + "\x00" + family
-		group := groups[key]
-		if group == nil {
-			group = &familyGroup{role: role, familyID: family}
-			groups[key] = group
-		}
-		if revoked == nil && expires.After(now) {
-			group.active = true
-		}
-		if expires.After(group.latest) {
-			group.latest = expires
-		}
-	}
-	for _, item := range admins {
-		record(middleware.Admin, item.SessionFamilyID, item.RevokedAt, item.ExpiresAt)
-	}
-	for _, item := range users {
-		record(middleware.User, item.SessionFamilyID, item.RevokedAt, item.ExpiresAt)
-	}
 	deleted := 0
 	err := sessionTransaction(ctx, s.db, func(txctx context.Context, tx *gorm.DB) error {
 		for _, role := range []string{middleware.Admin, middleware.User} {
-			remaining := limit
-			for _, group := range groups {
-				if group.role != role || group.active || group.latest.After(cutoff) {
-					continue
-				}
-				var result *gorm.DB
-				if role == middleware.Admin {
-					result = tx.Where("session_family_id = ? AND expires_at <= ?", group.familyID, cutoff).Delete(&model.AdminSession{})
-				} else {
-					result = tx.Where("session_family_id = ? AND expires_at <= ?", group.familyID, cutoff).Delete(&model.UserSession{})
-				}
-				if result.Error != nil {
-					return result.Error
-				}
-				deleted += int(result.RowsAffected)
-				remaining--
-				if remaining == 0 {
-					break
+			type familyRow struct {
+				SessionFamilyID string `gorm:"column:session_family_id"`
+			}
+			query := tx.Model(&model.AdminSession{})
+			if role == middleware.User {
+				query = tx.Model(&model.UserSession{})
+			}
+			var rows []familyRow
+			if err := query.Select("session_family_id").
+				Group("session_family_id").
+				Having("MAX(expires_at) <= ?", cutoff).
+				Having("SUM(CASE WHEN revoked_at IS NULL AND expires_at > ? THEN 1 ELSE 0 END) = 0", now).
+				Order("MIN(id) ASC").
+				Limit(limit).
+				Scan(&rows).Error; err != nil {
+				return err
+			}
+			families := make([]string, 0, len(rows))
+			for _, row := range rows {
+				if row.SessionFamilyID != "" {
+					families = append(families, row.SessionFamilyID)
 				}
 			}
+			if len(families) == 0 {
+				continue
+			}
+			var result *gorm.DB
+			if role == middleware.Admin {
+				result = tx.Where("session_family_id IN ?", families).Delete(&model.AdminSession{})
+			} else {
+				result = tx.Where("session_family_id IN ?", families).Delete(&model.UserSession{})
+			}
+			if result.Error != nil {
+				return result.Error
+			}
+			deleted += int(result.RowsAffected)
 		}
 		return nil
 	})

@@ -4,7 +4,6 @@ import (
 	"net"
 	"regexp"
 	"strings"
-	"unicode"
 )
 
 var (
@@ -16,11 +15,8 @@ var (
 )
 
 func isJSWhitespaceRune(r rune) bool {
-	if unicode.IsSpace(r) || r == '\uFEFF' {
-		return true
-	}
 	switch r {
-	case '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u2028', '\u2029', '\u202F', '\u205F', '\u3000':
+	case '\t', '\n', '\v', '\f', '\r', ' ', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\uFEFF':
 		return true
 	}
 	return false
@@ -38,7 +34,7 @@ func isValidatorURL(value string) bool {
 	if strings.HasPrefix(value, "mailto:") {
 		return false
 	}
-	if jsStringLength(value) > 2084 {
+	if UTF16Length(value) > 2084 {
 		return false
 	}
 	if index := strings.IndexByte(value, '#'); index >= 0 {
@@ -146,10 +142,22 @@ func isValidatorURL(value string) bool {
 func isIPv4(value string) bool { return ipv4Pattern.MatchString(value) }
 
 func isIPv6(value string) bool {
-	if zone := strings.IndexByte(value, '%'); zone >= 0 {
-		value = value[:zone]
+	address := value
+	if zoneIndex := strings.IndexByte(value, '%'); zoneIndex >= 0 {
+		address = value[:zoneIndex]
+		zone := value[zoneIndex+1:]
+		if zone == "" {
+			return false
+		}
+		for index := 0; index < len(zone); index++ {
+			char := zone[index]
+			if (char >= '0' && char <= '9') || (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || char == '.' {
+				continue
+			}
+			return false
+		}
 	}
-	return strings.Contains(value, ":") && net.ParseIP(value) != nil
+	return strings.Contains(address, ":") && net.ParseIP(address) != nil
 }
 
 func isFQDN(value string) bool {
@@ -165,17 +173,17 @@ func isFQDN(value string) bool {
 		return false
 	}
 	for _, part := range parts {
-		if part == "" || jsStringLength(part) > 63 {
+		if part == "" || UTF16Length(part) > 63 {
 			return false
 		}
 		if strings.HasPrefix(part, "-") || strings.HasSuffix(part, "-") {
 			return false
 		}
 		for _, r := range part {
-			if r == '_' || r >= 0xFF01 && r <= 0xFF5E {
+			if r == '_' || (r >= 0xFF01 && r <= 0xFF5E) {
 				return false
 			}
-			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || (r >= 0x00A1 && r <= 0xFFFF) {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || (r >= 0x00A1 && r <= 0xFFFF) || r > 0xFFFF {
 				continue
 			}
 			return false
@@ -211,11 +219,11 @@ func validFQDNTLD(value string) bool {
 		}
 		return true
 	}
-	if jsStringLength(value) < 2 {
+	if UTF16Length(value) < 2 {
 		return false
 	}
 	for _, r := range value {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
 			continue
 		}
 		if r >= 0x00A1 && r <= 0x00A8 || r >= 0x00AA && r <= 0xD7FF || r >= 0xF900 && r <= 0xFDCF || r >= 0xFDF0 && r <= 0xFFEF {

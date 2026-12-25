@@ -141,3 +141,36 @@ func TestHTTPWechatProviderMatchesNestResponseClassification(t *testing.T) {
 		})
 	}
 }
+
+type failingCleanupStore struct {
+	*auth.MemorySessionStore
+	err error
+}
+
+func (s *failingCleanupStore) DeleteExpiredFamilies(context.Context, time.Time, time.Time, int) (int, error) {
+	return 0, s.err
+}
+
+func TestCleanupServiceReportsErrors(t *testing.T) {
+	store := &failingCleanupStore{MemorySessionStore: auth.NewMemorySessionStore(), err: errors.New("cleanup failed")}
+	service, err := auth.NewService(auth.Options{
+		JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour,
+		Admins: &adminStore{items: map[uint64]*model.Admin{}}, Users: &userStore{items: map[uint64]*model.User{}}, Sessions: store,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup := auth.NewCleanupService(service, time.Hour, 10, time.Hour)
+	observed := make(chan error, 1)
+	cleanup.SetErrorHandler(func(err error) { observed <- err })
+	cleanup.Start(context.Background())
+	defer cleanup.Stop()
+	select {
+	case err := <-observed:
+		if err == nil || err.Error() != "cleanup failed" {
+			t.Fatalf("unexpected cleanup error: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cleanup error was not reported")
+	}
+}

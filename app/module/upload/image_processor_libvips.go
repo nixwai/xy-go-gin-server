@@ -55,11 +55,11 @@ func (libvipsProcessor) Process(ctx context.Context, file File, options ProcessO
 	if actual == vips.ImageTypeUnknown {
 		return ProcessedImage{}, fmt.Errorf("decode image: invalid image")
 	}
-	if actual != expected {
-		return ProcessedImage{}, fmt.Errorf("image format does not match MIME type")
-	}
 	if actual == vips.ImageTypeGIF && !options.AllowGIF {
 		return ProcessedImage{}, fmt.Errorf("GIF images are not allowed")
+	}
+	if actual != expected {
+		return ProcessedImage{}, fmt.Errorf("image format does not match MIME type")
 	}
 
 	params := vips.NewImportParams()

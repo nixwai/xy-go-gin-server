@@ -63,10 +63,10 @@ type AuditRecorder interface {
 
 // Request updates mutable menu display fields.
 type Request struct {
-	ID       string  `json:"id" binding:"required"`
-	Title    *string `json:"title"`
-	Order    *int    `json:"order"`
-	IsActive *bool   `json:"isActive"`
+	ID       string                `json:"id" binding:"required"`
+	Title    ginext.NullableString `json:"title"`
+	Order    ginext.NullableInt    `json:"order"`
+	IsActive ginext.NullableBool   `json:"isActive"`
 }
 
 // Validate checks menu update input.
@@ -74,12 +74,12 @@ func (r Request) Validate() error {
 	if r.ID == "" {
 		return response.New(response.CodeBadRequest, "菜单 ID 不能为空")
 	}
-	if r.Title != nil {
-		if len(*r.Title) == 0 || len([]rune(*r.Title)) > 128 {
+	if r.Title.Set && r.Title.Value != nil {
+		if len(*r.Title.Value) == 0 || len([]rune(*r.Title.Value)) > 128 {
 			return response.New(response.CodeBadRequest, "菜单标题长度必须为1到128个字符")
 		}
 	}
-	if r.Order != nil && *r.Order < 0 {
+	if r.Order.Set && r.Order.Value != nil && *r.Order.Value < 0 {
 		return response.New(response.CodeBadRequest, "菜单排序不能小于0")
 	}
 	return nil
@@ -256,22 +256,37 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 	if current == nil {
 		return Response{}, notFound()
 	}
-	if req.Title == nil && req.Order == nil && req.IsActive == nil {
+	if !req.Title.Set && !req.Order.Set && !req.IsActive.Set {
 		return Response{}, response.New(response.CodeBadRequest, "至少需要更新一个菜单展示字段")
 	}
 	patch := map[string]any{}
 	auditChanges := map[string]any{}
-	if req.Title != nil {
-		patch["title"] = *req.Title
-		auditChanges["title"] = *req.Title
+	if req.Title.Set {
+		if req.Title.Value == nil {
+			patch["title"] = nil
+			auditChanges["title"] = nil
+		} else {
+			patch["title"] = *req.Title.Value
+			auditChanges["title"] = *req.Title.Value
+		}
 	}
-	if req.Order != nil {
-		patch["order"] = *req.Order
-		auditChanges["order"] = *req.Order
+	if req.Order.Set {
+		if req.Order.Value == nil {
+			patch["order"] = nil
+			auditChanges["order"] = nil
+		} else {
+			patch["order"] = *req.Order.Value
+			auditChanges["order"] = *req.Order.Value
+		}
 	}
-	if req.IsActive != nil {
-		patch["is_active"] = *req.IsActive
-		auditChanges["isActive"] = *req.IsActive
+	if req.IsActive.Set {
+		if req.IsActive.Value == nil {
+			patch["is_active"] = nil
+			auditChanges["isActive"] = nil
+		} else {
+			patch["is_active"] = *req.IsActive.Value
+			auditChanges["isActive"] = *req.IsActive.Value
+		}
 	}
 	item, err := s.repo.Update(ctx, id, patch)
 	if err != nil {
@@ -299,7 +314,7 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 
 // SetActive enables or disables one menu.
 func (s *Service) SetActive(ctx context.Context, actorID, id string, active bool) (Response, error) {
-	return s.Update(ctx, actorID, Request{ID: id, IsActive: &active})
+	return s.Update(ctx, actorID, Request{ID: id, IsActive: ginext.NullableBool{Set: true, Value: &active}})
 }
 
 // RegisterRoutes installs menu management endpoints.
@@ -461,13 +476,25 @@ func (r *memoryRepo) Update(_ context.Context, id uint64, p map[string]any) (*mo
 	if !ok {
 		return nil, nil
 	}
-	if value, ok := p["title"].(string); ok {
+	if raw, exists := p["title"]; exists {
+		value, ok := raw.(string)
+		if !ok {
+			return nil, errors.New("NOT NULL constraint failed: menu.title")
+		}
 		item.Title = value
 	}
-	if value, ok := p["order"].(int); ok {
+	if raw, exists := p["order"]; exists {
+		value, ok := raw.(int)
+		if !ok {
+			return nil, errors.New("NOT NULL constraint failed: menu.order")
+		}
 		item.Order = value
 	}
-	if value, ok := p["is_active"].(bool); ok {
+	if raw, exists := p["is_active"]; exists {
+		value, ok := raw.(bool)
+		if !ok {
+			return nil, errors.New("NOT NULL constraint failed: menu.is_active")
+		}
 		item.IsActive = value
 	}
 	item.UpdatedAt = time.Now().UTC()

@@ -54,7 +54,14 @@ func RegisterRoutes(router gin.IRouter, service *Service, authorization Authoriz
 		if err != nil {
 			return PublicAdmin{}, err
 		}
-		return service.UpdateAdmin(c.Request.Context(), actor.ID, UpdateInput{ID: input.ID, Username: input.Username, Password: password, IsActive: input.IsActive, IsRoot: input.IsRoot, CurrentPassword: current})
+		username, usernameSet, usernameNull := nullableStringUpdate(input.Username)
+		isActive, isActiveSet, isActiveNull := nullableBoolUpdate(input.IsActive)
+		isRoot, isRootSet, isRootNull := nullableBoolUpdate(input.IsRoot)
+		return service.UpdateAdmin(c.Request.Context(), actor.ID, UpdateInput{
+			ID: input.ID, Username: username, UsernameSet: usernameSet, UsernameNull: usernameNull,
+			Password: password, IsActive: isActive, IsActiveSet: isActiveSet, IsActiveNull: isActiveNull,
+			IsRoot: isRoot, IsRootSet: isRootSet, IsRootNull: isRootNull, CurrentPassword: current,
+		})
 	}))
 	router.POST("/admin/reset-password", guard(rootAccess), ginext.WrapJSON(func(c *gin.Context, input ResetPasswordRequest) (PublicAdmin, error) {
 		actor := middleware.Current(c)
@@ -84,4 +91,24 @@ func RegisterRoutes(router gin.IRouter, service *Service, authorization Authoriz
 		actor := middleware.Current(c)
 		return nil, service.UnbindRole(c.Request.Context(), actor.ID, input.AdminID, input.RoleID)
 	}))
+}
+
+func nullableStringUpdate(value ginext.NullableString) (*string, bool, bool) {
+	if !value.Set {
+		return nil, false, false
+	}
+	if value.Value == nil {
+		return nil, true, true
+	}
+	return value.Value, true, false
+}
+
+func nullableBoolUpdate(value ginext.NullableBool) (*bool, bool, bool) {
+	if !value.Set {
+		return nil, false, false
+	}
+	if value.Value == nil {
+		return nil, true, true
+	}
+	return value.Value, true, false
 }

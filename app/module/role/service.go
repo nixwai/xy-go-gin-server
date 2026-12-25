@@ -43,9 +43,9 @@ type CreateInput struct {
 // UpdateInput contains mutable role fields.
 type UpdateInput struct {
 	ID          string
-	Name        *string
+	Name        ginext.NullableString
 	Description ginext.NullableString
-	IsActive    *bool
+	IsActive    ginext.NullableBool
 }
 
 // BindingInput contains a role and permission ID list.
@@ -113,8 +113,10 @@ type Repository interface {
 	FindByID(context.Context, uint64) (*model.Role, error)
 	FindByIDs(context.Context, []uint64) ([]model.Role, error)
 	FindByCode(context.Context, string) (*model.Role, error)
+	FindByCodeIncludingDeleted(context.Context, string) (*model.Role, error)
 	Create(context.Context, *model.Role) (*model.Role, error)
 	Update(context.Context, uint64, map[string]any) (*model.Role, error)
+	Restore(context.Context, uint64, map[string]any) (*model.Role, error)
 	SoftDelete(context.Context, uint64) error
 	BindPermissions(context.Context, uint64, []uint64) error
 	UnbindPermissions(context.Context, uint64, []uint64) error
@@ -203,14 +205,18 @@ func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateIn
 	if err != nil {
 		return Response{}, notFoundLocal("角色")
 	}
-	if input.Name != nil {
-		if err := validateNameLocal(*input.Name); err != nil {
+	if input.Name.Set && input.Name.Value != nil {
+		if err := validateNameLocal(*input.Name.Value); err != nil {
 			return Response{}, err
 		}
 	}
 	changes := map[string]any{}
-	if input.Name != nil {
-		changes["name"] = *input.Name
+	if input.Name.Set {
+		if input.Name.Value == nil {
+			changes["name"] = nil
+		} else {
+			changes["name"] = *input.Name.Value
+		}
 	}
 	if input.Description.Set {
 		if input.Description.Value != nil && len([]rune(*input.Description.Value)) > 255 {
@@ -218,8 +224,12 @@ func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateIn
 		}
 		changes["description"] = input.Description.Value
 	}
-	if input.IsActive != nil {
-		changes["is_active"] = *input.IsActive
+	if input.IsActive.Set {
+		if input.IsActive.Value == nil {
+			changes["is_active"] = nil
+		} else {
+			changes["is_active"] = *input.IsActive.Value
+		}
 	}
 	item, err := s.repository.Update(ctx, id, changes)
 	if err != nil {
@@ -318,7 +328,7 @@ func (s *Service) UnbindPermissions(ctx context.Context, actorID, roleID string,
 
 // EnsureOperatorRole creates or repairs the protected default operator role.
 func (s *Service) EnsureOperatorRole(ctx context.Context) (*model.Role, error) {
-	item, err := s.repository.FindByCode(ctx, "operator")
+	item, err := s.repository.FindByCodeIncludingDeleted(ctx, "operator")
 	if err != nil {
 		return nil, err
 	}
@@ -326,11 +336,14 @@ func (s *Service) EnsureOperatorRole(ctx context.Context) (*model.Role, error) {
 		protected, system, active := true, true, true
 		return s.repository.Create(ctx, &model.Role{Code: "operator", Name: "普通管理员", Description: stringPtrLocal("默认普通管理员角色"), IsActive: active, IsSystem: system, IsProtected: protected})
 	}
-	if item.IsActive && item.IsSystem && item.IsProtected {
+	if item.IsActive && item.IsSystem && item.IsProtected && item.DeletedAt == nil {
 		return item, nil
 	}
-	updated, err := s.repository.Update(ctx, item.ID, map[string]any{"is_active": true, "is_system": true, "is_protected": true})
-	return updated, err
+	changes := map[string]any{"is_active": true, "is_system": true, "is_protected": true}
+	if item.DeletedAt != nil {
+		return s.repository.Restore(ctx, item.ID, changes)
+	}
+	return s.repository.Update(ctx, item.ID, changes)
 }
 
 func (s *Service) record(ctx context.Context, actorID, action, target string, details map[string]any) error {
@@ -374,9 +387,9 @@ type createRequest struct {
 }
 type updateRequest struct {
 	ID          string                `json:"id" binding:"required"`
-	Name        *string               `json:"name"`
+	Name        ginext.NullableString `json:"name"`
 	Description ginext.NullableString `json:"description"`
-	IsActive    *bool                 `json:"isActive"`
+	IsActive    ginext.NullableBool   `json:"isActive"`
 }
 type idRequest struct {
 	ID string `json:"id" binding:"required"`

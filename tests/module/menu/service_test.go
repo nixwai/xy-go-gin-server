@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
 	"github.com/nixwai/xy-go-gin-server/app/module/menu"
@@ -68,7 +69,7 @@ func TestMenuSyncSeedsRegistryAndAuditsUpdates(t *testing.T) {
 	}
 	title := "文章列表（新）"
 	order := 2
-	updated, err := service.Update(context.Background(), "1", menu.Request{ID: target.ID, Title: &title, Order: &order})
+	updated, err := service.Update(context.Background(), "1", menu.Request{ID: target.ID, Title: ginext.NullableString{Set: true, Value: &title}, Order: ginext.NullableInt{Set: true, Value: &order}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestMenuInvalidIDReturnsNotFound(t *testing.T) {
 	title := "新标题"
 	for _, err := range []error{
 		func() error {
-			_, e := service.Update(context.Background(), "1", menu.Request{ID: "abc", Title: &title})
+			_, e := service.Update(context.Background(), "1", menu.Request{ID: "abc", Title: ginext.NullableString{Set: true, Value: &title}})
 			return e
 		}(),
 		func() error {

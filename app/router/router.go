@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -28,7 +28,9 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/role"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 	"github.com/nixwai/xy-go-gin-server/app/module/user"
+	"github.com/nixwai/xy-go-gin-server/app/response"
 	"github.com/nixwai/xy-go-gin-server/app/security"
+	"github.com/nixwai/xy-go-gin-server/docs"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -110,38 +112,123 @@ func New(deps *bootstrap.Deps) (*bootstrap.Application, error) {
 	assetModule := asset.NewGormModule(deps.DB, adminService, authorizationService, uploadService)
 	asset.RegisterRoutes(api, assetModule.Handler, guard)
 
+	notFound := func(c *gin.Context) {
+		response.Fail(c, response.New(response.CodeNotFound, "请求的资源不存在"))
+	}
+	engine.HandleMethodNotAllowed = true
+	engine.NoRoute(notFound)
+	engine.NoMethod(notFound)
+
 	server := &http.Server{Addr: fmt.Sprintf(":%d", deps.Config.App.Port), Handler: middleware.HeadGET(engine), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	return &bootstrap.Application{Server: server, Start: cleanupService.Start, Stop: cleanupService.Stop}, nil
 }
 
 func registerDocs(api *gin.RouterGroup, configuredPath string) error {
-	path := strings.Trim(configuredPath, "/")
-	if path == "" {
-		path = "docs"
-	}
-	raw, err := os.ReadFile("docs/openapi.yaml")
-	if err != nil {
-		raw = []byte("openapi: 3.0.0\ninfo:\n  title: API\n  version: 1.0.0\npaths: {}\n")
+	pathPrefix := strings.Trim(configuredPath, "/")
+	if pathPrefix == "" {
+		pathPrefix = "docs"
 	}
 	var document any
-	if err := yaml.Unmarshal(raw, &document); err != nil {
+	if err := yaml.Unmarshal(docs.OpenAPIYAML, &document); err != nil {
 		return fmt.Errorf("parse OpenAPI document: %w", err)
 	}
 	jsonDocument, err := json.Marshal(document)
 	if err != nil {
 		return fmt.Errorf("encode OpenAPI JSON: %w", err)
 	}
-	api.GET("/"+path+"-json", func(c *gin.Context) {
+	api.GET("/"+pathPrefix+"-json", func(c *gin.Context) {
 		c.Data(http.StatusOK, "application/json; charset=utf-8", jsonDocument)
 	})
-	api.GET("/"+path+"-yaml", func(c *gin.Context) {
-		c.Data(http.StatusOK, "application/yaml; charset=utf-8", raw)
+	api.GET("/"+pathPrefix+"-yaml", func(c *gin.Context) {
+		c.Data(http.StatusOK, "text/yaml; charset=utf-8", docs.OpenAPIYAML)
 	})
-	api.GET("/"+path, func(c *gin.Context) {
-		html := "<!doctype html><html><head><title>API Docs</title><link rel=\"stylesheet\" href=\"https://unpkg.com/swagger-ui-dist@5/swagger-ui.css\"></head><body><div id=\"swagger-ui\"></div><script src=\"https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js\"></script><script>window.onload=function(){SwaggerUIBundle({url:\"/" + strings.TrimPrefix(api.BasePath(), "/") + "/" + path + "-json\",dom_id:\"#swagger-ui\"})}</script></body></html>"
-		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
+	api.GET("/"+pathPrefix, func(c *gin.Context) {
+		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(swaggerHTML("./"+pathPrefix+"/")))
+	})
+	api.GET("/"+pathPrefix+"/*filepath", func(c *gin.Context) {
+		serveSwaggerPath(c, pathPrefix, jsonDocument)
 	})
 	return nil
+}
+
+func serveSwaggerPath(c *gin.Context, pathPrefix string, jsonDocument []byte) {
+	requestPath := c.Param("filepath")
+	mountPrefix := "/" + pathPrefix
+	if requestPath == mountPrefix {
+		requestPath = "/"
+	} else if strings.HasPrefix(requestPath, mountPrefix+"/") {
+		requestPath = strings.TrimPrefix(requestPath, mountPrefix)
+	}
+	switch requestPath {
+	case "/", "/index.html":
+		baseURL := "./" + pathPrefix + "/"
+		if strings.HasSuffix(c.Request.URL.Path, "/") {
+			baseURL = "./"
+		}
+		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(swaggerHTML(baseURL)))
+		return
+	case "/swagger-ui-init.js":
+		c.Data(http.StatusOK, "application/javascript; charset=utf-8", swaggerInitJS(jsonDocument))
+		return
+	}
+	name := strings.TrimPrefix(requestPath, "/")
+	cleaned := path.Clean("/" + name)
+	if cleaned == "/" || strings.Contains(cleaned, "..") {
+		response.Fail(c, response.New(response.CodeNotFound, "请求的资源不存在"))
+		return
+	}
+	name = strings.TrimPrefix(cleaned, "/")
+	content, err := docs.SwaggerUI.ReadFile("swagger-ui/" + name)
+	if err != nil {
+		response.Fail(c, response.New(response.CodeNotFound, "请求的资源不存在"))
+		return
+	}
+	contentType := "application/octet-stream"
+	switch path.Ext(name) {
+	case ".css":
+		contentType = "text/css; charset=utf-8"
+	case ".js":
+		contentType = "application/javascript; charset=utf-8"
+	case ".html":
+		contentType = "text/html; charset=utf-8"
+	case ".png":
+		contentType = "image/png"
+	case ".txt", "":
+		contentType = "text/plain; charset=utf-8"
+	}
+	c.Data(http.StatusOK, contentType, content)
+}
+func swaggerHTML(baseURL string) string {
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Swagger UI</title>
+  <link rel="stylesheet" type="text/css" href="` + baseURL + `swagger-ui.css">
+  <link rel="icon" type="image/png" href="` + baseURL + `favicon-32x32.png" sizes="32x32">
+  <link rel="icon" type="image/png" href="` + baseURL + `favicon-16x16.png" sizes="16x16">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="` + baseURL + `swagger-ui-bundle.js"></script>
+  <script src="` + baseURL + `swagger-ui-standalone-preset.js"></script>
+  <script src="` + baseURL + `swagger-ui-init.js"></script>
+</body>
+</html>`
+}
+
+func swaggerInitJS(document []byte) []byte {
+	return []byte(`window.onload = function() {
+  const spec1 = ` + string(document) + `;
+  window.ui = SwaggerUIBundle({
+    spec: spec1,
+    dom_id: '#swagger-ui',
+    deepLinking: true,
+    presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+    plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+    layout: 'StandaloneLayout'
+  });
+};`)
 }
 
 type menuReader struct{ service *menu.Service }

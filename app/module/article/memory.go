@@ -523,12 +523,14 @@ func matchArticle(item model.Article, q ArticleQuery) bool {
 		return false
 	}
 	if q.PublishedFrom != "" {
-		if from, ok := ginext.ParseISO8601Lenient(q.PublishedFrom); ok && (item.PublishedAt == nil || item.PublishedAt.Before(from)) {
+		from, ok := ginext.ParseISO8601Lenient(q.PublishedFrom)
+		if !ok || item.PublishedAt == nil || item.PublishedAt.Before(from) {
 			return false
 		}
 	}
 	if q.PublishedTo != "" {
-		if to, ok := ginext.ParseISO8601Lenient(q.PublishedTo); ok && (item.PublishedAt == nil || item.PublishedAt.After(to)) {
+		to, ok := ginext.ParseISO8601Lenient(q.PublishedTo)
+		if !ok || item.PublishedAt == nil || item.PublishedAt.After(to) {
 			return false
 		}
 	}
@@ -545,12 +547,14 @@ func matchReview(item model.ArticleVersion, q ReviewQuery) bool {
 		return false
 	}
 	if q.SubmittedFrom != "" {
-		if from, ok := ginext.ParseISO8601Lenient(q.SubmittedFrom); ok && item.SubmittedAt.Before(from) {
+		from, ok := ginext.ParseISO8601Lenient(q.SubmittedFrom)
+		if !ok || item.SubmittedAt.Before(from) {
 			return false
 		}
 	}
 	if q.SubmittedTo != "" {
-		if to, ok := ginext.ParseISO8601Lenient(q.SubmittedTo); ok && item.SubmittedAt.After(to) {
+		to, ok := ginext.ParseISO8601Lenient(q.SubmittedTo)
+		if !ok || item.SubmittedAt.After(to) {
 			return false
 		}
 	}

@@ -98,11 +98,19 @@ func (r *Repository) ListReviewVersions(ctx context.Context, query ReviewQuery) 
 		db = db.Where("category_id = ?", query.CategoryID)
 	}
 	db = filterContains(db, "submitted_by_name", query.SubmittedByName)
-	if from, ok := parseQueryTime(query.SubmittedFrom); ok {
-		db = db.Where("submitted_at >= ?", from)
+	if strings.TrimSpace(query.SubmittedFrom) != "" {
+		if from, ok := parseQueryTime(query.SubmittedFrom); ok {
+			db = db.Where("submitted_at >= ?", from)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
-	if to, ok := parseQueryTime(query.SubmittedTo); ok {
-		db = db.Where("submitted_at <= ?", to)
+	if strings.TrimSpace(query.SubmittedTo) != "" {
+		if to, ok := parseQueryTime(query.SubmittedTo); ok {
+			db = db.Where("submitted_at <= ?", to)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
@@ -320,11 +328,19 @@ func applyArticleFilters(db *gorm.DB, query ArticleQuery) *gorm.DB {
 	if query.IsOnline != nil {
 		db = db.Where("is_online = ?", *query.IsOnline)
 	}
-	if from, ok := parseQueryTime(query.PublishedFrom); ok {
-		db = db.Where("published_at >= ?", from)
+	if strings.TrimSpace(query.PublishedFrom) != "" {
+		if from, ok := parseQueryTime(query.PublishedFrom); ok {
+			db = db.Where("published_at >= ?", from)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
-	if to, ok := parseQueryTime(query.PublishedTo); ok {
-		db = db.Where("published_at <= ?", to)
+	if strings.TrimSpace(query.PublishedTo) != "" {
+		if to, ok := parseQueryTime(query.PublishedTo); ok {
+			db = db.Where("published_at <= ?", to)
+		} else {
+			db = db.Where("1 = 0")
+		}
 	}
 	return db
 }
@@ -340,6 +356,5 @@ func parseQueryTime(value string) (time.Time, bool) {
 	if strings.TrimSpace(value) == "" {
 		return time.Time{}, false
 	}
-	parsed, err := ginext.ParseISO8601(value)
-	return parsed, err == nil
+	return ginext.ParseISO8601Lenient(value)
 }

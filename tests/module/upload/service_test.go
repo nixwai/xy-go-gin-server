@@ -147,3 +147,22 @@ func TestUploadImageChecksFormatBeforeFileSize(t *testing.T) {
 		t.Fatalf("expected format error before size error, got %v", err)
 	}
 }
+
+func TestStubCoverGIFCheckPrecedesUnavailableProcessor(t *testing.T) {
+	service, err := upload.NewService(upload.DefaultOptions(), &storage{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.UploadImage(context.Background(), upload.File{
+		OriginalName: "disguised.png", MIMEType: "image/png", Buffer: []byte("GIF89a-disguised"),
+	}, "article", "images", false)
+	if err == nil || !strings.Contains(err.Error(), "封面不支持 GIF 图片") {
+		t.Fatalf("expected cover GIF error, got %v", err)
+	}
+	_, err = service.UploadImage(context.Background(), upload.File{
+		OriginalName: "plain.png", MIMEType: "image/png", Buffer: []byte("plain-image"),
+	}, "article", "images", false)
+	if !errors.Is(err, upload.ErrLibvipsUnavailable) {
+		t.Fatalf("non-GIF cover must still report unavailable processor, got %v", err)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type gormRepository struct{ db *gorm.DB }
@@ -31,6 +32,17 @@ func (r *gormRepository) FindByID(ctx context.Context, id uint64) (*model.Admin,
 func (r *gormRepository) FindByUsername(ctx context.Context, username string) (*model.Admin, error) {
 	var item model.Admin
 	if err := database.Handle(ctx, r.db).Where("username = ? AND deleted_at IS NULL", username).First(&item).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (r *gormRepository) FindByUsernameIncludingDeleted(ctx context.Context, username string) (*model.Admin, error) {
+	var item model.Admin
+	if err := database.Handle(ctx, r.db).Where("username = ?", username).First(&item).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
@@ -75,6 +87,38 @@ func (r *gormRepository) Update(ctx context.Context, id uint64, patch AdminPatch
 	updates := map[string]any{}
 	if patch.Username != nil {
 		updates["username"] = *patch.Username
+	} else if patch.UsernameNull {
+		updates["username"] = nil
+	}
+	if patch.PasswordHash != nil {
+		updates["password_hash"] = *patch.PasswordHash
+	}
+	if patch.PasswordSalt != nil {
+		updates["password_salt"] = *patch.PasswordSalt
+	}
+	if patch.IsActive != nil {
+		updates["is_active"] = *patch.IsActive
+	} else if patch.IsActiveNull {
+		updates["is_active"] = nil
+	}
+	if patch.IsRoot != nil {
+		updates["is_root"] = *patch.IsRoot
+	} else if patch.IsRootNull {
+		updates["is_root"] = nil
+	}
+	if len(updates) == 0 {
+		return r.FindByID(ctx, id)
+	}
+	if err := database.Handle(ctx, r.db).Model(&model.Admin{}).Where("id = ? AND deleted_at IS NULL", id).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	return r.FindByID(ctx, id)
+}
+
+func (r *gormRepository) Restore(ctx context.Context, id uint64, patch AdminPatch) (*model.Admin, error) {
+	updates := map[string]any{"deleted_at": nil}
+	if patch.Username != nil {
+		updates["username"] = *patch.Username
 	}
 	if patch.PasswordHash != nil {
 		updates["password_hash"] = *patch.PasswordHash
@@ -88,13 +132,14 @@ func (r *gormRepository) Update(ctx context.Context, id uint64, patch AdminPatch
 	if patch.IsRoot != nil {
 		updates["is_root"] = *patch.IsRoot
 	}
-	if len(updates) == 0 {
-		return r.FindByID(ctx, id)
-	}
-	if err := database.Handle(ctx, r.db).Model(&model.Admin{}).Where("id = ? AND deleted_at IS NULL", id).Updates(updates).Error; err != nil {
+	if err := database.Handle(ctx, r.db).Model(&model.Admin{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		return nil, err
 	}
-	return r.FindByID(ctx, id)
+	var item model.Admin
+	if err := database.Handle(ctx, r.db).Where("id = ?", id).First(&item).Error; err != nil {
+		return nil, err
+	}
+	return &item, nil
 }
 
 func (r *gormRepository) SoftDelete(ctx context.Context, id uint64) error {
@@ -162,9 +207,24 @@ func (r *gormRepository) Transaction(ctx context.Context, work func(context.Cont
 	})
 }
 
+// RootTransaction serializes last-active-root checks with a row-level lock in MySQL.
+func (r *gormRepository) RootTransaction(ctx context.Context, work func(context.Context, Repository) error) error {
+	return database.Transaction(ctx, r.db, func(txctx context.Context) error {
+		var ids []uint64
+		if err := database.Handle(txctx, r.db).Model(&model.Admin{}).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("deleted_at IS NULL AND is_active = ? AND is_root = ?", true, true).
+			Order("id ASC").Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		return work(txctx, r)
+	})
+}
+
 // MemoryRepository stores administrator data for DB-disabled execution.
 type MemoryRepository struct {
 	mu          sync.RWMutex
+	rootMu      sync.Mutex
 	nextID      uint64
 	admins      map[uint64]model.Admin
 	assignments map[uint64]map[uint64]struct{}
@@ -193,6 +253,19 @@ func (r *MemoryRepository) FindByUsername(_ context.Context, username string) (*
 	defer r.mu.RUnlock()
 	for _, item := range r.admins {
 		if item.DeletedAt == nil && item.Username == username {
+			copyItem := cloneAdmin(item)
+			return &copyItem, nil
+		}
+	}
+	return nil, nil
+}
+
+// FindByUsernameIncludingDeleted finds a username even when it is soft deleted.
+func (r *MemoryRepository) FindByUsernameIncludingDeleted(_ context.Context, username string) (*model.Admin, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, item := range r.admins {
+		if item.Username == username {
 			copyItem := cloneAdmin(item)
 			return &copyItem, nil
 		}
@@ -255,6 +328,9 @@ func (r *MemoryRepository) Create(_ context.Context, item *model.Admin) (*model.
 func (r *MemoryRepository) Update(_ context.Context, id uint64, patch AdminPatch) (*model.Admin, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if patch.UsernameNull || patch.IsActiveNull || patch.IsRootNull {
+		return nil, errors.New("NOT NULL constraint failed: admin")
+	}
 	item, ok := r.admins[id]
 	if !ok || item.DeletedAt != nil {
 		return nil, notFound("管理员")
@@ -266,6 +342,36 @@ func (r *MemoryRepository) Update(_ context.Context, id uint64, patch AdminPatch
 			}
 		}
 	}
+	if patch.Username != nil {
+		item.Username = *patch.Username
+	}
+	if patch.PasswordHash != nil {
+		item.PasswordHash = *patch.PasswordHash
+	}
+	if patch.PasswordSalt != nil {
+		item.PasswordSalt = *patch.PasswordSalt
+	}
+	if patch.IsActive != nil {
+		item.IsActive = *patch.IsActive
+	}
+	if patch.IsRoot != nil {
+		item.IsRoot = *patch.IsRoot
+	}
+	item.UpdatedAt = time.Now().UTC()
+	r.admins[id] = item
+	result := cloneAdmin(item)
+	return &result, nil
+}
+
+// Restore clears soft deletion and applies initialization fields.
+func (r *MemoryRepository) Restore(_ context.Context, id uint64, patch AdminPatch) (*model.Admin, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	item, ok := r.admins[id]
+	if !ok {
+		return nil, notFound("管理员")
+	}
+	item.DeletedAt = nil
 	if patch.Username != nil {
 		item.Username = *patch.Username
 	}
@@ -382,6 +488,13 @@ func (r *MemoryRepository) UnbindRole(_ context.Context, adminID, roleID uint64)
 }
 
 // Transaction rolls back in-memory administrator changes when work fails.
+// RootTransaction serializes in-memory root mutations for DB-disabled execution.
+func (r *MemoryRepository) RootTransaction(ctx context.Context, work func(context.Context, Repository) error) error {
+	r.rootMu.Lock()
+	defer r.rootMu.Unlock()
+	return r.Transaction(ctx, work)
+}
+
 func (r *MemoryRepository) Transaction(ctx context.Context, work func(context.Context, Repository) error) error {
 	r.mu.RLock()
 	admins := make(map[uint64]model.Admin, len(r.admins))

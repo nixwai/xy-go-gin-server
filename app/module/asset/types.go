@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 )
@@ -69,7 +70,7 @@ type FolderRequest = CreateFolderRequest
 
 // Validate checks folder creation input.
 func (r CreateFolderRequest) Validate() error {
-	if len([]rune(r.Name)) > 128 || strings.TrimSpace(r.Name) == "" {
+	if ginext.StringLength(r.Name) > 128 {
 		return badRequest("文件夹名称长度必须为 1 到 128 个字符")
 	}
 	if r.OwnerID != nil {
@@ -96,7 +97,7 @@ func (r UpdateFolderRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err
 	}
-	if len([]rune(r.Name)) > 128 || strings.TrimSpace(r.Name) == "" {
+	if ginext.StringLength(r.Name) > 128 {
 		return badRequest("文件夹名称长度必须为 1 到 128 个字符")
 	}
 	return nil
@@ -139,11 +140,8 @@ func (r ImageUpdateRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err
 	}
-	if len([]rune(r.OriginalName)) > 255 {
+	if ginext.StringLength(r.OriginalName) > 255 {
 		return badRequest("图片名称长度不能超过255个字符")
-	}
-	if strings.TrimSpace(r.OriginalName) == "" {
-		return badRequest("请输入图片名称")
 	}
 	return nil
 }

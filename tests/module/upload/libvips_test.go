@@ -208,3 +208,18 @@ func encodeGIF(t *testing.T, width, height int) []byte {
 	}
 	return buffer.Bytes()
 }
+
+func TestLibvipsCoverGIFCheckPrecedesMIMEMismatch(t *testing.T) {
+	service, err := upload.NewService(upload.Options{
+		Quality: 75, MaxWidth: 64, MaxHeight: 64, MaxFileSize: 1024 * 1024,
+		MaxFiles: 10, MemoryBudget: 8 * 1024 * 1024, Concurrency: 1, GIFInputPixels: 10000,
+	}, &libvipsStorage{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gifData := encodeGIF(t, 10, 10)
+	_, err = service.UploadImage(context.Background(), upload.File{
+		OriginalName: "disguised.png", MIMEType: "image/png", Buffer: gifData, Size: int64(len(gifData)),
+	}, "article", "images", false)
+	assertBusinessError(t, err, "封面不支持 GIF 图片")
+}

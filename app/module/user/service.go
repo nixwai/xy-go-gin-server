@@ -104,8 +104,12 @@ func (s *Service) UpdateUser(ctx context.Context, actorID string, input UpdateRe
 		changes["avatar_url"] = normalizeNullable(input.AvatarURL.Value)
 		auditChanges = append(auditChanges, "avatarUrl")
 	}
-	if input.IsActive != nil {
-		changes["is_active"] = *input.IsActive
+	if input.IsActive.Set {
+		if input.IsActive.Value == nil {
+			changes["is_active"] = nil
+		} else {
+			changes["is_active"] = *input.IsActive.Value
+		}
 		auditChanges = append(auditChanges, "isActive")
 	}
 	if len(changes) == 0 {
