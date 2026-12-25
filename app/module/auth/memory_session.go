@@ -38,12 +38,12 @@ func (s *MemorySessionStore) Create(_ context.Context, session *model.Session) (
 	return copySession(value), nil
 }
 
-// FindByTokenHash returns a copy of the matching session, including revoked sessions for replay detection.
-func (s *MemorySessionStore) FindByTokenHash(_ context.Context, tokenHash string) (*model.Session, error) {
+// FindByTokenHash returns a copy of the matching session within one role, including revoked sessions for replay detection.
+func (s *MemorySessionStore) FindByTokenHash(_ context.Context, role, tokenHash string) (*model.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, item := range s.sessions {
-		if item.TokenHash == tokenHash {
+		if item.Role == role && item.TokenHash == tokenHash {
 			return copySession(item), nil
 		}
 	}
@@ -51,11 +51,11 @@ func (s *MemorySessionStore) FindByTokenHash(_ context.Context, tokenHash string
 }
 
 // Rotate atomically consumes a session and creates its replacement.
-func (s *MemorySessionStore) Rotate(_ context.Context, sessionID uint64, replacement *model.Session, now time.Time) (RotationStatus, error) {
+func (s *MemorySessionStore) Rotate(_ context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (RotationStatus, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, ok := s.sessions[sessionID]
-	if !ok {
+	if !ok || current.Role != role {
 		return RotationMissing, nil
 	}
 	if current.RevokedAt != nil {
@@ -72,6 +72,7 @@ func (s *MemorySessionStore) Rotate(_ context.Context, sessionID uint64, replace
 	s.nextID++
 	next := *replacement
 	next.ID = s.nextID
+	next.Role = role
 	next.CreatedAt = now
 	next.UpdatedAt = now
 	s.sessions[next.ID] = next
@@ -84,12 +85,12 @@ func (s *MemorySessionStore) Rotate(_ context.Context, sessionID uint64, replace
 	return RotationRotated, nil
 }
 
-// RevokeByTokenHash revokes a matching token and remains idempotent.
-func (s *MemorySessionStore) RevokeByTokenHash(_ context.Context, tokenHash string, now time.Time) (bool, error) {
+// RevokeByTokenHash revokes a matching token within one role and remains idempotent.
+func (s *MemorySessionStore) RevokeByTokenHash(_ context.Context, role, tokenHash string, now time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, item := range s.sessions {
-		if item.TokenHash == tokenHash {
+		if item.Role == role && item.TokenHash == tokenHash {
 			if item.RevokedAt == nil {
 				item.RevokedAt = timePointer(now)
 				item.LastUsedAt = timePointer(now)
@@ -102,12 +103,12 @@ func (s *MemorySessionStore) RevokeByTokenHash(_ context.Context, tokenHash stri
 	return false, nil
 }
 
-// RevokeByFamily revokes all active sessions in one token family.
-func (s *MemorySessionStore) RevokeByFamily(_ context.Context, familyID string, now time.Time) error {
+// RevokeByFamily revokes all active sessions in one role-specific token family.
+func (s *MemorySessionStore) RevokeByFamily(_ context.Context, role, familyID string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, item := range s.sessions {
-		if item.SessionFamilyID == familyID && item.RevokedAt == nil {
+		if item.Role == role && item.SessionFamilyID == familyID && item.RevokedAt == nil {
 			item.RevokedAt = timePointer(now)
 			item.LastUsedAt = timePointer(now)
 			item.UpdatedAt = now
@@ -141,7 +142,8 @@ func (s *MemorySessionStore) DeleteExpiredFamilies(_ context.Context, now, cutof
 	defer s.mu.Unlock()
 	families := make(map[string][]model.Session)
 	for _, item := range s.sessions {
-		families[item.SessionFamilyID] = append(families[item.SessionFamilyID], item)
+		key := item.Role + "\x00" + item.SessionFamilyID
+		families[key] = append(families[key], item)
 	}
 	deleted := 0
 	for _, items := range families {

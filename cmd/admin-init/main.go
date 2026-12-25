@@ -35,7 +35,7 @@ func main() {
 	if password != confirmation {
 		fail(fmt.Errorf("两次输入的密码不一致"))
 	}
-	hash, err := security.HashPassword(password)
+	hash, salt, err := security.HashPassword(password)
 	if err != nil {
 		fail(err)
 	}
@@ -58,12 +58,12 @@ func main() {
 		fail(query.Error)
 	}
 	if errors.Is(query.Error, gorm.ErrRecordNotFound) {
-		current = model.Admin{Username: username, PasswordHash: hash, IsActive: true, IsRoot: true}
+		current = model.Admin{Username: username, PasswordHash: hash, PasswordSalt: salt, IsActive: true, IsRoot: true}
 		if err := db.Create(&current).Error; err != nil {
 			fail(err)
 		}
 	} else {
-		if err := db.Model(&model.Admin{}).Where("id = ?", current.ID).Updates(map[string]any{"password_hash": hash, "is_active": true, "is_root": true, "deleted_at": nil}).Error; err != nil {
+		if err := db.Model(&model.Admin{}).Where("id = ?", current.ID).Updates(map[string]any{"password_hash": hash, "password_salt": salt, "is_active": true, "is_root": true, "deleted_at": nil}).Error; err != nil {
 			fail(err)
 		}
 	}

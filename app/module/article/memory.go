@@ -217,7 +217,6 @@ func (r *MemoryRepository) CreateArticle(ctx context.Context, item *model.Articl
 	if item.CreatedAt.IsZero() {
 		item.CreatedAt = time.Now().UTC()
 	}
-	item.UpdatedAt = item.CreatedAt
 	r.articles[item.ID] = cloneArticle(*item)
 	return nil
 }
@@ -231,7 +230,6 @@ func (r *MemoryRepository) UpdateArticle(ctx context.Context, id uint64, changes
 		return nil
 	}
 	applyArticleMap(&item, changes)
-	item.UpdatedAt = time.Now().UTC()
 	r.articles[id] = item
 	return nil
 }
@@ -327,12 +325,6 @@ func (r *MemoryRepository) CreateVersion(ctx context.Context, item *model.Articl
 		item.ID = r.nextVersion
 		r.nextVersion++
 	}
-	if item.CreatedAt.IsZero() {
-		item.CreatedAt = time.Now().UTC()
-	}
-	if item.UpdatedAt.IsZero() {
-		item.UpdatedAt = item.CreatedAt
-	}
 	r.versions[item.ID] = cloneVersion(*item)
 	return nil
 }
@@ -346,7 +338,6 @@ func (r *MemoryRepository) UpdateVersion(ctx context.Context, id uint64, changes
 		return nil
 	}
 	applyVersionMap(&item, changes)
-	item.UpdatedAt = time.Now().UTC()
 	r.versions[id] = item
 	return nil
 }

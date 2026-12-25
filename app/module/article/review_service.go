@@ -81,7 +81,7 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 		}
 		if articleItem == nil {
 			now := time.Now().UTC()
-			articleItem = &model.Article{Title: content.Title, CategoryID: *content.CategoryID, CoverURL: deref(content.CoverURL), Version: 0, IsOnline: false, CreatedBy: owner, CreatedByName: actorName, CreatedAt: now, UpdatedAt: now}
+			articleItem = &model.Article{Title: content.Title, CategoryID: *content.CategoryID, CoverURL: deref(content.CoverURL), Version: 0, IsOnline: false, CreatedBy: owner, CreatedByName: actorName, CreatedAt: now}
 			if e = store.CreateArticle(txctx, articleItem); e != nil {
 				return e
 			}
@@ -91,7 +91,7 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 			return e
 		}
 		now := time.Now().UTC()
-		version := &model.ArticleVersion{ArticleID: articleItem.ID, Version: versionNumber, Title: content.Title, Summary: content.Summary, CategoryID: *content.CategoryID, CoverURL: deref(content.CoverURL), BodyHTML: content.BodyHTML, BaseVersionID: articleItem.CurrentVersionID, SourceVersionID: draft.SourceVersionID, SubmittedFromDraftID: draft.ID, SubmittedBy: owner, SubmittedByName: actorName, SubmittedAt: now, Status: model.ArticleVersionPending, CreatedAt: now, UpdatedAt: now}
+		version := &model.ArticleVersion{ArticleID: articleItem.ID, Version: versionNumber, Title: content.Title, Summary: content.Summary, CategoryID: *content.CategoryID, CoverURL: deref(content.CoverURL), BodyHTML: content.BodyHTML, BaseVersionID: articleItem.CurrentVersionID, SourceVersionID: draft.SourceVersionID, SubmittedFromDraftID: draft.ID, SubmittedBy: owner, SubmittedByName: actorName, SubmittedAt: now, Status: model.ArticleVersionPending}
 		if e = store.CreateVersion(txctx, version); e != nil {
 			if isDuplicate(e) {
 				return versionConflict()

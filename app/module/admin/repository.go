@@ -79,6 +79,9 @@ func (r *gormRepository) Update(ctx context.Context, id uint64, patch AdminPatch
 	if patch.PasswordHash != nil {
 		updates["password_hash"] = *patch.PasswordHash
 	}
+	if patch.PasswordSalt != nil {
+		updates["password_salt"] = *patch.PasswordSalt
+	}
 	if patch.IsActive != nil {
 		updates["is_active"] = *patch.IsActive
 	}
@@ -261,6 +264,9 @@ func (r *MemoryRepository) Update(_ context.Context, id uint64, patch AdminPatch
 	}
 	if patch.PasswordHash != nil {
 		item.PasswordHash = *patch.PasswordHash
+	}
+	if patch.PasswordSalt != nil {
+		item.PasswordSalt = *patch.PasswordSalt
 	}
 	if patch.IsActive != nil {
 		item.IsActive = *patch.IsActive

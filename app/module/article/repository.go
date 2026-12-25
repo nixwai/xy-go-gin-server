@@ -108,7 +108,7 @@ func (r *Repository) ListDrafts(ctx context.Context, ownerID uint64, query Draft
 		return nil, 0, err
 	}
 	var items []model.ArticleDraft
-	err := db.Select("id", "article_id", "owner_id", "title", "summary", "category_id", "cover_url", "source_version_id", "base_version_id", "revision", "created_at", "updated_at").Order("updated_at DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
+	err := db.Select("id", "article_id", "owner_id", "title", "summary", "category_id", "cover_url", "source_version_id", "base_version_id", "revision", "gmt_create", "gmt_modified").Order("gmt_modified DESC").Order("id DESC").Offset((query.Page - 1) * query.PageSize).Limit(query.PageSize).Find(&items).Error
 	return items, total, err
 }
 

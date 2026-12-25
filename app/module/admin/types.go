@@ -18,8 +18,8 @@ type RoleLookup interface {
 
 // PasswordHasher hashes and verifies already decrypted administrator passwords.
 type PasswordHasher interface {
-	Hash(string) (string, error)
-	Verify(string, string) bool
+	Hash(string) (string, string, error)
+	Verify(string, string, string) bool
 }
 
 // PasswordTransport decrypts RSA password payloads at the HTTP boundary.
@@ -29,15 +29,17 @@ type PasswordTransport interface {
 
 // PasswordHasherFuncs adapts security package functions to PasswordHasher.
 type PasswordHasherFuncs struct {
-	HashFunc   func(string) (string, error)
-	VerifyFunc func(string, string) bool
+	HashFunc   func(string) (string, string, error)
+	VerifyFunc func(string, string, string) bool
 }
 
 // Hash hashes a password through HashFunc.
-func (p PasswordHasherFuncs) Hash(value string) (string, error) { return p.HashFunc(value) }
+func (p PasswordHasherFuncs) Hash(value string) (string, string, error) { return p.HashFunc(value) }
 
 // Verify checks a password through VerifyFunc.
-func (p PasswordHasherFuncs) Verify(value, encoded string) bool { return p.VerifyFunc(value, encoded) }
+func (p PasswordHasherFuncs) Verify(value, encodedHash, salt string) bool {
+	return p.VerifyFunc(value, encodedHash, salt)
+}
 
 // SessionRevoker invalidates all sessions owned by an administrator.
 type SessionRevoker interface {
@@ -135,6 +137,7 @@ type MeResponse struct {
 type AdminPatch struct {
 	Username     *string
 	PasswordHash *string
+	PasswordSalt *string
 	IsActive     *bool
 	IsRoot       *bool
 }

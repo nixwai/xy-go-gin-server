@@ -11,8 +11,12 @@ import (
 
 type passwordStub struct{}
 
-func (passwordStub) Hash(value string) (string, error) { return "hash:" + value, nil }
-func (passwordStub) Verify(value, encoded string) bool { return encoded == "hash:"+value }
+func (passwordStub) Hash(value string) (string, string, error) {
+	return "hash:" + value, "salt:" + value, nil
+}
+func (passwordStub) Verify(value, encodedHash, salt string) bool {
+	return encodedHash == "hash:"+value && salt == "salt:"+value
+}
 
 type roleStub struct{}
 
@@ -36,7 +40,7 @@ func (s *sessionStub) RevokeAllAdminSessions(_ context.Context, id string) error
 func TestServiceConstructorAndAdminLifecycle(t *testing.T) {
 	sessions := &sessionStub{}
 	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}, Roles: roleStub{}, Sessions: sessions})
-	root, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1")
+	root, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1", "salt:rootPass1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +56,7 @@ func TestServiceConstructorAndAdminLifecycle(t *testing.T) {
 		t.Fatalf("unexpected admin: %+v", created)
 	}
 	found, err := service.FindByUsername(context.Background(), "operator")
-	if err != nil || found == nil || found.PasswordHash != "hash:operator1" {
+	if err != nil || found == nil || found.PasswordHash != "hash:operator1" || found.PasswordSalt != "salt:operator1" {
 		t.Fatalf("unexpected lookup: %+v %v", found, err)
 	}
 	if _, ok := any(created).(struct{ PasswordHash string }); ok {
@@ -70,7 +74,7 @@ func TestServiceConstructorAndAdminLifecycle(t *testing.T) {
 
 func TestServicePreservesTheLastActiveRoot(t *testing.T) {
 	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}})
-	_, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1")
+	_, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1", "salt:rootPass1")
 	if err != nil {
 		t.Fatal(err)
 	}

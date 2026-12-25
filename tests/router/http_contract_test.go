@@ -23,7 +23,7 @@ func TestErrorEnvelopeAndStatus(t *testing.T) {
 	}{
 		{"invalid", response.New(40001, "请求参数错误"), 200, 40001},
 		{"refresh", response.New(40101, "刷新令牌已失效"), 200, 40101},
-		{"not found", &response.Error{Status: 404, Code: 40400, Message: "文章不存在"}, 404, 40400},
+		{"not found", &response.Error{Status: 404, Code: 40400, Message: "文章不存在"}, 200, 40400},
 		{"internal", context.DeadlineExceeded, 500, 50000},
 	} {
 		t.Run(test.name, func(t *testing.T) {

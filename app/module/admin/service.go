@@ -27,6 +27,11 @@ func NewServiceWithRepository(repository Repository, deps Dependencies) *Service
 	return &Service{repository: repository, deps: deps}
 }
 
+// SetSessionRevoker completes the circular auth wiring after authentication is constructed.
+func (s *Service) SetSessionRevoker(revoker SessionRevoker) {
+	s.deps.Sessions = revoker
+}
+
 // ListActive returns active administrators used by ownership views.
 func (s *Service) ListActive(ctx context.Context) ([]model.Admin, error) {
 	result, _, err := s.repository.List(ctx, ListQuery{Page: 1, PageSize: 100})
@@ -141,12 +146,12 @@ func (s *Service) CreateAdmin(ctx context.Context, actorID string, input CreateI
 			return PublicAdmin{}, forbidden("当前密码错误")
 		}
 	}
-	hash, err := s.hashPassword(input.Password)
+	hash, salt, err := s.hashPassword(input.Password)
 	if err != nil {
 		return PublicAdmin{}, err
 	}
 	item, err := s.repository.Create(ctx, &model.Admin{
-		Username: input.Username, PasswordHash: hash, IsActive: true, IsRoot: input.IsRoot,
+		Username: input.Username, PasswordHash: hash, PasswordSalt: salt, IsActive: true, IsRoot: input.IsRoot,
 	})
 	if err != nil {
 		return PublicAdmin{}, err
@@ -206,11 +211,12 @@ func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input UpdateI
 		if err := validatePassword(input.Password, "密码"); err != nil {
 			return PublicAdmin{}, err
 		}
-		hash, hashErr := s.hashPassword(input.Password)
+		hash, salt, hashErr := s.hashPassword(input.Password)
 		if hashErr != nil {
 			return PublicAdmin{}, hashErr
 		}
 		patch.PasswordHash = &hash
+		patch.PasswordSalt = &salt
 	}
 	updated, err := s.repository.Update(ctx, id, patch)
 	if err != nil {
@@ -250,11 +256,11 @@ func (s *Service) ResetAdminPassword(ctx context.Context, actorID, targetID, pas
 	if err := validatePassword(password, "密码"); err != nil {
 		return PublicAdmin{}, err
 	}
-	hash, err := s.hashPassword(password)
+	hash, salt, err := s.hashPassword(password)
 	if err != nil {
 		return PublicAdmin{}, err
 	}
-	updated, err := s.repository.Update(ctx, id, AdminPatch{PasswordHash: &hash})
+	updated, err := s.repository.Update(ctx, id, AdminPatch{PasswordHash: &hash, PasswordSalt: &salt})
 	if err != nil {
 		return PublicAdmin{}, err
 	}
@@ -372,11 +378,11 @@ func (s *Service) UnbindRole(ctx context.Context, actorID, adminID, roleID strin
 }
 
 // CreateInitialAdmin creates or updates the root administrator used by initialization.
-func (s *Service) CreateInitialAdmin(ctx context.Context, username, passwordHash string) (*model.Admin, error) {
+func (s *Service) CreateInitialAdmin(ctx context.Context, username, passwordHash, passwordSalt string) (*model.Admin, error) {
 	if err := validateUsername(username); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(passwordHash) == "" {
+	if strings.TrimSpace(passwordHash) == "" || strings.TrimSpace(passwordSalt) == "" {
 		return nil, response.New(response.CodeBadRequest, "密码哈希不能为空")
 	}
 	existing, err := s.repository.FindByUsername(ctx, username)
@@ -384,10 +390,10 @@ func (s *Service) CreateInitialAdmin(ctx context.Context, username, passwordHash
 		return nil, err
 	}
 	if existing == nil {
-		return s.repository.Create(ctx, &model.Admin{Username: username, PasswordHash: passwordHash, IsActive: true, IsRoot: true})
+		return s.repository.Create(ctx, &model.Admin{Username: username, PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true, IsRoot: true})
 	}
 	active, root := true, true
-	return s.repository.Update(ctx, existing.ID, AdminPatch{PasswordHash: &passwordHash, IsActive: &active, IsRoot: &root})
+	return s.repository.Update(ctx, existing.ID, AdminPatch{PasswordHash: &passwordHash, PasswordSalt: &passwordSalt, IsActive: &active, IsRoot: &root})
 }
 
 func (s *Service) publicByID(ctx context.Context, item *model.Admin) (PublicAdmin, error) {
@@ -411,18 +417,18 @@ func (s *Service) decryptPassword(value string) (string, error) {
 	}
 	return plain, nil
 }
-func (s *Service) hashPassword(password string) (string, error) {
+func (s *Service) hashPassword(password string) (string, string, error) {
 	if s.deps.Passwords == nil {
-		return "", errors.New("密码服务未装配")
+		return "", "", errors.New("密码服务未装配")
 	}
-	hash, err := s.deps.Passwords.Hash(password)
+	hash, salt, err := s.deps.Passwords.Hash(password)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if strings.TrimSpace(hash) == "" {
-		return "", errors.New("密码服务返回空哈希")
+	if strings.TrimSpace(hash) == "" || strings.TrimSpace(salt) == "" {
+		return "", "", errors.New("密码服务返回空哈希")
 	}
-	return hash, nil
+	return hash, salt, nil
 }
 
 func (s *Service) verifyPassword(ctx context.Context, adminID, password string) (bool, error) {
@@ -433,7 +439,7 @@ func (s *Service) verifyPassword(ctx context.Context, adminID, password string) 
 	if err != nil || item == nil {
 		return false, err
 	}
-	return s.deps.Passwords.Verify(password, item.PasswordHash), nil
+	return s.deps.Passwords.Verify(password, item.PasswordHash, item.PasswordSalt), nil
 }
 
 func (s *Service) revokeSessions(ctx context.Context, id uint64) error {

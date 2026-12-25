@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,10 @@ import (
 	"github.com/joho/godotenv"
 	"go.yaml.in/yaml/v3"
 )
+
+const imageUploadMaxBytes int64 = 30 * 1024 * 1024
+
+var weakProductionSecretPattern = regexp.MustCompile(`(?i)replace-with|change-me|test-only|example|default-secret`)
 
 // Config contains the runtime settings used by the HTTP service.
 type Config struct {
@@ -90,16 +96,12 @@ func Load() (Config, error) { return LoadFrom(".", environmentMap(os.Environ()))
 // LoadFrom builds configuration without changing the caller's environment.
 func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 	values := map[string]string{}
-	envName := runtime["NODE_ENV"]
+	envName := strings.TrimSpace(runtime["NODE_ENV"])
 	if envName == "" {
 		envName = "development"
 	}
-	if envName == "production" {
-		for _, key := range []string{"DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_DATABASE"} {
-			if strings.TrimSpace(runtime[key]) == "" {
-				return Config{}, fmt.Errorf("????????????%s", key)
-			}
-		}
+	if !isSupportedEnvironment(envName) {
+		return Config{}, fmt.Errorf("不支持的运行环境：%s", envName)
 	}
 	if envName != "production" {
 		names := []string{".env"}
@@ -120,42 +122,192 @@ func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 	for key, value := range runtime {
 		values[key] = value
 	}
-	if runtime["NODE_ENV"] != "" {
-		envName = runtime["NODE_ENV"]
-	} else if values["NODE_ENV"] != "" {
-		envName = values["NODE_ENV"]
+	if runtimeName := strings.TrimSpace(runtime["NODE_ENV"]); runtimeName != "" {
+		envName = runtimeName
+	} else if fileEnv := strings.TrimSpace(values["NODE_ENV"]); fileEnv != "" {
+		envName = fileEnv
 	}
 	if envName == "" {
 		envName = "development"
 	}
+	if !isSupportedEnvironment(envName) {
+		return Config{}, fmt.Errorf("不支持的运行环境：%s", envName)
+	}
+
 	defaults := map[string]any{}
 	if data, err := os.ReadFile(filepath.Join(cwd, "config", "config.yaml")); err == nil {
 		if err := yaml.Unmarshal(data, &defaults); err != nil {
 			return Config{}, fmt.Errorf("parse config/config.yaml: %w", err)
 		}
 	}
-	cfg := Config{
-		App:       AppConfig{Environment: envName, Port: intValue(values, "PORT", intValue(values, "APP_PORT", nestedInt(defaults, "app", "port", 3000))), GlobalPrefix: nestedString(defaults, "app", "globalPrefix", "api"), JSONBodyLimit: int64Value(values, "APP_JSON_BODY_LIMIT", int64(nestedInt(defaults, "app", "jsonBodyLimit", 2113536)))},
-		CORS:      CORSConfig{Origins: originsValue(values["CORS_ORIGINS"], nestedStringSlice(defaults, "cors", "origins"))},
-		Database:  DatabaseConfig{Enabled: envName != "test" && boolValue(values, "DB_ENABLED", nestedBool(defaults, "database", "enabled", true)), Host: stringValue(values, "DB_HOST", nestedString(defaults, "database", "host", "localhost")), Port: intValue(values, "DB_PORT", nestedInt(defaults, "database", "port", 3306)), Username: stringValue(values, "DB_USERNAME", nestedString(defaults, "database", "username", "root")), Password: stringValue(values, "DB_PASSWORD", nestedString(defaults, "database", "password", "")), Database: stringValue(values, "DB_DATABASE", nestedString(defaults, "database", "database", "app"))},
-		JWT:       JWTConfig{Secret: values["JWT_SECRET"], AccessTTL: durationValue(values["JWT_ACCESS_TOKEN_EXPIRES_IN"], nestedString(defaults, "jwt", "accessTokenExpiresIn", "15m")), RefreshTTL: durationValue(values["JWT_REFRESH_TOKEN_EXPIRES_IN"], nestedString(defaults, "jwt", "refreshTokenExpiresIn", "7d"))},
-		Wechat:    WechatConfig{Enabled: boolValue(values, "WECHAT_LOGIN_ENABLED", nestedBool(defaults, "wechat", "enabled", false)), AppID: values["WECHAT_APP_ID"], AppSecret: values["WECHAT_APP_SECRET"]},
-		Swagger:   SwaggerConfig{Enabled: boolValue(values, "SWAGGER_ENABLED", nestedBool(defaults, "swagger", "enabled", true)), Path: nestedString(defaults, "swagger", "path", "docs")},
-		OSS:       OSSConfig{Region: values["OSS_REGION"], Bucket: values["OSS_BUCKET"], AccessKeyID: values["OSS_ACCESS_KEY_ID"], AccessKeySecret: values["OSS_ACCESS_KEY_SECRET"], PublicBaseURL: values["OSS_PUBLIC_BASE_URL"]},
-		Image:     ImageConfig{Quality: intValue(values, "IMAGE_QUALITY", nestedInt(defaults, "image", "quality", 75)), MaxWidth: intValue(values, "IMAGE_MAX_WIDTH", nestedInt(defaults, "image", "maxWidth", 3840)), MaxHeight: intValue(values, "IMAGE_MAX_HEIGHT", nestedInt(defaults, "image", "maxHeight", 2160)), MaxFileSize: int64Value(values, "IMAGE_MAX_FILE_SIZE", int64(nestedInt(defaults, "image", "maxFileSize", 30*1024*1024))), MaxFiles: intValue(values, "IMAGE_MAX_FILES", nestedInt(defaults, "image", "maxFiles", 50))},
-		Throttler: ThrottlerConfig{TTL: durationMilliseconds(values["THROTTLE_TTL"], nestedInt(defaults, "throttler", "ttl", 60000)), Limit: intValue(values, "THROTTLE_LIMIT", nestedInt(defaults, "throttler", "limit", 100))},
+
+	portDefault := nestedInt(defaults, "app", "port", 3000)
+	port, err := intValue(values, "APP_PORT", portDefault, 1, 65535)
+	if err != nil {
+		return Config{}, err
 	}
-	cfg.Auth.RSAPrivateKeyBase64 = values["AUTH_RSA_PRIVATE_KEY"]
-	if cfg.Database.Host != "" && cfg.Database.Username != "" && cfg.Database.Database != "" {
-		port := strconv.Itoa(cfg.Database.Port)
-		cfg.Database.DSN = MySQLDSN(cfg.Database.Username, cfg.Database.Password, cfg.Database.Host, port, cfg.Database.Database)
+	if _, exists := values["PORT"]; exists {
+		port, err = intValue(values, "PORT", port, 1, 65535)
+		if err != nil {
+			return Config{}, err
+		}
 	}
-	if cfg.JWT.Secret == "" || len(cfg.JWT.Secret) < 32 {
-		return Config{}, errors.New("JWT_SECRET must be at least 32 bytes")
+	bodyLimit, err := int64Value(values, "APP_JSON_BODY_LIMIT", int64(nestedInt(defaults, "app", "jsonBodyLimit", 2113536)), 1, 0)
+	if err != nil {
+		return Config{}, err
 	}
-	if cfg.App.Environment != "test" && !cfg.Database.Enabled {
+	corsRaw, corsSet := values["CORS_ORIGINS"]
+	origins, err := originsValue(corsRaw, corsSet, nestedStringSlice(defaults, "cors", "origins"))
+	if err != nil {
+		return Config{}, err
+	}
+
+	dbEnabled := envName != "test" && nestedBool(defaults, "database", "enabled", true)
+	if raw, exists := values["DB_ENABLED"]; exists {
+		parsed, parseErr := parseBool(raw)
+		if parseErr != nil {
+			return Config{}, fmt.Errorf("DB_ENABLED 配置无效")
+		}
+		dbEnabled = envName != "test" && parsed
+	}
+	if envName != "test" && (!hasKey(values, "DB_ENABLED") || !dbEnabled) {
 		return Config{}, errors.New("开发和生产环境必须显式启用数据库")
 	}
+	if envName == "production" {
+		missing := make([]string, 0)
+		for _, key := range []string{"DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_DATABASE"} {
+			if strings.TrimSpace(values[key]) == "" {
+				missing = append(missing, key)
+			}
+		}
+		if len(missing) > 0 {
+			return Config{}, fmt.Errorf("生产环境缺少数据库配置：%s", strings.Join(missing, ", "))
+		}
+	}
+	if envName == "test" {
+		dbEnabled = false
+	}
+	dbPort, err := intValue(values, "DB_PORT", nestedInt(defaults, "database", "port", 3306), 1, 65535)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg := Config{
+		App: AppConfig{
+			Environment:   envName,
+			Port:          port,
+			GlobalPrefix:  nestedString(defaults, "app", "globalPrefix", "api"),
+			JSONBodyLimit: bodyLimit,
+		},
+		CORS: CORSConfig{Origins: origins},
+		Database: DatabaseConfig{
+			Enabled:  dbEnabled,
+			Host:     stringValue(values, "DB_HOST", nestedString(defaults, "database", "host", "localhost")),
+			Port:     dbPort,
+			Username: stringValue(values, "DB_USERNAME", nestedString(defaults, "database", "username", "root")),
+			Password: stringValue(values, "DB_PASSWORD", nestedString(defaults, "database", "password", "")),
+			Database: stringValue(values, "DB_DATABASE", nestedString(defaults, "database", "database", "app")),
+		},
+		JWT: JWTConfig{
+			Secret:     values["JWT_SECRET"],
+			AccessTTL:  time.Duration(0),
+			RefreshTTL: time.Duration(0),
+		},
+		Wechat: WechatConfig{
+			Enabled:   nestedBool(defaults, "wechat", "enabled", false),
+			AppID:     stringValue(values, "WECHAT_APP_ID", nestedString(defaults, "wechat", "appId", "")),
+			AppSecret: stringValue(values, "WECHAT_APP_SECRET", nestedString(defaults, "wechat", "appSecret", "")),
+		},
+		Swagger: SwaggerConfig{
+			Enabled: nestedBool(defaults, "swagger", "enabled", true),
+			Path:    nestedString(defaults, "swagger", "path", "docs"),
+		},
+		OSS: OSSConfig{
+			Region:          stringValue(values, "OSS_REGION", nestedString(defaults, "oss", "region", "")),
+			Bucket:          stringValue(values, "OSS_BUCKET", nestedString(defaults, "oss", "bucket", "")),
+			AccessKeyID:     stringValue(values, "OSS_ACCESS_KEY_ID", nestedString(defaults, "oss", "accessKeyId", "")),
+			AccessKeySecret: stringValue(values, "OSS_ACCESS_KEY_SECRET", nestedString(defaults, "oss", "accessKeySecret", "")),
+			PublicBaseURL:   stringValue(values, "OSS_PUBLIC_BASE_URL", nestedString(defaults, "oss", "publicBaseUrl", "")),
+		},
+		Image: ImageConfig{
+			Quality:     nestedInt(defaults, "image", "quality", 75),
+			MaxWidth:    nestedInt(defaults, "image", "maxWidth", 3840),
+			MaxHeight:   nestedInt(defaults, "image", "maxHeight", 2160),
+			MaxFileSize: int64(nestedInt(defaults, "image", "maxFileSize", int(imageUploadMaxBytes))),
+			MaxFiles:    nestedInt(defaults, "image", "maxFiles", 50),
+		},
+		Throttler: ThrottlerConfig{
+			TTL:   time.Duration(nestedInt(defaults, "throttler", "ttl", 60000)) * time.Millisecond,
+			Limit: nestedInt(defaults, "throttler", "limit", 100),
+		},
+	}
+
+	if cfg.JWT.AccessTTL, err = durationValue(values, "JWT_ACCESS_TOKEN_EXPIRES_IN", nestedString(defaults, "jwt", "accessTokenExpiresIn", "15m")); err != nil {
+		return Config{}, err
+	}
+	if cfg.JWT.RefreshTTL, err = durationValue(values, "JWT_REFRESH_TOKEN_EXPIRES_IN", nestedString(defaults, "jwt", "refreshTokenExpiresIn", "7d")); err != nil {
+		return Config{}, err
+	}
+	if raw, exists := values["WECHAT_LOGIN_ENABLED"]; exists {
+		cfg.Wechat.Enabled, err = parseBool(raw)
+		if err != nil {
+			return Config{}, errors.New("WECHAT_LOGIN_ENABLED 配置无效")
+		}
+	}
+	if raw, exists := values["SWAGGER_ENABLED"]; exists {
+		cfg.Swagger.Enabled, err = parseBool(raw)
+		if err != nil {
+			return Config{}, errors.New("SWAGGER_ENABLED 配置无效")
+		}
+	}
+	if cfg.Image.Quality, err = intValue(values, "IMAGE_QUALITY", cfg.Image.Quality, 1, 100); err != nil {
+		return Config{}, err
+	}
+	if cfg.Image.MaxWidth, err = intValue(values, "IMAGE_MAX_WIDTH", cfg.Image.MaxWidth, 1, 0); err != nil {
+		return Config{}, err
+	}
+	if cfg.Image.MaxHeight, err = intValue(values, "IMAGE_MAX_HEIGHT", cfg.Image.MaxHeight, 1, 0); err != nil {
+		return Config{}, err
+	}
+	if cfg.Image.MaxFileSize, err = int64Value(values, "IMAGE_MAX_FILE_SIZE", cfg.Image.MaxFileSize, 1, 0); err != nil {
+		return Config{}, err
+	}
+	if cfg.Image.MaxFileSize > imageUploadMaxBytes {
+		cfg.Image.MaxFileSize = imageUploadMaxBytes
+	}
+	if cfg.Image.MaxFiles, err = intValue(values, "IMAGE_MAX_FILES", cfg.Image.MaxFiles, 1, 0); err != nil {
+		return Config{}, err
+	}
+	ttl, err := intValue(values, "THROTTLE_TTL", int(cfg.Throttler.TTL/time.Millisecond), 1, 0)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Throttler.TTL = time.Duration(ttl) * time.Millisecond
+	if cfg.Throttler.Limit, err = intValue(values, "THROTTLE_LIMIT", cfg.Throttler.Limit, 1, 0); err != nil {
+		return Config{}, err
+	}
+
+	if cfg.Database.Enabled && (strings.TrimSpace(cfg.Database.Host) == "" || strings.TrimSpace(cfg.Database.Username) == "" || strings.TrimSpace(cfg.Database.Password) == "" || strings.TrimSpace(cfg.Database.Database) == "") {
+		return Config{}, errors.New("启用数据库时必须提供完整连接配置")
+	}
+	if cfg.Database.Host != "" && cfg.Database.Username != "" && cfg.Database.Database != "" {
+		cfg.Database.DSN = MySQLDSN(cfg.Database.Username, cfg.Database.Password, cfg.Database.Host, strconv.Itoa(cfg.Database.Port), cfg.Database.Database)
+	}
+	if len([]rune(cfg.JWT.Secret)) < 32 {
+		return Config{}, errors.New("JWT_SECRET 长度不能少于 32 个字符")
+	}
+	if cfg.App.Environment == "production" && weakProductionSecretPattern.MatchString(cfg.JWT.Secret) {
+		return Config{}, errors.New("生产环境禁止使用占位或测试 JWT 密钥")
+	}
+	if cfg.Wechat.Enabled && (strings.TrimSpace(cfg.Wechat.AppID) == "" || strings.TrimSpace(cfg.Wechat.AppSecret) == "") {
+		return Config{}, errors.New("启用微信登录时必须提供 WECHAT_APP_ID 和 WECHAT_APP_SECRET")
+	}
+	if cfg.OSS.PublicBaseURL != "" && !validAbsoluteURI(cfg.OSS.PublicBaseURL) {
+		return Config{}, errors.New("OSS_PUBLIC_BASE_URL 必须是合法的 URI")
+	}
+	if cfg.App.Environment == "production" && (strings.TrimSpace(cfg.OSS.Region) == "" || strings.TrimSpace(cfg.OSS.Bucket) == "" || strings.TrimSpace(cfg.OSS.AccessKeyID) == "" || strings.TrimSpace(cfg.OSS.AccessKeySecret) == "") {
+		return Config{}, errors.New("生产环境必须提供完整的 OSS 配置")
+	}
+	cfg.Auth.RSAPrivateKeyBase64 = values["AUTH_RSA_PRIVATE_KEY"]
 	if cfg.Auth.RSAPrivateKeyBase64 == "" {
 		return Config{}, errors.New("AUTH_RSA_PRIVATE_KEY is required")
 	}
@@ -164,15 +316,6 @@ func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.Auth.RSAPrivateKey = key
-	if cfg.Wechat.Enabled && (cfg.Wechat.AppID == "" || cfg.Wechat.AppSecret == "") {
-		return Config{}, errors.New("启用微信登录时必须提供 WECHAT_APP_ID 和 WECHAT_APP_SECRET")
-	}
-	if cfg.App.Port < 1 || cfg.App.Port > 65535 || cfg.Database.Port < 1 || cfg.Database.Port > 65535 {
-		return Config{}, errors.New("port is invalid")
-	}
-	if cfg.Image.Quality < 1 || cfg.Image.Quality > 100 || cfg.Image.MaxFileSize <= 0 || cfg.Image.MaxFiles <= 0 || cfg.Throttler.TTL <= 0 || cfg.Throttler.Limit <= 0 {
-		return Config{}, errors.New("image or throttler configuration is invalid")
-	}
 	return cfg, nil
 }
 
@@ -214,78 +357,111 @@ func parseRSA(value string) (*rsa.PrivateKey, error) {
 	}
 	return private, nil
 }
+func isSupportedEnvironment(value string) bool {
+	return value == "development" || value == "test" || value == "production"
+}
+func hasKey(m map[string]string, key string) bool { _, ok := m[key]; return ok }
 func stringValue(m map[string]string, key, def string) string {
 	if value, ok := m[key]; ok {
 		return value
 	}
 	return def
 }
-func intValue(m map[string]string, key string, def int) int {
-	value := stringValue(m, key, "")
-	if value == "" {
-		return def
-	}
-	n, _ := strconv.Atoi(value)
-	return n
-}
-func int64Value(m map[string]string, key string, def int64) int64 {
-	value := stringValue(m, key, "")
-	if value == "" {
-		return def
-	}
-	n, _ := strconv.ParseInt(value, 10, 64)
-	return n
-}
-func boolValue(m map[string]string, key string, def bool) bool {
-	value, ok := m[key]
+func intValue(m map[string]string, key string, def, min, max int) (int, error) {
+	raw, ok := m[key]
 	if !ok {
-		return def
-	}
-	parsed, err := strconv.ParseBool(value)
-	if err != nil {
-		return def
-	}
-	return parsed
-}
-func durationValue(value, def string) time.Duration {
-	if value == "" {
-		value = def
-	}
-	d, err := time.ParseDuration(value)
-	if err != nil {
-		switch value[len(value)-1:] {
-		case "d":
-			n, _ := strconv.Atoi(value[:len(value)-1])
-			return time.Duration(n) * 24 * time.Hour
-		case "m":
-			n, _ := strconv.Atoi(value[:len(value)-1])
-			return time.Duration(n) * time.Minute
+		if def < min || (max > 0 && def > max) {
+			return 0, fmt.Errorf("%s 配置无效", key)
 		}
+		return def, nil
 	}
-	return d
+	value, err := parseInteger(raw)
+	if err != nil || value < min || (max > 0 && value > max) {
+		return 0, fmt.Errorf("%s 配置无效", key)
+	}
+	return value, nil
 }
-func durationMilliseconds(value string, def int) time.Duration {
-	if value == "" {
-		return time.Duration(def) * time.Millisecond
+func int64Value(m map[string]string, key string, def, min, max int64) (int64, error) {
+	raw, ok := m[key]
+	if !ok {
+		if def < min || (max > 0 && def > max) {
+			return 0, fmt.Errorf("%s 配置无效", key)
+		}
+		return def, nil
 	}
-	n, err := strconv.Atoi(value)
+	value, err := parseInteger64(raw)
+	if err != nil || value < min || (max > 0 && value > max) {
+		return 0, fmt.Errorf("%s 配置无效", key)
+	}
+	return value, nil
+}
+func parseBool(raw string) (bool, error) {
+	switch strings.TrimSpace(raw) {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return false, errors.New("invalid boolean")
+	}
+}
+func parseInteger(raw string) (int, error) {
+	value, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || value < -2147483648 || value > 2147483647 {
+		return 0, errors.New("invalid integer")
+	}
+	return int(value), nil
+}
+func parseInteger64(raw string) (int64, error) {
+	value, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 	if err != nil {
-		return time.Duration(def) * time.Millisecond
+		return 0, errors.New("invalid integer")
 	}
-	return time.Duration(n) * time.Millisecond
+	return value, nil
 }
-func originsValue(value string, def []string) []string {
-	if value == "" {
-		return append([]string(nil), def...)
+func durationValue(m map[string]string, key, def string) (time.Duration, error) {
+	value := def
+	if raw, ok := m[key]; ok {
+		value = raw
 	}
-	parts := strings.Split(value, ",")
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, fmt.Errorf("%s 配置无效", key)
+	}
+	if strings.HasSuffix(value, "d") {
+		days, err := strconv.ParseInt(strings.TrimSuffix(value, "d"), 10, 64)
+		if err != nil || days <= 0 {
+			return 0, fmt.Errorf("%s 配置无效", key)
+		}
+		return time.Duration(days) * 24 * time.Hour, nil
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed <= 0 {
+		return 0, fmt.Errorf("%s 配置无效", key)
+	}
+	return parsed, nil
+}
+func originsValue(raw string, provided bool, defaults []string) ([]string, error) {
+	parts := defaults
+	if provided {
+		parts = strings.Split(raw, ",")
+	}
 	out := make([]string, 0, len(parts))
 	for _, part := range parts {
-		if strings.TrimSpace(part) != "" {
-			out = append(out, strings.TrimSpace(part))
+		value := strings.TrimSpace(part)
+		if value == "" {
+			continue
 		}
+		if !validAbsoluteURI(value) {
+			return nil, errors.New("CORS_ORIGINS 必须是合法的 URI 列表")
+		}
+		out = append(out, value)
 	}
-	return out
+	return out, nil
+}
+func validAbsoluteURI(value string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(value))
+	return err == nil && parsed.IsAbs() && (parsed.Host != "" || parsed.Opaque != "")
 }
 func nested(root map[string]any, group, key string) any {
 	v, ok := root[group].(map[string]any)
@@ -322,6 +498,9 @@ func nestedBool(root map[string]any, group, key string, def bool) bool {
 func nestedStringSlice(root map[string]any, group, key string) []string {
 	value, ok := nested(root, group, key).([]any)
 	if !ok {
+		if direct, ok := nested(root, group, key).([]string); ok {
+			return append([]string(nil), direct...)
+		}
 		return nil
 	}
 	out := make([]string, 0, len(value))

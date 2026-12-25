@@ -44,7 +44,7 @@ type Menu struct {
 	ParentKey      *string   `gorm:"column:parent_key;size:128;index:idx_menu_parent_key" json:"parentKey"`
 	Title          string    `gorm:"size:128;not null" json:"title"`
 	Path           string    `gorm:"size:255;not null" json:"path"`
-	Order          int       `gorm:"column:sort_order;not null;default:0" json:"order"`
+	Order          int       `gorm:"column:order;not null;default:0" json:"order"`
 	PermissionCode *string   `gorm:"column:permission_code;size:128" json:"permissionCode"`
 	IsRootOnly     bool      `gorm:"column:is_root_only;not null;default:false" json:"isRootOnly"`
 	IsActive       bool      `gorm:"not null;default:true" json:"isActive"`
@@ -58,8 +58,8 @@ func (Menu) TableName() string { return "menu" }
 // AdminRoleAssignment links an administrator to a role.
 type AdminRoleAssignment struct {
 	ID        uint64    `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
-	AdminID   uint64    `gorm:"column:admin_id;not null;uniqueIndex:uk_admin_role_assignment" json:"adminId"`
-	RoleID    uint64    `gorm:"column:role_id;not null;uniqueIndex:uk_admin_role_assignment" json:"roleId"`
+	AdminID   uint64    `gorm:"column:admin_id;not null;uniqueIndex:uk_admin_role_assignment_admin_id_role_id,priority:1" json:"adminId"`
+	RoleID    uint64    `gorm:"column:role_id;not null;uniqueIndex:uk_admin_role_assignment_admin_id_role_id,priority:2;index:idx_admin_role_assignment_role_id" json:"roleId"`
 	CreatedAt time.Time `gorm:"column:gmt_create;autoCreateTime" json:"createdAt"`
 	UpdatedAt time.Time `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
@@ -70,8 +70,8 @@ func (AdminRoleAssignment) TableName() string { return "admin_role_assignment" }
 // RolePermissionAssignment links a role to a permission.
 type RolePermissionAssignment struct {
 	ID           uint64    `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
-	RoleID       uint64    `gorm:"column:role_id;not null;uniqueIndex:uk_role_permission_assignment" json:"roleId"`
-	PermissionID uint64    `gorm:"column:permission_id;not null;uniqueIndex:uk_role_permission_assignment" json:"permissionId"`
+	RoleID       uint64    `gorm:"column:role_id;not null;uniqueIndex:uk_role_permission_assignment_role_id_permission_id,priority:1" json:"roleId"`
+	PermissionID uint64    `gorm:"column:permission_id;not null;uniqueIndex:uk_role_permission_assignment_role_id_permission_id,priority:2;index:idx_role_permission_assignment_permission_id" json:"permissionId"`
 	CreatedAt    time.Time `gorm:"column:gmt_create;autoCreateTime" json:"createdAt"`
 	UpdatedAt    time.Time `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }

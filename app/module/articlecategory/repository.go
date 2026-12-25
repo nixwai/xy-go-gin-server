@@ -26,10 +26,10 @@ func (r *Repository) List(ctx context.Context, query CategoryQuery) ([]model.Art
 		db = db.Where("created_by_name LIKE ?", "%"+query.CreatedByName+"%")
 	}
 	if from, ok := parseTime(query.CreatedFrom); ok {
-		db = db.Where("created_at >= ?", from)
+		db = db.Where("gmt_create >= ?", from)
 	}
 	if to, ok := parseTime(query.CreatedTo); ok {
-		db = db.Where("created_at <= ?", to)
+		db = db.Where("gmt_create <= ?", to)
 	}
 	var total int64
 	if err := db.Count(&total).Error; err != nil {

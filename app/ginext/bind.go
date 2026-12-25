@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,7 +115,26 @@ func Query(c *gin.Context, dst any) error {
 		sort.Strings(unknown)
 		return fieldError(unknown)
 	}
-	if err := binding.MapFormWithTag(dst, c.Request.URL.Query(), "form"); err != nil {
+	query := c.Request.URL.Query()
+	for key, values := range query {
+		field := fields[key]
+		if indirect(field).Kind() == reflect.Bool {
+			if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
+				return badRequest()
+			}
+		}
+		switch key {
+		case "page", "pageSize", "limit":
+			if len(values) != 1 {
+				return badRequest()
+			}
+			value, err := parseIntegerQuery(values[0])
+			if err != nil || value < 1 || (key != "page" && value > 100) {
+				return badRequest()
+			}
+		}
+	}
+	if err := binding.MapFormWithTag(dst, query, "form"); err != nil {
 		return badRequest()
 	}
 	return validate(dst)
@@ -171,6 +192,9 @@ func unexpectedJSON(raw json.RawMessage, typ reflect.Type) []string {
 	typ = indirect(typ)
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return nil
+	}
+	if reflect.PointerTo(typ).Implements(reflect.TypeOf((*json.Unmarshaler)(nil)).Elem()) {
 		return nil
 	}
 	switch typ.Kind() {
@@ -242,4 +266,16 @@ func bodyError(err error) error {
 		return response.New(response.CodeBadRequest, "请求内容过大")
 	}
 	return badRequest()
+}
+
+func parseIntegerQuery(value string) (int, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, errors.New("empty integer")
+	}
+	number, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number || number < -2147483648 || number > 2147483647 {
+		return 0, errors.New("invalid integer")
+	}
+	return int(number), nil
 }

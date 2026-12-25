@@ -57,13 +57,13 @@ func Register(router gin.IRouter, service *Service) {
 		if err := input.Validate(); err != nil {
 			return TokenResponse{}, err
 		}
-		return service.Refresh(c.Request.Context(), input.RefreshToken, "")
+		return service.Refresh(c.Request.Context(), input.RefreshToken, RefreshKindAdmin)
 	}))
 	group.POST("/logout", ginext.WrapJSON(func(c *gin.Context, input RefreshRequest) (any, error) {
 		if err := input.Validate(); err != nil {
 			return nil, err
 		}
-		return nil, service.Logout(c.Request.Context(), input.RefreshToken)
+		return nil, service.Logout(c.Request.Context(), input.RefreshToken, RefreshKindAdmin)
 	}))
 	group.POST("/wechat/login", ginext.WrapJSON(func(c *gin.Context, input WechatLoginRequest) (TokenResponse, error) {
 		if err := input.Validate(); err != nil {
@@ -84,7 +84,7 @@ func Register(router gin.IRouter, service *Service) {
 		if err := input.Validate(); err != nil {
 			return nil, err
 		}
-		return nil, service.Logout(c.Request.Context(), input.RefreshToken)
+		return nil, service.Logout(c.Request.Context(), input.RefreshToken, RefreshKindUser)
 	}))
 }
 

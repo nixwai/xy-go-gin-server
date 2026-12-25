@@ -136,7 +136,7 @@ func (r *GormRepository) List(ctx context.Context, query ListQuery) ([]model.Use
 		size = 20
 	}
 	var items []model.User
-	if err := db.Order("created_at DESC").Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&items).Error; err != nil {
+	if err := db.Order("gmt_create DESC").Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&items).Error; err != nil {
 		return nil, 0, err
 	}
 	return items, total, nil

@@ -8,9 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	mysqlDriver "github.com/go-sql-driver/mysql"
 )
 
 const (
@@ -30,7 +33,19 @@ const (
 	CodeInternal               = 50000
 )
 
-// Error carries a public message and optional safe details for a request failure.
+var duplicateKeyPattern = regexp.MustCompile(`(?i)\bfor key\s+(?:'([^']+)'|"([^"]+)"|` + "`" + `([^` + "`" + `]+)` + "`" + `|([^\s,;]+))`)
+
+var duplicateKeyLabels = map[string]string{
+	"uk_admin_username":                                   "用户名",
+	"uk_admin_session_token_hash":                         "令牌",
+	"uk_user_session_token_hash":                          "令牌",
+	"uk_admin_role_assignment_admin_id_role_id":           "管理员角色关系",
+	"uk_role_code":                                        "角色编码",
+	"uk_permission_code":                                  "权限编码",
+	"uk_role_permission_assignment_role_id_permission_id": "角色权限关系",
+}
+
+// Error carries a public business error. HTTP status is governed by the global Nest-compatible policy.
 type Error struct {
 	Status  int
 	Code    int
@@ -56,19 +71,47 @@ func OK(c *gin.Context, data any) {
 	write(c, http.StatusOK, Envelope{Code: CodeSuccess, Message: "success", Data: data})
 }
 
-// Fail writes an allowed client failure or a generic server error.
+// Fail writes a Nest-compatible business error or a generic server error.
 func Fail(c *gin.Context, err error) {
+	if label, ok := duplicateKeyLabel(err); ok {
+		write(c, http.StatusOK, Envelope{Code: CodeConflict, Message: label + "已存在", Data: nil})
+		return
+	}
 	var client *Error
 	if errors.As(err, &client) && client != nil && client.Code != CodeInternal {
-		status := client.Status
-		if status == 0 {
-			status = http.StatusOK
-		}
-		write(c, status, Envelope{Code: client.Code, Message: client.Message, Data: client.Data})
+		write(c, http.StatusOK, Envelope{Code: client.Code, Message: client.Message, Data: client.Data})
 		return
 	}
 	slog.ErrorContext(c.Request.Context(), "HTTP request failed", "method", c.Request.Method, "route", c.FullPath(), "error_type", fmt.Sprintf("%T", err))
 	internal(c)
+}
+
+// FailPublicNotFound writes the special HTTP 404 response used by the public article detail route.
+func FailPublicNotFound(c *gin.Context, message string) {
+	c.Header("Cache-Control", "no-store")
+	write(c, http.StatusNotFound, Envelope{Code: CodeNotFound, Message: message, Data: nil})
+}
+
+func duplicateKeyLabel(err error) (string, bool) {
+	var mysqlErr *mysqlDriver.MySQLError
+	if !errors.As(err, &mysqlErr) || mysqlErr == nil || mysqlErr.Number != 1062 {
+		return "", false
+	}
+	matches := duplicateKeyPattern.FindStringSubmatch(mysqlErr.Message)
+	for index := 1; index < len(matches); index++ {
+		if strings.TrimSpace(matches[index]) == "" {
+			continue
+		}
+		key := strings.Trim(matches[index], "`'\"")
+		if dot := strings.LastIndexByte(key, '.'); dot >= 0 {
+			key = key[dot+1:]
+		}
+		if label, ok := duplicateKeyLabels[key]; ok {
+			return label, true
+		}
+		return "字段", true
+	}
+	return "字段", true
 }
 
 func internal(c *gin.Context) {

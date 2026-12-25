@@ -83,10 +83,10 @@ const (
 // SessionStore is the persistence contract for refresh-token sessions.
 type SessionStore interface {
 	Create(ctx context.Context, session *model.Session) (*model.Session, error)
-	FindByTokenHash(ctx context.Context, tokenHash string) (*model.Session, error)
-	Rotate(ctx context.Context, sessionID uint64, replacement *model.Session, now time.Time) (RotationStatus, error)
-	RevokeByTokenHash(ctx context.Context, tokenHash string, now time.Time) (bool, error)
-	RevokeByFamily(ctx context.Context, familyID string, now time.Time) error
+	FindByTokenHash(ctx context.Context, role, tokenHash string) (*model.Session, error)
+	Rotate(ctx context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (RotationStatus, error)
+	RevokeByTokenHash(ctx context.Context, role, tokenHash string, now time.Time) (bool, error)
+	RevokeByFamily(ctx context.Context, role, familyID string, now time.Time) error
 	RevokeBySubject(ctx context.Context, role string, subjectID uint64, now time.Time) error
 	DeleteExpiredFamilies(ctx context.Context, now, cutoff time.Time, limit int) (int, error)
 }
@@ -195,7 +195,7 @@ func (s *Service) AdminLogin(ctx context.Context, username, ciphertext string) (
 	if err != nil {
 		return TokenResponse{}, err
 	}
-	if admin == nil || !admin.IsActive || !security.VerifyPassword(password, admin.PasswordHash) {
+	if admin == nil || !admin.IsActive || !security.VerifyPassword(password, admin.PasswordHash, admin.PasswordSalt) {
 		return TokenResponse{}, response.New(response.CodeUnauthorized, "用户名或密码错误")
 	}
 	return s.issueAdmin(ctx, admin)
@@ -243,11 +243,14 @@ func (s *Service) WechatLogin(ctx context.Context, code, nickname, avatarURL str
 
 // Refresh rotates a refresh token and invalidates its family after a replay.
 func (s *Service) Refresh(ctx context.Context, refreshToken string, expected RefreshKind) (TokenResponse, error) {
-	current, err := s.sessions.FindByTokenHash(ctx, hashRefreshToken(refreshToken))
+	if expected != RefreshKindAdmin && expected != RefreshKindUser {
+		return TokenResponse{}, refreshInvalid()
+	}
+	current, err := s.sessions.FindByTokenHash(ctx, string(expected), hashRefreshToken(refreshToken))
 	if err != nil {
 		return TokenResponse{}, err
 	}
-	if current == nil || (expected != "" && current.Role != string(expected)) {
+	if current == nil || current.Role != string(expected) {
 		return TokenResponse{}, refreshInvalid()
 	}
 	now := time.Now().UTC()
@@ -257,14 +260,14 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected Ref
 			return TokenResponse{}, lookupErr
 		}
 		if admin == nil {
-			_ = s.sessions.RevokeByFamily(ctx, current.SessionFamilyID, now)
+			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
 			return TokenResponse{}, refreshInvalid()
 		}
 		nextToken, tokenErr := newRefreshToken()
 		if tokenErr != nil {
 			return TokenResponse{}, tokenErr
 		}
-		status, rotateErr := s.sessions.Rotate(ctx, current.ID, &model.Session{SubjectID: current.SubjectID, Role: current.Role, SessionFamilyID: current.SessionFamilyID, TokenHash: hashRefreshToken(nextToken), ExpiresAt: now.Add(s.refreshTokenTTL)}, now)
+		status, rotateErr := s.sessions.Rotate(ctx, current.Role, current.ID, &model.Session{SubjectID: current.SubjectID, Role: current.Role, SessionFamilyID: current.SessionFamilyID, TokenHash: hashRefreshToken(nextToken), ExpiresAt: now.Add(s.refreshTokenTTL)}, now)
 		if rotateErr != nil {
 			return TokenResponse{}, rotateErr
 		}
@@ -272,7 +275,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected Ref
 			return s.buildAdminResponse(admin, nextToken)
 		}
 		if status == RotationReplayed {
-			_ = s.sessions.RevokeByFamily(ctx, current.SessionFamilyID, now)
+			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
 		}
 		return TokenResponse{}, refreshInvalid()
 	}
@@ -282,14 +285,14 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected Ref
 			return TokenResponse{}, lookupErr
 		}
 		if user == nil {
-			_ = s.sessions.RevokeByFamily(ctx, current.SessionFamilyID, now)
+			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
 			return TokenResponse{}, refreshInvalid()
 		}
 		nextToken, tokenErr := newRefreshToken()
 		if tokenErr != nil {
 			return TokenResponse{}, tokenErr
 		}
-		status, rotateErr := s.sessions.Rotate(ctx, current.ID, &model.Session{SubjectID: current.SubjectID, Role: current.Role, SessionFamilyID: current.SessionFamilyID, TokenHash: hashRefreshToken(nextToken), ExpiresAt: now.Add(s.refreshTokenTTL)}, now)
+		status, rotateErr := s.sessions.Rotate(ctx, current.Role, current.ID, &model.Session{SubjectID: current.SubjectID, Role: current.Role, SessionFamilyID: current.SessionFamilyID, TokenHash: hashRefreshToken(nextToken), ExpiresAt: now.Add(s.refreshTokenTTL)}, now)
 		if rotateErr != nil {
 			return TokenResponse{}, rotateErr
 		}
@@ -297,7 +300,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected Ref
 			return s.buildUserResponse(user, nextToken)
 		}
 		if status == RotationReplayed {
-			_ = s.sessions.RevokeByFamily(ctx, current.SessionFamilyID, now)
+			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
 		}
 		return TokenResponse{}, refreshInvalid()
 	}
@@ -305,8 +308,11 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected Ref
 }
 
 // Logout revokes a refresh token and is idempotent for unknown or already revoked tokens.
-func (s *Service) Logout(ctx context.Context, refreshToken string) error {
-	_, err := s.sessions.RevokeByTokenHash(ctx, hashRefreshToken(refreshToken), time.Now().UTC())
+func (s *Service) Logout(ctx context.Context, refreshToken string, expected RefreshKind) error {
+	if expected != RefreshKindAdmin && expected != RefreshKindUser {
+		return nil
+	}
+	_, err := s.sessions.RevokeByTokenHash(ctx, string(expected), hashRefreshToken(refreshToken), time.Now().UTC())
 	return err
 }
 

@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/bootstrap"
 	"github.com/nixwai/xy-go-gin-server/app/config"
+	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/router"
 	"github.com/nixwai/xy-go-gin-server/app/security"
 )
 
-func newLocalStorageRouter(t *testing.T, environment string, oss config.OSSConfig) *gin.Engine {
+func newLocalStorageRouter(t *testing.T, environment string, oss config.OSSConfig) *middleware.HeadHandler {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -49,7 +49,7 @@ func newLocalStorageRouter(t *testing.T, environment string, oss config.OSSConfi
 	if err != nil {
 		t.Fatal(err)
 	}
-	return app.Server.Handler.(*gin.Engine)
+	return app.Server.Handler.(*middleware.HeadHandler)
 }
 
 func TestLocalUploadRoutesUseGlobalMiddlewareAndStayPublic(t *testing.T) {
@@ -67,7 +67,7 @@ func TestLocalUploadRoutesUseGlobalMiddlewareAndStayPublic(t *testing.T) {
 	for _, route := range engine.Routes() {
 		routes[route.Method+" "+route.Path] = true
 	}
-	for _, route := range []string{"GET /images/*filepath", "HEAD /images/*filepath", "GET /assets/*filepath", "HEAD /assets/*filepath"} {
+	for _, route := range []string{"GET /images/*filepath", "GET /assets/*filepath"} {
 		if !routes[route] {
 			t.Fatalf("missing local upload route %s", route)
 		}
@@ -101,8 +101,9 @@ func TestLocalUploadRoutesUseGlobalMiddlewareAndStayPublic(t *testing.T) {
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodOptions, "/images/photo.png", nil)
 	req.Header.Set("Origin", "http://allowed.test")
+	req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
 	engine.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Methods") == "" || rec.Header().Get("X-Request-ID") == "" {
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Methods") != "GET,HEAD,PUT,PATCH,POST,DELETE" || rec.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type" || rec.Header().Get("X-Request-ID") == "" {
 		t.Fatalf("static OPTIONS status=%d headers=%v", rec.Code, rec.Header())
 	}
 

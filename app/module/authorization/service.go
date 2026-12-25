@@ -107,15 +107,14 @@ func (s *Service) GetAuthorization(ctx context.Context, adminID string) (admin.A
 			}
 		}
 	}
-	permissions, err := s.permissions.List(ctx)
+	var permissions []model.Permission
+	if item.IsRoot {
+		permissions, err = s.permissions.List(ctx)
+	} else {
+		permissions, err = s.permissions.FindByIDs(ctx, permissionIDs)
+	}
 	if err != nil {
 		return admin.AuthorizationView{}, err
-	}
-	if !item.IsRoot && len(permissionIDs) > 0 {
-		permissions, err = s.permissions.FindByIDs(ctx, permissionIDs)
-		if err != nil {
-			return admin.AuthorizationView{}, err
-		}
 	}
 	allowed := make(map[string]struct{})
 	for _, permission := range permissions {

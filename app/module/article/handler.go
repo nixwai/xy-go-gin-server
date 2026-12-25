@@ -54,7 +54,6 @@ func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, guard middleware.Guar
 	public := rg.Group("/article/public")
 	public.GET("/list", ginext.WrapQuery(handler.PublicList))
 	public.GET("/detail", ginext.WrapQuery(handler.PublicDetail))
-	public.HEAD("/detail", ginext.WrapQuery(handler.PublicHeadDetail))
 }
 
 // List handles administrator article pagination.
