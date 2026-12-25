@@ -155,6 +155,13 @@ func (r *gormRepository) UnbindRole(ctx context.Context, adminID, roleID uint64)
 	return database.Handle(ctx, r.db).Where("admin_id = ? AND role_id = ?", adminID, roleID).Delete(&model.AdminRoleAssignment{}).Error
 }
 
+// Transaction runs administrator mutations inside the shared database transaction.
+func (r *gormRepository) Transaction(ctx context.Context, work func(context.Context, Repository) error) error {
+	return database.Transaction(ctx, r.db, func(txctx context.Context) error {
+		return work(txctx, r)
+	})
+}
+
 // MemoryRepository stores administrator data for DB-disabled execution.
 type MemoryRepository struct {
 	mu          sync.RWMutex
@@ -370,6 +377,34 @@ func (r *MemoryRepository) UnbindRole(_ context.Context, adminID, roleID uint64)
 	}
 	if roles := r.assignments[adminID]; roles != nil {
 		delete(roles, roleID)
+	}
+	return nil
+}
+
+// Transaction rolls back in-memory administrator changes when work fails.
+func (r *MemoryRepository) Transaction(ctx context.Context, work func(context.Context, Repository) error) error {
+	r.mu.RLock()
+	admins := make(map[uint64]model.Admin, len(r.admins))
+	for id, item := range r.admins {
+		admins[id] = cloneAdmin(item)
+	}
+	assignments := make(map[uint64]map[uint64]struct{}, len(r.assignments))
+	for id, roles := range r.assignments {
+		copied := make(map[uint64]struct{}, len(roles))
+		for roleID := range roles {
+			copied[roleID] = struct{}{}
+		}
+		assignments[id] = copied
+	}
+	nextID := r.nextID
+	r.mu.RUnlock()
+	if err := work(ctx, r); err != nil {
+		r.mu.Lock()
+		r.admins = admins
+		r.assignments = assignments
+		r.nextID = nextID
+		r.mu.Unlock()
+		return err
 	}
 	return nil
 }

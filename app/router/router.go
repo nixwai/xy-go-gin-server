@@ -71,8 +71,8 @@ func New(deps *bootstrap.Deps) (*bootstrap.Application, error) {
 		return nil, err
 	}
 	categoryHandler, categoryStore := articlecategory.Wire(articlecategory.Dependencies{DB: deps.DB, AdminName: articlecategory.AdminNameResolver(adminNameResolver(adminService))})
-	articleHandler, articleStore := article.Wire(article.Dependencies{DB: deps.DB, Categories: categoryHandler, AdminName: adminNameResolver(adminService), Uploads: uploadService, CategoryOptions: func(ctx context.Context, query article.PageQuery) (any, error) {
-		return categoryHandler.OptionsData(ctx, articlecategory.CategoryQuery{Page: query.Page, PageSize: query.PageSize})
+	articleHandler, articleStore := article.Wire(article.Dependencies{DB: deps.DB, Categories: categoryHandler, AdminName: adminNameResolver(adminService), Uploads: uploadService, CategoryOptions: func(ctx context.Context, query article.CategoryOptionsQuery) (any, error) {
+		return categoryHandler.OptionsData(ctx, articlecategory.CategoryQuery{Page: query.Page, PageSize: query.PageSize, Name: query.Name, CreatedByName: query.CreatedByName, CreatedFrom: query.CreatedFrom, CreatedTo: query.CreatedTo})
 	}})
 	categoryHandler.SetReferences(articleStore)
 	_ = categoryStore

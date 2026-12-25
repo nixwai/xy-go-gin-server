@@ -257,26 +257,26 @@ func (s *GormSessionStore) DeleteExpiredFamilies(ctx context.Context, now, cutof
 	}
 	deleted := 0
 	err := sessionTransaction(ctx, s.db, func(txctx context.Context, tx *gorm.DB) error {
-		for _, group := range groups {
-			if group.active || group.latest.After(cutoff) {
-				continue
-			}
-			var result *gorm.DB
-			switch group.role {
-			case middleware.Admin:
-				result = tx.Where("session_family_id = ? AND expires_at <= ?", group.familyID, cutoff).Delete(&model.AdminSession{})
-			case middleware.User:
-				result = tx.Where("session_family_id = ? AND expires_at <= ?", group.familyID, cutoff).Delete(&model.UserSession{})
-			default:
-				continue
-			}
-			if result.Error != nil {
-				return result.Error
-			}
-			deleted += int(result.RowsAffected)
-			limit--
-			if limit == 0 {
-				break
+		for _, role := range []string{middleware.Admin, middleware.User} {
+			remaining := limit
+			for _, group := range groups {
+				if group.role != role || group.active || group.latest.After(cutoff) {
+					continue
+				}
+				var result *gorm.DB
+				if role == middleware.Admin {
+					result = tx.Where("session_family_id = ? AND expires_at <= ?", group.familyID, cutoff).Delete(&model.AdminSession{})
+				} else {
+					result = tx.Where("session_family_id = ? AND expires_at <= ?", group.familyID, cutoff).Delete(&model.UserSession{})
+				}
+				if result.Error != nil {
+					return result.Error
+				}
+				deleted += int(result.RowsAffected)
+				remaining--
+				if remaining == 0 {
+					break
+				}
 			}
 		}
 		return nil

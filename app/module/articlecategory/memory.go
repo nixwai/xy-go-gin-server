@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 )
 
@@ -68,6 +69,11 @@ func (r *MemoryRepository) clone() *MemoryRepository {
 func (r *MemoryRepository) List(ctx context.Context, q CategoryQuery) ([]model.ArticleCategory, int64, error) {
 	unlock := r.readLock(ctx)
 	defer unlock()
+	normalized, err := q.normalized()
+	if err != nil {
+		return nil, 0, err
+	}
+	q = normalized
 	items := make([]model.ArticleCategory, 0)
 	for _, item := range r.items {
 		if item.DeletedAt != nil || !matchCategory(item, q) {
@@ -81,7 +87,6 @@ func (r *MemoryRepository) List(ctx context.Context, q CategoryQuery) ([]model.A
 		}
 		return items[i].ID < items[j].ID
 	})
-	q, _ = q.normalized()
 	total := int64(len(items))
 	start := (q.Page - 1) * q.PageSize
 	if start > len(items) {
@@ -127,7 +132,7 @@ func (r *MemoryRepository) Create(ctx context.Context, item *model.ArticleCatego
 	unlock := r.writeLock(ctx)
 	defer unlock()
 	for _, existing := range r.items {
-		if existing.DeletedAt == nil && strings.EqualFold(existing.Name, item.Name) {
+		if existing.DeletedAt == nil && existing.Name == item.Name {
 			return duplicateError{}
 		}
 	}
@@ -155,7 +160,7 @@ func (r *MemoryRepository) Update(ctx context.Context, id uint64, changes map[st
 	}
 	if name, ok := changes["name"].(string); ok {
 		for otherID, other := range r.items {
-			if otherID != id && other.DeletedAt == nil && strings.EqualFold(other.Name, name) {
+			if otherID != id && other.DeletedAt == nil && other.Name == name {
 				return duplicateError{}
 			}
 		}
@@ -188,11 +193,26 @@ type duplicateError struct{}
 
 func (duplicateError) Error() string { return "duplicate" }
 func matchCategory(item model.ArticleCategory, q CategoryQuery) bool {
-	if q.Name != "" && !strings.Contains(item.Name, q.Name) {
+	if q.Name != "" && !containsFold(item.Name, q.Name) {
 		return false
 	}
-	if q.CreatedByName != "" && !strings.Contains(item.CreatedByName, q.CreatedByName) {
+	if q.CreatedByName != "" && !containsFold(item.CreatedByName, q.CreatedByName) {
 		return false
+	}
+	if q.CreatedFrom != "" {
+		from, err := ginext.ParseISO8601(q.CreatedFrom)
+		if err != nil || item.CreatedAt.Before(from) {
+			return false
+		}
+	}
+	if q.CreatedTo != "" {
+		to, err := ginext.ParseISO8601(q.CreatedTo)
+		if err != nil || item.CreatedAt.After(to) {
+			return false
+		}
 	}
 	return true
+}
+func containsFold(value, search string) bool {
+	return strings.Contains(strings.ToLower(value), strings.ToLower(search))
 }

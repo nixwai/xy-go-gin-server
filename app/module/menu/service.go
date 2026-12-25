@@ -71,20 +71,16 @@ type Request struct {
 
 // Validate checks menu update input.
 func (r Request) Validate() error {
-	if _, err := parseID(r.ID); err != nil {
-		return err
+	if r.ID == "" {
+		return response.New(response.CodeBadRequest, "菜单 ID 不能为空")
 	}
 	if r.Title != nil {
-		value := strings.TrimSpace(*r.Title)
-		if value == "" || len([]rune(value)) > 128 {
+		if len(*r.Title) == 0 || len([]rune(*r.Title)) > 128 {
 			return response.New(response.CodeBadRequest, "菜单标题长度必须为1到128个字符")
 		}
 	}
 	if r.Order != nil && (*r.Order < 0 || *r.Order > 2147483647) {
 		return response.New(response.CodeBadRequest, "菜单排序不能小于0")
-	}
-	if r.Title == nil && r.Order == nil && r.IsActive == nil {
-		return response.New(response.CodeBadRequest, "至少需要更新一个菜单展示字段")
 	}
 	return nil
 }
@@ -249,7 +245,10 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 	if err := req.Validate(); err != nil {
 		return Response{}, err
 	}
-	id, _ := parseID(req.ID)
+	id, err := parseID(req.ID)
+	if err != nil {
+		return Response{}, notFound()
+	}
 	current, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return Response{}, err
@@ -257,15 +256,22 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 	if current == nil {
 		return Response{}, notFound()
 	}
+	if req.Title == nil && req.Order == nil && req.IsActive == nil {
+		return Response{}, response.New(response.CodeBadRequest, "至少需要更新一个菜单展示字段")
+	}
 	patch := map[string]any{}
+	auditChanges := map[string]any{}
 	if req.Title != nil {
-		patch["title"] = strings.TrimSpace(*req.Title)
+		patch["title"] = *req.Title
+		auditChanges["title"] = *req.Title
 	}
 	if req.Order != nil {
 		patch["order"] = *req.Order
+		auditChanges["order"] = *req.Order
 	}
 	if req.IsActive != nil {
 		patch["is_active"] = *req.IsActive
+		auditChanges["isActive"] = *req.IsActive
 	}
 	item, err := s.repo.Update(ctx, id, patch)
 	if err != nil {
@@ -275,7 +281,7 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 		return Response{}, notFound()
 	}
 	if s.audit != nil {
-		details := map[string]any{"menuKey": current.MenuKey, "changes": patch}
+		details := map[string]any{"menuKey": current.MenuKey, "changes": auditChanges}
 		if err := s.audit.Record(ctx, audit.RecordInput{ActorAdminID: optionalString(actorID), Action: "menu.update", ResourceType: "menu", TargetID: &req.ID, Details: details}); err != nil {
 			return Response{}, err
 		}

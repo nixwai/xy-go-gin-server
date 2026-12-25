@@ -72,7 +72,7 @@ type UserResponse struct {
 	Nickname    *string `json:"nickname"`
 	AvatarURL   *string `json:"avatarUrl"`
 	IsActive    bool    `json:"isActive"`
-	LastLoginAt string  `json:"lastLoginAt,omitempty"`
+	LastLoginAt *string `json:"lastLoginAt"`
 	CreatedAt   string  `json:"createdAt"`
 	UpdatedAt   string  `json:"updatedAt"`
 }

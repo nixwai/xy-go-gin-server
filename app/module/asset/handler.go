@@ -44,12 +44,12 @@ func (h *Handler) GetAllTree(c *gin.Context) (FolderTreeResponse, error) {
 }
 
 // CreateFolder handles folder creation.
-func (h *Handler) CreateFolder(c *gin.Context, request FolderRequest) (FolderResponse, error) {
+func (h *Handler) CreateFolder(c *gin.Context, request CreateFolderRequest) (FolderResponse, error) {
 	return h.service.CreateFolder(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
 // UpdateFolder handles folder renaming.
-func (h *Handler) UpdateFolder(c *gin.Context, request FolderRequest) (FolderResponse, error) {
+func (h *Handler) UpdateFolder(c *gin.Context, request UpdateFolderRequest) (FolderResponse, error) {
 	return h.service.UpdateFolder(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
@@ -89,7 +89,7 @@ func (h *Handler) UploadImages(c *gin.Context) {
 		ginext.Wrap(func(*gin.Context) (any, error) { return nil, uploadServiceUnavailable() })(c)
 		return
 	}
-	files, values, err := h.service.uploads.ParseMultipart(c, "files", h.service.uploads.MaxFiles(), "folderId")
+	files, values, err := h.service.uploads.ParseMultipartPartial(c, "files", "folderId")
 	if err != nil {
 		ginext.Wrap(func(*gin.Context) (any, error) { return nil, err })(c)
 		return
@@ -102,4 +102,6 @@ func (h *Handler) UploadImages(c *gin.Context) {
 	ginext.Wrap(func(*gin.Context) (ImageUploadResult, error) { return result, nil })(c)
 }
 
-func uploadServiceUnavailable() error { return response.New(response.CodeBadRequest, "???????") }
+func uploadServiceUnavailable() error {
+	return response.New(response.CodeInternal, "上传服务未配置")
+}

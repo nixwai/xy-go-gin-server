@@ -23,9 +23,9 @@ type Definition struct {
 
 // Group groups permission records by their registered category.
 type Group struct {
-	Category     string             `json:"category"`
-	CategoryName string             `json:"categoryName"`
-	Permissions  []model.Permission `json:"permissions"`
+	Category     string               `json:"category"`
+	CategoryName string               `json:"categoryName"`
+	Permissions  []PermissionResponse `json:"permissions"`
 }
 
 // AuditRecorder accepts permission state changes.
@@ -140,29 +140,29 @@ func (s *Service) ListAssignableGroups(ctx context.Context) ([]Group, error) {
 }
 
 // SetActive changes a permission's active state and records the operation.
-func (s *Service) SetActive(ctx context.Context, actorID, id string, active bool) (model.Permission, error) {
+func (s *Service) SetActive(ctx context.Context, actorID, id string, active bool) (PermissionResponse, error) {
 	value, err := parseID(id)
 	if err != nil {
-		return model.Permission{}, badRequest("权限 ID 无效")
+		return PermissionResponse{}, notFound("权限")
 	}
 	item, err := s.repository.FindByID(ctx, value)
 	if err != nil {
-		return model.Permission{}, err
+		return PermissionResponse{}, err
 	}
 	if item == nil {
-		return model.Permission{}, notFound("权限")
+		return PermissionResponse{}, notFound("权限")
 	}
 	updated, err := s.repository.SetActive(ctx, value, active)
 	if err != nil {
-		return model.Permission{}, err
+		return PermissionResponse{}, err
 	}
 	if s.audit != nil {
 		target := id
 		if err := s.audit.Record(ctx, audit.RecordInput{ActorAdminID: stringPointer(actorID), Action: activeAction(active), ResourceType: "permission", TargetID: &target}); err != nil {
-			return model.Permission{}, err
+			return PermissionResponse{}, err
 		}
 	}
-	return *updated, nil
+	return toResponse(*updated), nil
 }
 
 // RegisterRoutes installs the four permission catalog endpoints.

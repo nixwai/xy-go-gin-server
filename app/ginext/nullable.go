@@ -33,3 +33,24 @@ func (v NullableString) StringValue() string {
 	}
 	return *v.Value
 }
+
+// NullableInt preserves the distinction between an omitted JSON field and an explicit null.
+type NullableInt struct {
+	Set   bool
+	Value *int
+}
+
+// UnmarshalJSON records field presence and accepts either a JSON integer or null.
+func (v *NullableInt) UnmarshalJSON(data []byte) error {
+	v.Set = true
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		v.Value = nil
+		return nil
+	}
+	var value int
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	v.Value = &value
+	return nil
+}

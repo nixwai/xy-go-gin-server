@@ -38,7 +38,6 @@ var duplicateKeyPattern = regexp.MustCompile(`(?i)\bfor key\s+(?:'([^']+)'|"([^"
 var duplicateKeyLabels = map[string]string{
 	"uk_admin_username":                                   "用户名",
 	"uk_admin_session_token_hash":                         "令牌",
-	"uk_user_session_token_hash":                          "令牌",
 	"uk_admin_role_assignment_admin_id_role_id":           "管理员角色关系",
 	"uk_role_code":                                        "角色编码",
 	"uk_permission_code":                                  "权限编码",
@@ -51,10 +50,15 @@ type Error struct {
 	Code    int
 	Message string
 	Data    any
+	Expose  bool
+	Cause   error
 }
 
 // Error describes the public failure.
 func (e *Error) Error() string { return e.Message }
+
+// Unwrap preserves the underlying cause for controlled error classification.
+func (e *Error) Unwrap() error { return e.Cause }
 
 // New creates a business error reported through the HTTP 200 envelope.
 func New(code int, message string) *Error { return &Error{Code: code, Message: message} }
@@ -78,8 +82,12 @@ func Fail(c *gin.Context, err error) {
 		return
 	}
 	var client *Error
-	if errors.As(err, &client) && client != nil && client.Code != CodeInternal {
-		write(c, http.StatusOK, Envelope{Code: client.Code, Message: client.Message, Data: client.Data})
+	if errors.As(err, &client) && client != nil && (client.Code != CodeInternal || client.Expose) {
+		status := http.StatusOK
+		if client.Code == CodeInternal {
+			status = http.StatusInternalServerError
+		}
+		write(c, status, Envelope{Code: client.Code, Message: client.Message, Data: client.Data})
 		return
 	}
 	slog.ErrorContext(c.Request.Context(), "HTTP request failed", "method", c.Request.Method, "route", c.FullPath(), "error_type", fmt.Sprintf("%T", err))
@@ -109,9 +117,9 @@ func duplicateKeyLabel(err error) (string, bool) {
 		if label, ok := duplicateKeyLabels[key]; ok {
 			return label, true
 		}
-		return "字段", true
+		return "唯一字段", true
 	}
-	return "字段", true
+	return "唯一字段", true
 }
 
 func internal(c *gin.Context) {

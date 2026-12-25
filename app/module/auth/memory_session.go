@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -146,27 +147,33 @@ func (s *MemorySessionStore) DeleteExpiredFamilies(_ context.Context, now, cutof
 		families[key] = append(families[key], item)
 	}
 	deleted := 0
-	for _, items := range families {
-		active := false
-		latest := time.Time{}
-		for _, item := range items {
-			if item.RevokedAt == nil && item.ExpiresAt.After(now) {
-				active = true
+	for _, role := range []string{"admin", "user"} {
+		remaining := limit
+		for key, items := range families {
+			if !strings.HasPrefix(key, role+"\x00") {
+				continue
 			}
-			if item.ExpiresAt.After(latest) {
-				latest = item.ExpiresAt
+			active := false
+			latest := time.Time{}
+			for _, item := range items {
+				if item.RevokedAt == nil && item.ExpiresAt.After(now) {
+					active = true
+				}
+				if item.ExpiresAt.After(latest) {
+					latest = item.ExpiresAt
+				}
 			}
-		}
-		if active || latest.After(cutoff) {
-			continue
-		}
-		for _, item := range items {
-			delete(s.sessions, item.ID)
-			deleted++
-		}
-		limit--
-		if limit == 0 {
-			break
+			if active || latest.After(cutoff) {
+				continue
+			}
+			for _, item := range items {
+				delete(s.sessions, item.ID)
+				deleted++
+			}
+			remaining--
+			if remaining == 0 {
+				break
+			}
 		}
 	}
 	return deleted, nil

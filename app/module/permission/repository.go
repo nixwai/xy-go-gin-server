@@ -55,7 +55,17 @@ func (r *gormRepository) FindByIDs(ctx context.Context, ids []uint64) ([]model.P
 	if err := database.Handle(ctx, r.db).Where("id IN ?", ids).Find(&items).Error; err != nil {
 		return nil, err
 	}
-	return items, nil
+	byID := make(map[uint64]model.Permission, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	result := make([]model.Permission, 0, len(ids))
+	for _, id := range ids {
+		if item, ok := byID[id]; ok {
+			result = append(result, item)
+		}
+	}
+	return result, nil
 }
 
 func (r *gormRepository) Create(ctx context.Context, item *model.Permission) (*model.Permission, error) {

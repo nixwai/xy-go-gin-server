@@ -17,6 +17,12 @@ import (
 
 var categoryPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
+const (
+	imageFormatNotSupported = "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片"
+	imageFormatMismatch     = "图片实际格式与文件类型不一致"
+	uploadFailureReasonText = "图片上传失败，请稍后重试"
+)
+
 // Service validates, processes, stores, and publishes image resources.
 type Service struct {
 	options   Options
@@ -44,11 +50,11 @@ func (s *Service) MaxFiles() int { return s.options.MaxFiles }
 
 // UploadImage processes and stores one image.
 func (s *Service) UploadImage(ctx context.Context, file File, category, keyPrefix string, allowGIF bool) (Image, error) {
-	if err := s.validateFile(file); err != nil {
-		return Image{}, err
-	}
 	normalizedCategory, err := normalizeCategory(category)
 	if err != nil {
+		return Image{}, err
+	}
+	if err := s.validateFile(file); err != nil {
 		return Image{}, err
 	}
 	processed, err := s.processImage(ctx, file, allowGIF)
@@ -243,10 +249,23 @@ func (s *Service) processImage(ctx context.Context, file File, allowGIF bool) (P
 	if err == nil {
 		return processed, nil
 	}
-	if errors.Is(err, ErrLibvipsUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, ErrLibvipsUnavailable) {
+		return ProcessedImage{}, &response.Error{Status: 500, Code: response.CodeInternal, Message: "图片处理服务不可用，请使用带 libvips 的构建", Expose: true, Cause: ErrLibvipsUnavailable}
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return ProcessedImage{}, err
 	}
-	return ProcessedImage{}, response.New(response.CodeBadRequest, "图片处理失败，请检查文件格式")
+	message := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(message, "format does not match"):
+		return ProcessedImage{}, response.New(response.CodeBadRequest, imageFormatMismatch)
+	case strings.Contains(message, "unsupported image mime"):
+		return ProcessedImage{}, response.New(response.CodeBadRequest, imageFormatNotSupported)
+	case strings.Contains(message, "gif images are not allowed"):
+		return ProcessedImage{}, response.New(response.CodeBadRequest, "封面不支持 GIF 图片")
+	default:
+		return ProcessedImage{}, response.New(response.CodeBadRequest, "图片处理失败，请检查文件格式")
+	}
 }
 
 func (s *Service) uploadProcessedImage(ctx context.Context, processed ProcessedImage, category, keyPrefix string) (Image, error) {
@@ -280,11 +299,11 @@ func (s *Service) validateFile(file File) error {
 	if len(file.Buffer) == 0 {
 		return response.New(response.CodeBadRequest, "图片文件不能为空")
 	}
+	if _, ok := inputMIMETypes[file.MIMEType]; !ok {
+		return response.New(response.CodeBadRequest, imageFormatNotSupported)
+	}
 	if file.Size > s.options.MaxFileSize || int64(len(file.Buffer)) > s.options.MaxFileSize {
 		return response.New(response.CodeBadRequest, fmt.Sprintf("图片大小不能超过 %d 字节", s.options.MaxFileSize))
-	}
-	if _, ok := inputMIMETypes[file.MIMEType]; !ok {
-		return response.New(response.CodeBadRequest, "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片")
 	}
 	return nil
 }
@@ -385,11 +404,11 @@ func failureReason(err error) string {
 			return public.Message
 		}
 		switch public.Message {
-		case "图片文件不能为空", "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片", "图片处理失败，请检查文件格式":
+		case "图片文件不能为空", imageFormatNotSupported, imageFormatMismatch, "图片处理失败，请检查文件格式", uploadFailureReasonText:
 			return public.Message
 		}
 	}
-	return "图片上传失败，请稍后重试"
+	return uploadFailureReasonText
 }
 
 func allFailedError(result BatchUploadResult) error {

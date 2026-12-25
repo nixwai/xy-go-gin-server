@@ -1,14 +1,17 @@
 package article
 
 import (
+	"bytes"
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/url"
+	"path"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -35,10 +38,10 @@ var (
 	allowedArticleClasses = map[string]struct{}{
 		"image": {}, "image-inline": {}, "image-style-align-left": {}, "image-style-align-center": {},
 		"image-style-align-right": {}, "image-style-side": {}, "table": {},
-		"ck-list-marker-bold": {}, "ck-list-marker-italic": {},
 	}
-	articlePolicy = buildArticlePolicy()
-	idPattern     = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+	allowedListMarkerClasses = map[string]struct{}{"ck-list-marker-bold": {}, "ck-list-marker-italic": {}}
+	articlePolicy            = buildArticlePolicy()
+	idPattern                = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 )
 
 // ArticleContent is the editable content shared by drafts and versions.
@@ -56,6 +59,7 @@ func buildArticlePolicy() *bluemonday.Policy {
 	policy.AllowAttrs("href").OnElements("a")
 	policy.AllowAttrs("src").OnElements("img")
 	policy.AllowAttrs("alt", "title", "target", "rel", "class", "style", "colspan", "rowspan", "scope", "width", "height", "start", "type", "data-list-item-id", "span").OnElements(allowedArticleTags...)
+	policy.AllowRelativeURLs(true)
 	policy.AllowURLSchemes("http", "https", "mailto", "tel")
 	return policy
 }
@@ -88,7 +92,7 @@ func NormalizeContent(input ArticleContent, imagePrefix string) (ArticleContent,
 		cover = &path
 	}
 
-	body := sanitizeArticleHTML(input.BodyHTML, imagePrefix, false)
+	body := sanitizeArticleHTML(input.BodyHTML, imagePrefix, false, true)
 	if len([]byte(body)) > articleBodyLimit {
 		return ArticleContent{}, response.New(response.CodeBadRequest, "清理后的正文 HTML 不能超过1 MiB")
 	}
@@ -107,7 +111,7 @@ func AssertPublishableContent(content ArticleContent) error {
 	if content.CategoryID == nil {
 		return response.New(response.CodeBadRequest, "请选择文章分类")
 	}
-	if content.CoverURL == nil {
+	if content.CoverURL == nil || *content.CoverURL == "" {
 		return response.New(response.CodeBadRequest, "请上传文章封面")
 	}
 	return nil
@@ -115,11 +119,13 @@ func AssertPublishableContent(content ArticleContent) error {
 
 // PublicHTML converts stored image paths into public URLs for private readers.
 func PublicHTML(body, imagePrefix string) string {
-	return sanitizeArticleHTML(body, imagePrefix, false)
+	return sanitizeArticleHTML(body, imagePrefix, false, false)
 }
 
 // ClientHTML converts stored article markup for anonymous readers.
-func ClientHTML(body, imagePrefix string) string { return sanitizeArticleHTML(body, imagePrefix, true) }
+func ClientHTML(body, imagePrefix string) string {
+	return sanitizeArticleHTML(body, imagePrefix, true, false)
+}
 
 // PublicImageURL converts a stored article image path into a public URL.
 func PublicImageURL(path, imagePrefix string) string {
@@ -133,7 +139,7 @@ func PublicImageURL(path, imagePrefix string) string {
 	return strings.TrimRight(imagePrefix, "/") + "/" + path
 }
 
-func sanitizeArticleHTML(source, imagePrefix string, client bool) string {
+func sanitizeArticleHTML(source, imagePrefix string, client, storage bool) string {
 	safe := articlePolicy.Sanitize(source)
 	fragment, err := html.ParseFragment(strings.NewReader(safe), &html.Node{Type: html.ElementNode, DataAtom: atom.Div, Data: "div"})
 	if err != nil {
@@ -145,7 +151,7 @@ func sanitizeArticleHTML(source, imagePrefix string, client bool) string {
 	}
 	for child := container.FirstChild; child != nil; {
 		next := child.NextSibling
-		walkArticleNode(child, imagePrefix, client)
+		walkArticleNode(child, imagePrefix, client, storage)
 		child = next
 	}
 	var builder strings.Builder
@@ -157,15 +163,25 @@ func sanitizeArticleHTML(source, imagePrefix string, client bool) string {
 	return builder.String()
 }
 
-func walkArticleNode(node *html.Node, imagePrefix string, client bool) {
+func walkArticleNode(node *html.Node, imagePrefix string, client, storage bool) {
 	if node.Type == html.ElementNode {
 		cleanPresentation(node)
 		if node.Data == "img" {
 			if src, ok := attrValue(node, "src"); ok {
-				if storage, valid := toArticleImageStoragePath(src, imagePrefix); valid {
-					setAttr(node, "src", PublicImageURL(storage, imagePrefix))
-				} else if strings.HasPrefix(src, articleImagePath) {
-					setAttr(node, "src", PublicImageURL(src, imagePrefix))
+				if storage {
+					if stored, valid := toArticleImageStoragePath(src, imagePrefix); valid {
+						setAttr(node, "src", stored)
+					} else {
+						removeNode(node)
+						return
+					}
+				} else if strings.HasPrefix(src, articleImagePath) && !strings.ContainsAny(src, "?#") {
+					if cleaned, ok := cleanArticleImagePath(src); ok {
+						setAttr(node, "src", PublicImageURL(cleaned, imagePrefix))
+					} else {
+						removeNode(node)
+						return
+					}
 				} else {
 					removeNode(node)
 					return
@@ -176,12 +192,12 @@ func walkArticleNode(node *html.Node, imagePrefix string, client bool) {
 			}
 		}
 		if node.Data == "a" {
-			cleanLink(node)
+			cleanLink(node, client)
 		}
 	}
 	for child := node.FirstChild; child != nil; {
 		next := child.NextSibling
-		walkArticleNode(child, imagePrefix, client)
+		walkArticleNode(child, imagePrefix, client, storage)
 		child = next
 	}
 	if client && node.Type == html.ElementNode && (node.Data == "figure" || node.Data == "figcaption") {
@@ -196,8 +212,14 @@ func cleanPresentation(node *html.Node) {
 		switch attr.Key {
 		case "class":
 			for _, className := range strings.Fields(attr.Val) {
-				if _, ok := allowedArticleClasses[className]; ok && (node.Data != "li" || strings.HasPrefix(className, "ck-list-marker-")) {
+				if _, ok := allowedArticleClasses[className]; ok {
 					classes = append(classes, className)
+					continue
+				}
+				if node.Data == "li" {
+					if _, ok := allowedListMarkerClasses[className]; ok {
+						classes = append(classes, className)
+					}
 				}
 			}
 		case "style":
@@ -220,7 +242,7 @@ func cleanPresentation(node *html.Node) {
 	}
 }
 
-func cleanLink(node *html.Node) {
+func cleanLink(node *html.Node, client bool) {
 	href, ok := attrValue(node, "href")
 	if !ok || !safeArticleURI(href) {
 		removeAttr(node, "href")
@@ -230,9 +252,10 @@ func cleanLink(node *html.Node) {
 	}
 	removeAttr(node, "rel")
 	node.Attr = append(node.Attr, html.Attribute{Key: "rel", Val: "noopener noreferrer"})
-	if strings.HasPrefix(strings.ToLower(href), "http:") || strings.HasPrefix(strings.ToLower(href), "https:") {
+	target, hasTarget := attrValue(node, "target")
+	if client && (strings.HasPrefix(strings.ToLower(href), "http:") || strings.HasPrefix(strings.ToLower(href), "https:")) {
 		setAttr(node, "target", "_blank")
-	} else {
+	} else if !hasTarget || target != "_blank" {
 		removeAttr(node, "target")
 	}
 }
@@ -243,10 +266,13 @@ func adaptClientNode(node *html.Node) {
 	}
 	replacement := &html.Node{Type: html.ElementNode, DataAtom: atom.Div, Data: "div"}
 	if node.Data == "figcaption" {
+		replacement.DataAtom = atom.P
 		replacement.Data = "p"
-		replacement.Attr = append(replacement.Attr, html.Attribute{Key: "class", Val: "article-image-caption"})
 	}
 	replacement.Attr = append(replacement.Attr, node.Attr...)
+	if node.Data == "figcaption" {
+		appendClass(replacement, "article-image-caption")
+	}
 	for child := node.FirstChild; child != nil; {
 		next := child.NextSibling
 		node.RemoveChild(child)
@@ -255,6 +281,19 @@ func adaptClientNode(node *html.Node) {
 	}
 	node.Parent.InsertBefore(replacement, node)
 	node.Parent.RemoveChild(node)
+}
+
+func appendClass(node *html.Node, className string) {
+	if existing, ok := attrValue(node, "class"); ok {
+		for _, current := range strings.Fields(existing) {
+			if current == className {
+				return
+			}
+		}
+		setAttr(node, "class", strings.TrimSpace(existing+" "+className))
+		return
+	}
+	setAttr(node, "class", className)
 }
 
 func safeTextAlign(style string) string {
@@ -267,22 +306,60 @@ func safeTextAlign(style string) string {
 
 func toArticleImageStoragePath(value, imagePrefix string) (string, bool) {
 	value = strings.TrimSpace(value)
-	if strings.HasPrefix(value, articleImagePath) && !strings.ContainsAny(value, "?#") {
-		return value, true
+	prefix, err := url.Parse(strings.TrimRight(imagePrefix, "/") + "/")
+	if err != nil {
+		return "", false
+	}
+	if prefix.Scheme == "" {
+		if strings.HasPrefix(value, articleImagePath) && !strings.ContainsAny(value, "?#") {
+			return cleanArticleImagePath(value)
+		}
+		return "", false
 	}
 	parsed, err := url.Parse(value)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", false
 	}
-	prefix, err := url.Parse(strings.TrimRight(imagePrefix, "/") + "/")
-	if err != nil || prefix.Host == "" || parsed.Scheme != prefix.Scheme || parsed.Host != prefix.Host {
+	if parsed.Scheme != prefix.Scheme || parsed.Host != prefix.Host {
 		return "", false
 	}
-	prefixPath := strings.TrimSuffix(prefix.Path, "/") + "/"
-	if !strings.HasPrefix(parsed.Path, prefixPath) || len(parsed.Path) == len(prefixPath) {
+	prefixPath, err := url.PathUnescape(prefix.Path)
+	if err != nil {
 		return "", false
 	}
-	return articleImagePath + strings.TrimPrefix(parsed.Path, prefixPath), true
+	prefixPath = strings.TrimSuffix(path.Clean(prefixPath), "/") + "/"
+	cleanPath, ok := cleanURLPath(parsed.Path)
+	if !ok || !strings.HasPrefix(cleanPath, prefixPath) || cleanPath == strings.TrimSuffix(prefixPath, "/") {
+		return "", false
+	}
+	return articleImagePath + strings.TrimPrefix(cleanPath, prefixPath), true
+}
+
+func cleanArticleImagePath(value string) (string, bool) {
+	if strings.ContainsAny(value, "?#") {
+		return "", false
+	}
+	decoded, err := url.PathUnescape(value)
+	if err != nil {
+		return "", false
+	}
+	cleaned := path.Clean(decoded)
+	if !strings.HasPrefix(cleaned, articleImagePath) || cleaned == strings.TrimSuffix(articleImagePath, "/") {
+		return "", false
+	}
+	return cleaned, true
+}
+
+func cleanURLPath(value string) (string, bool) {
+	decoded, err := url.PathUnescape(value)
+	if err != nil {
+		return "", false
+	}
+	cleaned := path.Clean(decoded)
+	if cleaned == "." || cleaned == "/" {
+		return "", false
+	}
+	return cleaned, true
 }
 
 func safeArticleURI(value string) bool {
@@ -324,7 +401,7 @@ func visibleText(source string) string {
 
 func removeInvisible(value string) string {
 	return strings.Map(func(r rune) rune {
-		if r == '\u200b' || r == '\u200c' || r == '\u200d' || r == '\ufeff' {
+		if unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r
@@ -332,21 +409,22 @@ func removeInvisible(value string) string {
 }
 
 func hashContent(content ArticleContent) string {
-	hash := sha1.New()
-	io.WriteString(hash, content.Title)
-	io.WriteString(hash, "\x00")
-	io.WriteString(hash, content.Summary)
-	io.WriteString(hash, "\x00")
+	var category any
 	if content.CategoryID != nil {
-		io.WriteString(hash, fmt.Sprint(*content.CategoryID))
+		category = strconv.FormatUint(*content.CategoryID, 10)
 	}
-	io.WriteString(hash, "\x00")
+	var cover any
 	if content.CoverURL != nil {
-		io.WriteString(hash, *content.CoverURL)
+		cover = *content.CoverURL
 	}
-	io.WriteString(hash, "\x00")
-	io.WriteString(hash, content.BodyHTML)
-	return hex.EncodeToString(hash.Sum(nil))
+	payload := []any{content.Title, content.Summary, category, cover, content.BodyHTML}
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(payload)
+	raw := bytes.TrimSuffix(buffer.Bytes(), []byte{'\n'})
+	digest := sha1.Sum(raw)
+	return hex.EncodeToString(digest[:])
 }
 
 func attrValue(node *html.Node, key string) (string, bool) {

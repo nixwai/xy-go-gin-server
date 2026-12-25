@@ -188,6 +188,9 @@ func (s *Service) AdminLogin(ctx context.Context, username, ciphertext string) (
 	if err != nil {
 		return TokenResponse{}, response.New(response.CodeBadRequest, "密码解密失败")
 	}
+	if err := validateLoginPassword(password); err != nil {
+		return TokenResponse{}, err
+	}
 	if s.admins == nil {
 		return TokenResponse{}, errors.New("管理员服务未配置")
 	}
@@ -204,7 +207,7 @@ func (s *Service) AdminLogin(ctx context.Context, username, ciphertext string) (
 // DevelopmentLogin creates an unbound test user only in the development environment.
 func (s *Service) DevelopmentLogin(ctx context.Context, nickname string) (TokenResponse, error) {
 	if s.nodeEnv != "development" {
-		return TokenResponse{}, &response.Error{Status: 404, Code: response.CodeNotFound, Message: "请求的资源不存在"}
+		return TokenResponse{}, response.New(response.CodeNotFound, "接口不存在")
 	}
 	if s.users == nil {
 		return TokenResponse{}, errors.New("用户服务未配置")
@@ -434,7 +437,7 @@ func (s *Service) parseAccessToken(value string) (*accessClaims, error) {
 		}
 		return s.jwtSecret, nil
 	}, options...)
-	if err != nil || token == nil || !token.Valid || claims.TokenType != "access" || (claims.Role != middleware.Admin && claims.Role != middleware.User) || claims.Subject == "" || claims.IssuedAt == nil {
+	if err != nil || token == nil || !token.Valid || token.Header["typ"] != "JWT" || claims.TokenType != "access" || (claims.Role != middleware.Admin && claims.Role != middleware.User) || claims.Subject == "" || claims.IssuedAt == nil {
 		return nil, errors.New("JWT 无效")
 	}
 	return claims, nil
@@ -493,3 +496,26 @@ func normalizedText(value, fallback string) *string {
 }
 func normalizedPointer(value string) *string { return normalizedText(value, "") }
 func timePointer(value time.Time) *time.Time { return &value }
+
+func validateLoginPassword(password string) error {
+	length := len([]rune(password))
+	if length < 8 {
+		return response.New(response.CodeBadRequest, "密码长度不能少于8个字符")
+	}
+	if length > 72 {
+		return response.New(response.CodeBadRequest, "密码长度不能超过72个字符")
+	}
+	hasLetter, hasDigit := false, false
+	for _, char := range password {
+		if char >= 'A' && char <= 'Z' || char >= 'a' && char <= 'z' {
+			hasLetter = true
+		}
+		if char >= '0' && char <= '9' {
+			hasDigit = true
+		}
+	}
+	if !hasLetter || !hasDigit {
+		return response.New(response.CodeBadRequest, "密码必须同时包含字母和数字")
+	}
+	return nil
+}

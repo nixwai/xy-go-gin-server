@@ -28,9 +28,9 @@ type RefreshRequest struct {
 
 // WechatLoginRequest contains a WeChat login code and optional profile fields.
 type WechatLoginRequest struct {
-	Code      string `json:"code"`
-	Nickname  string `json:"nickname"`
-	AvatarURL string `json:"avatarUrl"`
+	Code      string  `json:"code"`
+	Nickname  string  `json:"nickname"`
+	AvatarURL *string `json:"avatarUrl"`
 }
 
 // DevelopmentLoginRequest contains an optional development nickname.
@@ -69,9 +69,16 @@ func Register(router gin.IRouter, service *Service) {
 		if err := input.Validate(); err != nil {
 			return TokenResponse{}, err
 		}
-		return service.WechatLogin(c.Request.Context(), input.Code, input.Nickname, input.AvatarURL)
+		avatarURL := ""
+		if input.AvatarURL != nil {
+			avatarURL = *input.AvatarURL
+		}
+		return service.WechatLogin(c.Request.Context(), input.Code, input.Nickname, avatarURL)
 	}))
 	group.POST("/dev/login", ginext.WrapJSON(func(c *gin.Context, input DevelopmentLoginRequest) (TokenResponse, error) {
+		if err := input.Validate(); err != nil {
+			return TokenResponse{}, err
+		}
 		return service.DevelopmentLogin(c.Request.Context(), input.Nickname)
 	}))
 	group.POST("/user/refresh", ginext.WrapJSON(func(c *gin.Context, input RefreshRequest) (TokenResponse, error) {
@@ -90,7 +97,7 @@ func Register(router gin.IRouter, service *Service) {
 
 // Validate checks the administrator login boundary.
 func (r AdminLoginRequest) Validate() error {
-	username := strings.TrimSpace(r.Username)
+	username := r.Username
 	if len(username) < 3 || len(username) > 64 {
 		return response.New(response.CodeBadRequest, "用户名格式不正确")
 	}
@@ -118,17 +125,25 @@ func (r RefreshRequest) Validate() error {
 
 // Validate checks WeChat login input and safe optional URLs.
 func (r WechatLoginRequest) Validate() error {
-	if strings.TrimSpace(r.Code) == "" || len(r.Code) > 256 {
+	if r.Code == "" || len(r.Code) > 256 {
 		return response.New(response.CodeBadRequest, "微信登录凭证无效")
 	}
-	if len([]rune(r.Nickname)) > 128 || len(r.AvatarURL) > 512 {
+	if len([]rune(r.Nickname)) > 128 || (r.AvatarURL != nil && len([]rune(*r.AvatarURL)) > 512) {
 		return response.New(response.CodeBadRequest, "微信登录参数错误")
 	}
-	if r.AvatarURL != "" {
-		value, err := url.Parse(r.AvatarURL)
-		if err != nil || (value.Scheme != "http" && value.Scheme != "https") || value.Host == "" {
+	if r.AvatarURL != nil {
+		value, err := url.Parse(*r.AvatarURL)
+		if err != nil || strings.TrimSpace(*r.AvatarURL) != *r.AvatarURL || (value.Scheme != "http" && value.Scheme != "https") || value.Host == "" {
 			return response.New(response.CodeBadRequest, "头像地址必须是合法的 HTTP(S) URL")
 		}
+	}
+	return nil
+}
+
+// Validate checks optional development nickname length.
+func (r DevelopmentLoginRequest) Validate() error {
+	if len([]rune(r.Nickname)) > 128 {
+		return response.New(response.CodeBadRequest, "昵称不能超过128个字符")
 	}
 	return nil
 }

@@ -47,13 +47,6 @@ func NewHTTPWechatProvider(options WechatOptions) (*HTTPWechatProvider, error) {
 	return &HTTPWechatProvider{appID: options.AppID, appSecret: options.AppSecret, endpoint: options.Endpoint, client: options.Client, timeout: options.Timeout}, nil
 }
 
-type wechatSessionResponse struct {
-	OpenID  string `json:"openid"`
-	UnionID string `json:"unionid"`
-	ErrCode int    `json:"errcode"`
-	ErrMsg  string `json:"errmsg"`
-}
-
 // ExchangeCode exchanges one login code and does not expose session_key to callers.
 func (p *HTTPWechatProvider) ExchangeCode(ctx context.Context, code string) (WechatIdentity, error) {
 	if p == nil || p.client == nil {
@@ -78,12 +71,39 @@ func (p *HTTPWechatProvider) ExchangeCode(ctx context.Context, code string) (Wec
 	if result.StatusCode < 200 || result.StatusCode >= 300 {
 		return WechatIdentity{}, errors.New("微信登录服务暂不可用")
 	}
-	var payload wechatSessionResponse
-	if err := json.NewDecoder(result.Body).Decode(&payload); err != nil {
+	var decoded any
+	if err := json.NewDecoder(result.Body).Decode(&decoded); err != nil {
 		return WechatIdentity{}, errors.New("微信登录服务返回数据无效")
 	}
-	if payload.ErrCode != 0 || payload.OpenID == "" {
+	payload, ok := decoded.(map[string]any)
+	if !ok {
 		return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
 	}
-	return WechatIdentity{OpenID: payload.OpenID, UnionID: payload.UnionID}, nil
+	openID, ok := wechatStringField(payload, "openid")
+	if !ok {
+		return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+	}
+	unionID, ok := wechatStringField(payload, "unionid")
+	if !ok {
+		return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+	}
+	if value, exists := payload["errcode"]; exists {
+		code, valid := value.(float64)
+		if !valid || code != 0 {
+			return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+		}
+	}
+	if openID == "" {
+		return WechatIdentity{}, errors.New("微信登录服务返回数据无效")
+	}
+	return WechatIdentity{OpenID: openID, UnionID: unionID}, nil
+}
+
+func wechatStringField(payload map[string]any, key string) (string, bool) {
+	value, exists := payload[key]
+	if !exists {
+		return "", true
+	}
+	text, ok := value.(string)
+	return text, ok
 }

@@ -68,7 +68,17 @@ func (r *gormRepositoryLocal) FindByIDs(ctx context.Context, ids []uint64) ([]mo
 	if err := r.fillPermissionIDs(ctx, items); err != nil {
 		return nil, err
 	}
-	return items, nil
+	byID := make(map[uint64]model.Role, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	result := make([]model.Role, 0, len(ids))
+	for _, id := range ids {
+		if item, ok := byID[id]; ok {
+			result = append(result, item)
+		}
+	}
+	return result, nil
 }
 func (r *gormRepositoryLocal) FindByCode(ctx context.Context, code string) (*model.Role, error) {
 	var item model.Role
@@ -109,12 +119,15 @@ func (r *gormRepositoryLocal) SoftDelete(ctx context.Context, id uint64) error {
 	})
 }
 func (r *gormRepositoryLocal) BindPermissions(ctx context.Context, roleID uint64, permissionIDs []uint64) error {
-	for _, id := range permissionIDs {
-		if err := database.Handle(ctx, r.db).Create(&model.RolePermissionAssignment{RoleID: roleID, PermissionID: id}).Error; err != nil {
-			return err
+	return database.Transaction(ctx, r.db, func(txctx context.Context) error {
+		db := database.Handle(txctx, r.db)
+		for _, id := range permissionIDs {
+			if err := db.Create(&model.RolePermissionAssignment{RoleID: roleID, PermissionID: id}).Error; err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 func (r *gormRepositoryLocal) UnbindPermissions(ctx context.Context, roleID uint64, permissionIDs []uint64) error {
 	return database.Handle(ctx, r.db).Where("role_id = ? AND permission_id IN ?", roleID, permissionIDs).Delete(&model.RolePermissionAssignment{}).Error
@@ -128,7 +141,7 @@ func (r *gormRepositoryLocal) fillPermissionIDs(ctx context.Context, items []mod
 		ids = append(ids, item.ID)
 	}
 	var relations []model.RolePermissionAssignment
-	if err := database.Handle(ctx, r.db).Where("role_id IN ?", ids).Order("role_id ASC").Order("permission_id ASC").Find(&relations).Error; err != nil {
+	if err := database.Handle(ctx, r.db).Where("role_id IN ?", ids).Order("id ASC").Find(&relations).Error; err != nil {
 		return err
 	}
 	byRole := make(map[uint64][]uint64)
@@ -291,7 +304,6 @@ func (r *MemoryRepositoryLocal) BindPermissions(_ context.Context, roleID uint64
 		item.PermissionIDs = append(item.PermissionIDs, id)
 		existing[id] = struct{}{}
 	}
-	sort.Slice(item.PermissionIDs, func(i, j int) bool { return item.PermissionIDs[i] < item.PermissionIDs[j] })
 	item.UpdatedAt = time.Now().UTC()
 	r.items[roleID] = item
 	return nil

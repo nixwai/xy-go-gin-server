@@ -34,11 +34,11 @@ func RegisterRoutes(router gin.IRouter, service *Service, authorization Authoriz
 	}))
 	router.POST("/admin/create", guard(rootAccess), ginext.WrapJSON(func(c *gin.Context, input CreateRequest) (PublicAdmin, error) {
 		actor := middleware.Current(c)
-		password, err := service.decryptPassword(input.Password)
+		password, err := service.decryptRequiredPassword(input.Password, "密码")
 		if err != nil {
 			return PublicAdmin{}, err
 		}
-		current, err := service.decryptPassword(input.CurrentPassword)
+		current, err := service.decryptOptionalPassword(input.CurrentPassword, "当前密码")
 		if err != nil {
 			return PublicAdmin{}, err
 		}
@@ -46,11 +46,11 @@ func RegisterRoutes(router gin.IRouter, service *Service, authorization Authoriz
 	}))
 	router.POST("/admin/update", guard(rootAccess), ginext.WrapJSON(func(c *gin.Context, input UpdateRequest) (PublicAdmin, error) {
 		actor := middleware.Current(c)
-		password, err := service.decryptPassword(input.Password)
+		password, err := service.decryptOptionalPassword(input.Password, "密码")
 		if err != nil {
 			return PublicAdmin{}, err
 		}
-		current, err := service.decryptPassword(input.CurrentPassword)
+		current, err := service.decryptOptionalPassword(input.CurrentPassword, "当前密码")
 		if err != nil {
 			return PublicAdmin{}, err
 		}
@@ -58,11 +58,11 @@ func RegisterRoutes(router gin.IRouter, service *Service, authorization Authoriz
 	}))
 	router.POST("/admin/reset-password", guard(rootAccess), ginext.WrapJSON(func(c *gin.Context, input ResetPasswordRequest) (PublicAdmin, error) {
 		actor := middleware.Current(c)
-		password, err := service.decryptPassword(input.Password)
+		password, err := service.decryptRequiredPassword(input.Password, "密码")
 		if err != nil {
 			return PublicAdmin{}, err
 		}
-		current, err := service.decryptPassword(input.CurrentPassword)
+		current, err := service.decryptRequiredPassword(input.CurrentPassword, "当前密码")
 		if err != nil {
 			return PublicAdmin{}, err
 		}
@@ -70,7 +70,7 @@ func RegisterRoutes(router gin.IRouter, service *Service, authorization Authoriz
 	}))
 	router.POST("/admin/soft-delete", guard(rootAccess), ginext.WrapJSON(func(c *gin.Context, input SoftDeleteRequest) (any, error) {
 		actor := middleware.Current(c)
-		current, err := service.decryptPassword(input.CurrentPassword)
+		current, err := service.decryptOptionalPassword(input.CurrentPassword, "当前密码")
 		if err != nil {
 			return nil, err
 		}

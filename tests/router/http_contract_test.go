@@ -1,17 +1,26 @@
 package router_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	mysqlDriver "github.com/go-sql-driver/mysql"
+	"github.com/nixwai/xy-go-gin-server/app/config"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
+	"github.com/nixwai/xy-go-gin-server/app/module/article"
+	"github.com/nixwai/xy-go-gin-server/app/module/asset"
+	"github.com/nixwai/xy-go-gin-server/app/module/audit"
+	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
@@ -42,6 +51,151 @@ func TestErrorEnvelopeAndStatus(t *testing.T) {
 				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestQueryBindingRejectsInvalidRequiredFiltersAndAllowsOptionalEmptyFilters(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/audit", ginext.WrapQuery(func(_ *gin.Context, query audit.ListQuery) (string, error) {
+		return query.ActorAdminID, nil
+	}))
+	r.GET("/articles", ginext.WrapQuery(func(_ *gin.Context, query article.ArticleQuery) (string, error) {
+		return query.CategoryID, nil
+	}))
+	r.GET("/pages", ginext.WrapQuery(func(_ *gin.Context, query struct {
+		Page int `form:"page"`
+	}) (int, error) {
+		return query.Page, nil
+	}))
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/audit?actorAdminId=", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":0`) {
+		t.Fatalf("optional empty audit filter was rejected: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	for _, path := range []string{"/articles?categoryId=", "/articles?categoryId=01", "/pages?page=1.5", "/pages?page=0", "/pages?pageSize=101", "/audit?createdFrom=", "/audit?createdTo=", "/audit?createdFrom=not-a-date"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":40001`) {
+			t.Fatalf("invalid query %s was accepted: status=%d body=%s", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestParseISO8601AcceptsNestCompatibleDateForms(t *testing.T) {
+	for _, value := range []string{
+		"2025-01-02",
+		"2025-01-02T03:04",
+		"2025-01-02 03:04:05",
+		"2025-01-02T03:04:05.123Z",
+		"2025-01-02T03:04:05.123+08:00",
+		"2025-01-02T03:04:05.123+0800",
+	} {
+		if _, err := ginext.ParseISO8601(value); err != nil {
+			t.Fatalf("ParseISO8601(%q): %v", value, err)
+		}
+	}
+	dateOnly, err := ginext.ParseISO8601("2025-01-02")
+	if err != nil || dateOnly.Location() != time.UTC || dateOnly.Hour() != 0 {
+		t.Fatalf("date-only parse = %v, %v", dateOnly, err)
+	}
+	if _, err := ginext.ParseISO8601(" 2025-01-02 "); err == nil {
+		t.Fatal("surrounding whitespace must not be accepted")
+	}
+}
+
+func TestPublicArticleHeadCacheAndRouterSecurityHeaders(t *testing.T) {
+	t.Chdir(t.TempDir())
+	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/article/public/detail?id=1", nil)
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Body.String(), `"code":40400`) {
+		t.Fatalf("public detail GET status=%d cache=%q body=%s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodHead, "/api/article/public/detail?id=1", nil)
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "no-store" || rec.Body.Len() != 0 {
+		t.Fatalf("public detail HEAD status=%d cache=%q bodyLen=%d", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.Len())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodHead, "/api/health", nil)
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.Len() != 0 || rec.Header().Get("Content-Length") == "" {
+		t.Fatalf("health HEAD status=%d bodyLen=%d contentLength=%q", rec.Code, rec.Body.Len(), rec.Header().Get("Content-Length"))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	req.Header.Set("Origin", "http://allowed.test")
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Access-Control-Allow-Origin") != "http://allowed.test" || rec.Header().Get("Access-Control-Allow-Credentials") != "true" || rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("X-Frame-Options") != "SAMEORIGIN" || rec.Header().Get("X-Request-ID") == "" {
+		t.Fatalf("health GET status=%d headers=%v", rec.Code, rec.Header())
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodOptions, "/api/health", nil)
+	req.Header.Set("Origin", "http://allowed.test")
+	req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Methods") != "GET,HEAD,PUT,PATCH,POST,DELETE" || rec.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type" {
+		t.Fatalf("health OPTIONS status=%d headers=%v", rec.Code, rec.Header())
+	}
+}
+
+func TestDevelopmentDocsReturnJSON(t *testing.T) {
+	t.Chdir(t.TempDir())
+	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/docs-json", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("docs JSON status=%d contentType=%q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	var document map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &document); err != nil || document["openapi"] == nil {
+		t.Fatalf("docs JSON body invalid: %v %s", err, rec.Body.String())
+	}
+}
+
+func TestDuplicateKeyAndPanicUseUnifiedEnvelope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(middleware.Recovery())
+	r.GET("/duplicate-known", ginext.Wrap(func(*gin.Context) (any, error) {
+		return nil, &mysqlDriver.MySQLError{Number: 1062, Message: "Duplicate entry 'admin' for key 'uk_admin_username'"}
+	}))
+	r.GET("/duplicate-unknown", ginext.Wrap(func(*gin.Context) (any, error) {
+		return nil, &mysqlDriver.MySQLError{Number: 1062, Message: "Duplicate entry 'x' for key 'uk_unknown'"}
+	}))
+	r.GET("/panic", func(*gin.Context) { panic("boom") })
+
+	for _, test := range []struct {
+		path, message string
+		status, code  int
+	}{
+		{"/duplicate-known", "用户名已存在", http.StatusOK, 40900},
+		{"/duplicate-unknown", "唯一字段已存在", http.StatusOK, 40900},
+		{"/panic", "服务器内部错误", http.StatusInternalServerError, 50000},
+	} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, test.path, nil))
+		var envelope struct {
+			Code    int             `json:"code"`
+			Message string          `json:"message"`
+			Data    json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+			t.Fatalf("%s invalid JSON: %v body=%s", test.path, err, rec.Body.String())
+		}
+		if rec.Code != test.status || envelope.Code != test.code || envelope.Message != test.message || string(envelope.Data) != "null" {
+			t.Fatalf("%s status=%d envelope=%+v body=%s", test.path, rec.Code, envelope, rec.Body.String())
+		}
 	}
 }
 
@@ -86,5 +240,93 @@ func TestGuardSeparatesIdentityAndPermissionErrors(t *testing.T) {
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"code":`+test.code) {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestMultipartUploadLimitsUseNestTransportErrors(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service, err := upload.NewService(upload.Options{MaxFileSize: 4, MaxFiles: 3, MemoryBudget: 8}, upload.NewMemoryStorage(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	allow := func(middleware.Access) gin.HandlerFunc { return func(c *gin.Context) { c.Next() } }
+	upload.RegisterRoutes(r, service, allow)
+	asset.RegisterRoutes(r.Group(""), asset.NewHandler(asset.NewService(asset.Dependencies{Uploads: service})), allow)
+	article.RegisterRoutes(r.Group(""), article.NewHandler(article.NewService(nil, nil, nil, nil), service.ParseMultipart), allow)
+
+	cases := []struct {
+		name    string
+		path    string
+		field   string
+		files   [][]byte
+		fields  map[string]string
+		message string
+	}{
+		{"single file size", "/upload/image", "file", [][]byte{[]byte("12345")}, nil, "请求内容过大"},
+		{"batch file count", "/upload/batch-images", "files", [][]byte{[]byte("1"), []byte("2"), []byte("3"), []byte("4")}, nil, "请求参数错误"},
+		{"asset file size", "/asset/image/upload", "files", [][]byte{[]byte("12345")}, map[string]string{"folderId": "1"}, "请求内容过大"},
+		{"asset total size", "/asset/image/upload", "files", [][]byte{[]byte("123"), []byte("456"), []byte("789")}, map[string]string{"folderId": "1"}, "本次上传文件总大小不能超过 8 字节"},
+		{"empty category", "/upload/image", "file", [][]byte{[]byte("1234")}, map[string]string{"category": ""}, "分类只能包含字母、数字、下划线和短横线; 请求参数错误"},
+		{"invalid category", "/upload/image", "file", [][]byte{[]byte("1234")}, map[string]string{"category": "bad!"}, "分类只能包含字母、数字、下划线和短横线"},
+		{"long category", "/upload/image", "file", [][]byte{[]byte("1234")}, map[string]string{"category": strings.Repeat("a", 65)}, "请求参数错误"},
+		{"article unexpected field", "/article/image/upload", "file", [][]byte{[]byte("1234")}, map[string]string{"unexpected": "x"}, "请求参数错误"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			for key, value := range test.fields {
+				if err := writer.WriteField(key, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for index, data := range test.files {
+				part, err := writer.CreateFormFile(test.field, "image"+strconv.Itoa(index)+".png")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := part.Write(data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, test.path, &body)
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			var envelope struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusOK || envelope.Code != response.CodeBadRequest || envelope.Message != test.message {
+				t.Fatalf("status=%d envelope=%+v body=%s", rec.Code, envelope, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestEveryBusinessGETRouteHasEquivalentHEAD(t *testing.T) {
+	t.Chdir(t.TempDir())
+	engine := newLocalStorageRouter(t, "test", config.OSSConfig{})
+	checked := 0
+	for _, route := range engine.Routes() {
+		if route.Method != http.MethodGet || !strings.HasPrefix(route.Path, "/api/") {
+			continue
+		}
+		checked++
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, route.Path, nil))
+		if rec.Code != http.StatusOK || rec.Body.Len() != 0 || rec.Header().Get("Content-Length") == "" {
+			t.Fatalf("HEAD %s status=%d bodyLen=%d contentLength=%q", route.Path, rec.Code, rec.Body.Len(), rec.Header().Get("Content-Length"))
+		}
+	}
+	if checked != 29 {
+		t.Fatalf("checked %d GET business routes, want 29", checked)
 	}
 }

@@ -1,6 +1,7 @@
 package role
 
 import (
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 	"regexp"
@@ -63,8 +64,7 @@ func validateCode(value string) error {
 	return nil
 }
 func validateName(value string) error {
-	value = strings.TrimSpace(value)
-	if value == "" || len([]rune(value)) > 128 {
+	if len(value) == 0 || len([]rune(value)) > 128 {
 		return badRequest("角色名称长度必须为1到128个字符")
 	}
 	return nil
@@ -82,5 +82,10 @@ func toResponse(item model.Role) Response {
 	for _, id := range item.PermissionIDs {
 		ids = append(ids, strconv.FormatUint(id, 10))
 	}
-	return Response{ID: strconv.FormatUint(item.ID, 10), Code: item.Code, Name: item.Name, Description: item.Description, IsActive: item.IsActive, IsSystem: item.IsSystem, IsProtected: item.IsProtected, PermissionIDs: ids, CreatedAt: item.CreatedAt.UTC().Format("2006-01-02T15:04:05.000Z"), UpdatedAt: item.UpdatedAt.UTC().Format("2006-01-02T15:04:05.000Z")}
+	var deletedAt *string
+	if item.DeletedAt != nil {
+		value := ginext.Time(*item.DeletedAt)
+		deletedAt = &value
+	}
+	return Response{ID: strconv.FormatUint(item.ID, 10), Code: item.Code, Name: item.Name, Description: item.Description, IsActive: item.IsActive, IsSystem: item.IsSystem, IsProtected: item.IsProtected, DeletedAt: deletedAt, PermissionIDs: ids}
 }

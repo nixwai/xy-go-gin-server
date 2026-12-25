@@ -2,8 +2,10 @@ package admin
 
 import (
 	"context"
+	"encoding/base64"
 	"regexp"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
 )
@@ -68,6 +70,14 @@ type ListQuery struct {
 	Username string `form:"username" json:"username"`
 	IsActive *bool  `form:"isActive" json:"isActive"`
 	IsRoot   *bool  `form:"isRoot" json:"isRoot"`
+}
+
+// Validate checks administrator list filter lengths.
+func (q ListQuery) Validate() error {
+	if len([]rune(q.ID)) > 64 || len([]rune(q.Username)) > 64 {
+		return badRequest("管理员查询参数过长")
+	}
+	return nil
 }
 
 // CreateInput contains administrator creation data after password transport decryption.
@@ -156,6 +166,7 @@ type Repository interface {
 	ListNonRootIDs(context.Context) ([]uint64, error)
 	BindRole(context.Context, uint64, uint64) error
 	UnbindRole(context.Context, uint64, uint64) error
+	Transaction(context.Context, func(context.Context, Repository) error) error
 }
 
 // Service manages administrator accounts and their role assignments.
@@ -171,20 +182,20 @@ type AuthorizationReader interface {
 
 // CreateRequest is the transport request for administrator creation.
 type CreateRequest struct {
-	Username        string `json:"username" binding:"required"`
-	Password        string `json:"password" binding:"required"`
-	IsRoot          bool   `json:"isRoot"`
-	CurrentPassword string `json:"currentPassword"`
+	Username        string                `json:"username" binding:"required"`
+	Password        string                `json:"password" binding:"required"`
+	IsRoot          bool                  `json:"isRoot"`
+	CurrentPassword ginext.NullableString `json:"currentPassword"`
 }
 
 // UpdateRequest is the transport request for administrator updates.
 type UpdateRequest struct {
-	ID              string  `json:"id" binding:"required"`
-	Username        *string `json:"username"`
-	Password        string  `json:"password"`
-	IsActive        *bool   `json:"isActive"`
-	IsRoot          *bool   `json:"isRoot"`
-	CurrentPassword string  `json:"currentPassword"`
+	ID              string                `json:"id" binding:"required"`
+	Username        *string               `json:"username"`
+	Password        ginext.NullableString `json:"password"`
+	IsActive        *bool                 `json:"isActive"`
+	IsRoot          *bool                 `json:"isRoot"`
+	CurrentPassword ginext.NullableString `json:"currentPassword"`
 }
 
 // ResetPasswordRequest is the transport request for administrator password resets.
@@ -196,12 +207,92 @@ type ResetPasswordRequest struct {
 
 // SoftDeleteRequest is the transport request for administrator deletion.
 type SoftDeleteRequest struct {
-	ID              string `json:"id" binding:"required"`
-	CurrentPassword string `json:"currentPassword" binding:"required"`
+	ID              string                `json:"id" binding:"required"`
+	CurrentPassword ginext.NullableString `json:"currentPassword"`
 }
 
 // RoleBindingRequest is the transport request for administrator-role changes.
 type RoleBindingRequest struct {
-	AdminID string `json:"adminId" binding:"required"`
-	RoleID  string `json:"roleId" binding:"required"`
+	AdminID string `json:"adminId"`
+	RoleID  string `json:"roleId"`
+}
+
+// Validate checks administrator creation input.
+func (r CreateRequest) Validate() error {
+	if err := validateUsername(r.Username); err != nil {
+		return err
+	}
+	if r.Password == "" {
+		return badRequest("密码不能为空")
+	}
+	if err := validateEncodedPassword(r.Password, "密码密文必须是 Base64 字符串"); err != nil {
+		return err
+	}
+	return validateOptionalEncodedPassword(r.CurrentPassword, "当前密码密文必须是 Base64 字符串")
+}
+
+// Validate checks administrator update input.
+func (r UpdateRequest) Validate() error {
+	if r.ID == "" {
+		return badRequest("ID 不能为空")
+	}
+	if r.Username != nil {
+		if err := validateUsername(*r.Username); err != nil {
+			return err
+		}
+	}
+	if err := validateOptionalEncodedPassword(r.Password, "密码密文必须是 Base64 字符串"); err != nil {
+		return err
+	}
+	return validateOptionalEncodedPassword(r.CurrentPassword, "当前密码密文必须是 Base64 字符串")
+}
+
+// Validate checks password reset input.
+func (r ResetPasswordRequest) Validate() error {
+	if r.ID == "" {
+		return badRequest("ID 不能为空")
+	}
+	if r.Password == "" || r.CurrentPassword == "" {
+		return badRequest("密码不能为空")
+	}
+	if err := validateEncodedPassword(r.Password, "密码密文必须是 Base64 字符串"); err != nil {
+		return err
+	}
+	return validateEncodedPassword(r.CurrentPassword, "当前密码密文必须是 Base64 字符串")
+}
+
+// Validate checks soft-delete input; currentPassword is optional at the DTO boundary.
+func (r SoftDeleteRequest) Validate() error {
+	if r.ID == "" {
+		return badRequest("ID 不能为空")
+	}
+	return validateOptionalEncodedPassword(r.CurrentPassword, "当前密码密文必须是 Base64 字符串")
+}
+
+// Validate checks role binding input.
+func (r RoleBindingRequest) Validate() error {
+	if r.AdminID == "" || r.RoleID == "" {
+		return badRequest("管理员 ID 和角色 ID 不能为空")
+	}
+	return nil
+}
+
+func validateEncodedPassword(value, message string) error {
+	if value == "" {
+		return badRequest(message)
+	}
+	if len(value) > 512 {
+		return badRequest("密码密文过长")
+	}
+	if _, err := base64.StdEncoding.DecodeString(value); err != nil {
+		return badRequest(message)
+	}
+	return nil
+}
+
+func validateOptionalEncodedPassword(value ginext.NullableString, message string) error {
+	if !value.Set || value.Value == nil {
+		return nil
+	}
+	return validateEncodedPassword(*value.Value, message)
 }

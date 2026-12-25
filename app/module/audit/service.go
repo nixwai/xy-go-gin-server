@@ -42,8 +42,8 @@ type ListQuery struct {
 	Action       string `form:"action" json:"action"`
 	ResourceType string `form:"resourceType" json:"resourceType"`
 	Succeeded    *bool  `form:"succeeded" json:"succeeded"`
-	CreatedFrom  string `form:"createdFrom" json:"createdFrom"`
-	CreatedTo    string `form:"createdTo" json:"createdTo"`
+	CreatedFrom  string `form:"createdFrom" query:"nonempty" json:"createdFrom"`
+	CreatedTo    string `form:"createdTo" query:"nonempty" json:"createdTo"`
 }
 
 // Validate checks the audit list query boundary.
@@ -63,9 +63,6 @@ func (q ListQuery) Validate() error {
 		if _, err := ginext.ParseISO8601(q.CreatedTo); err != nil {
 			return response.New(response.CodeBadRequest, "时间必须为字符串，格式应为 ISO 时间")
 		}
-	}
-	if err := ginext.AssertDateRange(q.CreatedFrom, q.CreatedTo); err != nil {
-		return response.New(response.CodeBadRequest, "开始时间不能晚于结束时间")
 	}
 	return nil
 }
@@ -451,7 +448,7 @@ func encodeCursor(value Cursor) string {
 	payload, _ := json.Marshal(struct {
 		CreatedAt string `json:"createdAt"`
 		ID        string `json:"id"`
-	}{CreatedAt: value.CreatedAt.UTC().Format(time.RFC3339Nano), ID: strconv.FormatUint(value.ID, 10)})
+	}{CreatedAt: ginext.Time(value.CreatedAt), ID: strconv.FormatUint(value.ID, 10)})
 	return base64.RawURLEncoding.EncodeToString(payload)
 }
 

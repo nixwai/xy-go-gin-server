@@ -100,6 +100,7 @@ func Query(c *gin.Context, dst any) error {
 		return errors.New("invalid query target")
 	}
 	fields := taggedFields(typ.Elem(), "form")
+	nonEmptyFields := taggedNonEmptyFields(typ.Elem())
 	var unknown []string
 	for key, values := range c.Request.URL.Query() {
 		field, ok := fields[key]
@@ -118,6 +119,9 @@ func Query(c *gin.Context, dst any) error {
 	query := c.Request.URL.Query()
 	for key, values := range query {
 		field := fields[key]
+		if _, required := nonEmptyFields[key]; required && len(values) == 1 && strings.TrimSpace(values[0]) == "" {
+			return badRequest()
+		}
 		if indirect(field).Kind() == reflect.Bool {
 			if len(values) != 1 || (values[0] != "true" && values[0] != "false") {
 				return badRequest()
@@ -134,10 +138,53 @@ func Query(c *gin.Context, dst any) error {
 			}
 		}
 	}
-	if err := binding.MapFormWithTag(dst, query, "form"); err != nil {
+	mappedQuery := make(map[string][]string, len(query))
+	for key, values := range query {
+		if (key == "page" || key == "pageSize" || key == "limit") && len(values) == 1 {
+			value, err := parseIntegerQuery(values[0])
+			if err != nil {
+				return badRequest()
+			}
+			mappedQuery[key] = []string{strconv.Itoa(value)}
+			continue
+		}
+		mappedQuery[key] = values
+	}
+	if err := binding.MapFormWithTag(dst, mappedQuery, "form"); err != nil {
 		return badRequest()
 	}
 	return validate(dst)
+}
+
+func taggedNonEmptyFields(typ reflect.Type) map[string]struct{} {
+	fields := make(map[string]struct{})
+	typ = indirect(typ)
+	if typ.Kind() != reflect.Struct {
+		return fields
+	}
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		formName := strings.SplitN(field.Tag.Get("form"), ",", 2)[0]
+		if formName == "-" {
+			continue
+		}
+		if formName == "" && field.Anonymous && indirect(field.Type).Kind() == reflect.Struct {
+			for name := range taggedNonEmptyFields(field.Type) {
+				fields[name] = struct{}{}
+			}
+			continue
+		}
+		if formName == "" {
+			formName = field.Name
+		}
+		if strings.Contains(field.Tag.Get("query"), "nonempty") {
+			fields[formName] = struct{}{}
+		}
+	}
+	return fields
 }
 
 func validate(dst any) error {

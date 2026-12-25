@@ -2,14 +2,23 @@ package article
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
 // Submit turns a private draft into a pending review version.
 func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmitRequest) (map[string]any, error) {
+	if err := input.Validate(); err != nil {
+		return nil, err
+	}
+	revision, err := input.RevisionValue()
+	if err != nil {
+		return nil, err
+	}
 	owner, err := parseID(actorID)
 	if err != nil {
 		return nil, err
@@ -40,9 +49,15 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 			return e
 		}
 		if draft == nil {
+			if existing, e := store.FindVersionByDraft(txctx, draftID, owner); e != nil {
+				return e
+			} else if existing != nil {
+				result = submissionResult(existing)
+				return nil
+			}
 			return notFound("草稿不存在或无权访问")
 		}
-		if e = assertRevision(*draft, input.Revision); e != nil {
+		if e = assertRevision(*draft, revision); e != nil {
 			return e
 		}
 		var articleItem *model.Article
@@ -54,7 +69,10 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 			if articleItem == nil {
 				return notFound("文章不存在")
 			}
-			if e = assertVersion(articleItem.CurrentVersionID, input.ExpectedCurrentVersionID); e != nil {
+			if e = assertVersion(articleItem.CurrentVersionID, uintPtrString(draft.BaseVersionID)); e != nil {
+				return e
+			}
+			if e = assertVersion(articleItem.CurrentVersionID, input.ExpectedCurrentVersionID.Value); e != nil {
 				return e
 			}
 			pending, e := store.HasPendingVersion(txctx, articleItem.ID)
@@ -64,7 +82,7 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 			if pending {
 				return reviewPending()
 			}
-		} else if input.ExpectedCurrentVersionID != nil {
+		} else if draft.BaseVersionID != nil || input.ExpectedCurrentVersionID.Value != nil {
 			return versionConflict()
 		}
 		content := ArticleContent{Title: draft.Title, Summary: draft.Summary, CategoryID: draft.CategoryID, CoverURL: draft.CoverURL, BodyHTML: draft.BodyHTML}
@@ -93,8 +111,8 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 		now := time.Now().UTC()
 		version := &model.ArticleVersion{ArticleID: articleItem.ID, Version: versionNumber, Title: content.Title, Summary: content.Summary, CategoryID: *content.CategoryID, CoverURL: deref(content.CoverURL), BodyHTML: content.BodyHTML, BaseVersionID: articleItem.CurrentVersionID, SourceVersionID: draft.SourceVersionID, SubmittedFromDraftID: draft.ID, SubmittedBy: owner, SubmittedByName: actorName, SubmittedAt: now, Status: model.ArticleVersionPending}
 		if e = store.CreateVersion(txctx, version); e != nil {
-			if isDuplicate(e) {
-				return versionConflict()
+			if isDuplicate(e) || errors.Is(e, errVersionConflict) {
+				return responseConflict(response.CodeConflict, "文章版本已存在")
 			}
 			return e
 		}
@@ -109,6 +127,9 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 
 // Publish approves a pending version and makes it the current online version.
 func (s *Service) Publish(ctx context.Context, actorID string, input ReviewActionRequest) (map[string]any, error) {
+	if err := input.Validate(); err != nil {
+		return nil, err
+	}
 	actorName, err := s.resolveName(ctx, actorID)
 	if err != nil {
 		return nil, err
@@ -144,7 +165,7 @@ func (s *Service) Publish(ctx context.Context, actorID string, input ReviewActio
 		if e = assertVersion(articleItem.CurrentVersionID, uintPtrString(version.BaseVersionID)); e != nil {
 			return e
 		}
-		if e = assertVersion(articleItem.CurrentVersionID, input.ExpectedCurrentVersionID); e != nil {
+		if e = assertVersion(articleItem.CurrentVersionID, input.ExpectedCurrentVersionID.Value); e != nil {
 			return e
 		}
 		if _, ok, e := s.category(txctx, version.CategoryID, true); e != nil {
@@ -173,6 +194,9 @@ func (s *Service) Publish(ctx context.Context, actorID string, input ReviewActio
 
 // Reject marks a pending version rejected and restores an editable draft.
 func (s *Service) Reject(ctx context.Context, actorID string, input ReviewRejectRequest) (map[string]any, error) {
+	if err := input.Validate(); err != nil {
+		return nil, err
+	}
 	actorName, err := s.resolveName(ctx, actorID)
 	if err != nil {
 		return nil, err
@@ -181,7 +205,7 @@ func (s *Service) Reject(ctx context.Context, actorID string, input ReviewReject
 	if err != nil {
 		return nil, err
 	}
-	reason, err := normalizeReason(input.Reason)
+	reason, err := normalizeReason(input.Reason.Value)
 	if err != nil {
 		return nil, err
 	}
@@ -208,18 +232,27 @@ func (s *Service) Reject(ctx context.Context, actorID string, input ReviewReject
 		if e = assertVersion(articleItem.CurrentVersionID, uintPtrString(version.BaseVersionID)); e != nil {
 			return e
 		}
-		if e = assertVersion(articleItem.CurrentVersionID, input.ExpectedCurrentVersionID); e != nil {
+		if e = assertVersion(articleItem.CurrentVersionID, input.ExpectedCurrentVersionID.Value); e != nil {
 			return e
 		}
 		now := time.Now().UTC()
 		if e = store.UpdateVersion(txctx, version.ID, map[string]any{"status": model.ArticleVersionRejected, "rejected_by": actorIDNumber, "rejected_by_name": actorName, "rejected_at": now, "reject_reason": reason}); e != nil {
 			return e
 		}
-		categoryID := version.CategoryID
+		var categoryID *uint64
+		if _, ok, e := s.category(txctx, version.CategoryID, false); e != nil {
+			return e
+		} else if ok {
+			value := version.CategoryID
+			categoryID = &value
+		}
 		cover := version.CoverURL
-		content := ArticleContent{Title: version.Title, Summary: version.Summary, CategoryID: &categoryID, CoverURL: &cover, BodyHTML: version.BodyHTML}
-		draft := &model.ArticleDraft{ArticleID: &version.ArticleID, OwnerID: version.SubmittedBy, Title: content.Title, Summary: content.Summary, CategoryID: &categoryID, CoverURL: &cover, BodyHTML: content.BodyHTML, SourceVersionID: &version.ID, BaseVersionID: articleItem.CurrentVersionID, Revision: 1, ContentSHA1: hashContent(content), CreatedAt: now, UpdatedAt: now}
+		content := ArticleContent{Title: version.Title, Summary: version.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: version.BodyHTML}
+		draft := &model.ArticleDraft{ArticleID: &version.ArticleID, OwnerID: version.SubmittedBy, Title: content.Title, Summary: content.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: content.BodyHTML, SourceVersionID: &version.ID, BaseVersionID: articleItem.CurrentVersionID, Revision: 1, ContentSHA1: hashContent(content), CreatedAt: now, UpdatedAt: now}
 		if e = store.CreateDraft(txctx, draft); e != nil {
+			if isDuplicate(e) || errors.Is(e, errDraftConflict) {
+				return responseConflict(response.CodeConflict, "文章草稿已存在")
+			}
 			return e
 		}
 		result = map[string]any{"versionId": strconv.FormatUint(version.ID, 10), "status": model.ArticleVersionRejected, "draftId": strconv.FormatUint(draft.ID, 10)}
@@ -229,6 +262,6 @@ func (s *Service) Reject(ctx context.Context, actorID string, input ReviewReject
 }
 
 // VersionForReview returns a review version with article state.
-func (s *Service) ReviewVersion(ctx context.Context, versionValue string) (ArticleContentResponse, error) {
+func (s *Service) ReviewVersion(ctx context.Context, versionValue string) (ReviewDetailResponse, error) {
 	return s.ReviewDetail(ctx, versionValue)
 }

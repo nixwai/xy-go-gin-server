@@ -134,3 +134,16 @@ func TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag(t *testing.T) 
 		t.Fatalf("expected libvips error, got %v", err)
 	}
 }
+
+func TestUploadImageChecksFormatBeforeFileSize(t *testing.T) {
+	service := newService(t, &storage{})
+	_, err := service.UploadImage(context.Background(), upload.File{
+		OriginalName: "unsupported.bmp",
+		MIMEType:     "image/bmp",
+		Buffer:       make([]byte, 2048),
+		Size:         2048,
+	}, "asset", "", true)
+	if err == nil || !strings.Contains(err.Error(), "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片") {
+		t.Fatalf("expected format error before size error, got %v", err)
+	}
+}

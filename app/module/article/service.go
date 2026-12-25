@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	mysqlDriver "github.com/go-sql-driver/mysql"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/response"
@@ -27,7 +28,14 @@ type Service struct {
 
 // List returns administrator article summaries.
 func (s *Service) List(ctx context.Context, query ArticleQuery) (Page[ArticleSummaryResponse], error) {
-	query.PageQuery, _ = query.PageQuery.normalized()
+	if err := query.Validate(); err != nil {
+		return Page[ArticleSummaryResponse]{}, err
+	}
+	var err error
+	query.PageQuery, err = query.PageQuery.normalized()
+	if err != nil {
+		return Page[ArticleSummaryResponse]{}, err
+	}
 	items, total, err := s.store.ListArticles(ctx, query)
 	if err != nil {
 		return Page[ArticleSummaryResponse]{}, err
@@ -105,16 +113,22 @@ func (s *Service) Content(ctx context.Context, idValue, versionValue string) (Ar
 
 // Versions returns immutable version summaries for an article.
 func (s *Service) Versions(ctx context.Context, query VersionQuery) (Page[ArticleVersionSummaryResponse], error) {
+	if err := query.Validate(); err != nil {
+		return Page[ArticleVersionSummaryResponse]{}, err
+	}
 	id, err := parseID(query.ArticleID)
 	if err != nil {
 		return Page[ArticleVersionSummaryResponse]{}, err
 	}
-	query.PageQuery, _ = query.PageQuery.normalized()
+	query.PageQuery, err = query.PageQuery.normalized()
+	if err != nil {
+		return Page[ArticleVersionSummaryResponse]{}, err
+	}
 	item, err := s.store.FindArticle(ctx, id, false)
 	if err != nil {
 		return Page[ArticleVersionSummaryResponse]{}, err
 	}
-	if item == nil {
+	if item == nil || item.CurrentVersionID == nil {
 		return Page[ArticleVersionSummaryResponse]{}, notFound("文章不存在")
 	}
 	versions, total, err := s.store.ListVersions(ctx, id, query.PageQuery)
@@ -130,7 +144,14 @@ func (s *Service) Versions(ctx context.Context, query VersionQuery) (Page[Articl
 
 // ReviewList returns pending review versions with current article state.
 func (s *Service) ReviewList(ctx context.Context, query ReviewQuery) (Page[ReviewListItemResponse], error) {
-	query.PageQuery, _ = query.PageQuery.normalized()
+	if err := query.Validate(); err != nil {
+		return Page[ReviewListItemResponse]{}, err
+	}
+	var err error
+	query.PageQuery, err = query.PageQuery.normalized()
+	if err != nil {
+		return Page[ReviewListItemResponse]{}, err
+	}
 	items, total, err := s.store.ListReviewVersions(ctx, query)
 	if err != nil {
 		return Page[ReviewListItemResponse]{}, err
@@ -156,43 +177,47 @@ func (s *Service) ReviewList(ctx context.Context, query ReviewQuery) (Page[Revie
 			currentVersion = articleItem.Version
 			isNew = articleItem.CurrentVersionID == nil
 		}
-		result = append(result, ReviewListItemResponse{ID: strconv.FormatUint(item.ID, 10), ArticleID: strconv.FormatUint(item.ArticleID, 10), VersionID: strconv.FormatUint(item.ID, 10), Version: item.Version, Title: item.Title, CategoryID: strconv.FormatUint(item.CategoryID, 10), CategoryName: name, CoverURL: PublicImageURL(item.CoverURL, s.imagePrefix()), Status: item.Status, SubmittedBy: strconv.FormatUint(item.SubmittedBy, 10), SubmittedByName: item.SubmittedByName, SubmittedAt: ginext.Time(item.SubmittedAt), CurrentVersionID: current, CurrentVersion: currentVersion, IsNewArticle: isNew})
+		result = append(result, ReviewListItemResponse{ArticleID: strconv.FormatUint(item.ArticleID, 10), VersionID: strconv.FormatUint(item.ID, 10), Version: item.Version, Title: item.Title, CategoryID: strconv.FormatUint(item.CategoryID, 10), CategoryName: name, CoverURL: PublicImageURL(item.CoverURL, s.imagePrefix()), Status: item.Status, SubmittedBy: strconv.FormatUint(item.SubmittedBy, 10), SubmittedByName: item.SubmittedByName, SubmittedAt: ginext.Time(item.SubmittedAt), CurrentVersionID: current, CurrentVersion: currentVersion, IsNewArticle: isNew})
 	}
 	return makePage(result, total, query.Page, query.PageSize), nil
 }
 
 // ReviewDetail returns a full review version preview.
-func (s *Service) ReviewDetail(ctx context.Context, versionValue string) (ArticleContentResponse, error) {
+func (s *Service) ReviewDetail(ctx context.Context, versionValue string) (ReviewDetailResponse, error) {
 	versionID, err := parseID(versionValue)
 	if err != nil {
-		return ArticleContentResponse{}, err
+		return ReviewDetailResponse{}, err
 	}
 	version, err := s.store.FindVersionByID(ctx, versionID, false)
 	if err != nil {
-		return ArticleContentResponse{}, err
+		return ReviewDetailResponse{}, err
 	}
 	if version == nil {
-		return ArticleContentResponse{}, notFound("文章版本不存在")
+		return ReviewDetailResponse{}, notFound("文章版本不存在")
 	}
 	articleItem, err := s.store.FindArticle(ctx, version.ArticleID, false)
 	if err != nil {
-		return ArticleContentResponse{}, err
+		return ReviewDetailResponse{}, err
 	}
 	if articleItem == nil {
-		return ArticleContentResponse{}, notFound("文章不存在")
+		return ReviewDetailResponse{}, notFound("文章不存在")
 	}
 	name, ok, err := s.category(ctx, version.CategoryID, false)
 	if err != nil {
-		return ArticleContentResponse{}, err
+		return ReviewDetailResponse{}, err
 	}
 	if !ok {
 		name = "分类已删除"
 	}
-	return s.contentResponse(*version, *articleItem, name), nil
+	content := s.contentResponse(*version, *articleItem, name)
+	return ReviewDetailResponse{ArticleContentResponse: content, CurrentVersionID: uintPtrString(articleItem.CurrentVersionID), CurrentVersion: articleItem.Version, IsNewArticle: articleItem.CurrentVersionID == nil}, nil
 }
 
 // Status changes an article online state without creating a version.
 func (s *Service) Status(ctx context.Context, actorID string, input StatusRequest) (ArticleSummaryResponse, error) {
+	if err := input.Validate(); err != nil {
+		return ArticleSummaryResponse{}, err
+	}
 	actorName, err := s.resolveName(ctx, actorID)
 	if err != nil {
 		return ArticleSummaryResponse{}, err
@@ -212,11 +237,11 @@ func (s *Service) Status(ctx context.Context, actorID string, input StatusReques
 			return notFound("文章不存在")
 		}
 		now := time.Now().UTC()
-		changes := map[string]any{"is_online": input.IsOnline, "online_changed_by": actorIDNumber, "online_changed_by_name": actorName, "online_changed_at": now}
+		changes := map[string]any{"is_online": *input.IsOnline, "online_changed_by": actorIDNumber, "online_changed_by_name": actorName, "online_changed_at": now}
 		if e = store.UpdateArticle(txctx, id, changes); e != nil {
 			return e
 		}
-		item.IsOnline = input.IsOnline
+		item.IsOnline = *input.IsOnline
 		item.OnlineChangedBy = &actorIDNumber
 		item.OnlineChangedByName = &actorName
 		item.OnlineChangedAt = &now
@@ -232,7 +257,11 @@ func (s *Service) Status(ctx context.Context, actorID string, input StatusReques
 
 // PublicList returns anonymous cards for online articles.
 func (s *Service) PublicList(ctx context.Context, query PageQuery) (Page[PublicArticleCard], error) {
-	query, _ = query.normalized()
+	var err error
+	query, err = query.normalized()
+	if err != nil {
+		return Page[PublicArticleCard]{}, err
+	}
 	items, total, err := s.store.ListPublicArticles(ctx, query)
 	if err != nil {
 		return Page[PublicArticleCard]{}, err
@@ -366,16 +395,11 @@ func (s *Service) publicDraft(ctx context.Context, item model.ArticleDraft) Draf
 			name = value
 		}
 	}
-	return DraftResponse{ID: strconv.FormatUint(item.ID, 10), ArticleID: uintPtrString(item.ArticleID), SourceVersionID: uintPtrString(item.SourceVersionID), BaseVersionID: uintPtrString(item.BaseVersionID), Revision: item.Revision, Title: item.Title, Summary: item.Summary, CategoryID: uintPtrString(item.CategoryID), CategoryName: optionalString(name), CoverURL: optionalStringMap(item.CoverURL, s.imagePrefix()), BodyHTML: PublicHTML(item.BodyHTML, s.imagePrefix()), CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt), RejectReason: reject}
+	summary := s.draftSummaryResponse(item, name)
+	return DraftResponse{DraftSummaryResponse: summary, Summary: item.Summary, CoverURL: optionalStringMap(item.CoverURL, s.imagePrefix()), BodyHTML: PublicHTML(item.BodyHTML, s.imagePrefix()), RejectReason: reject}
 }
-func (s *Service) draftResponse(item model.ArticleDraft, name string, full bool) DraftResponse {
-	result := DraftResponse{ID: strconv.FormatUint(item.ID, 10), ArticleID: uintPtrString(item.ArticleID), SourceVersionID: uintPtrString(item.SourceVersionID), BaseVersionID: uintPtrString(item.BaseVersionID), Revision: item.Revision, Title: item.Title, CategoryID: uintPtrString(item.CategoryID), CategoryName: optionalString(name), CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}
-	if full {
-		result.Summary = item.Summary
-		result.CoverURL = optionalStringMap(item.CoverURL, s.imagePrefix())
-		result.BodyHTML = PublicHTML(item.BodyHTML, s.imagePrefix())
-	}
-	return result
+func (s *Service) draftSummaryResponse(item model.ArticleDraft, name string) DraftSummaryResponse {
+	return DraftSummaryResponse{ID: strconv.FormatUint(item.ID, 10), ArticleID: uintPtrString(item.ArticleID), SourceVersionID: uintPtrString(item.SourceVersionID), BaseVersionID: uintPtrString(item.BaseVersionID), Revision: item.Revision, Title: item.Title, CategoryID: uintPtrString(item.CategoryID), CategoryName: optionalString(name), CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}
 }
 func (s *Service) articleSummary(item model.Article, name string) ArticleSummaryResponse {
 	return ArticleSummaryResponse{ID: strconv.FormatUint(item.ID, 10), Title: item.Title, CategoryID: strconv.FormatUint(item.CategoryID, 10), CategoryName: defaultCategory(name), CoverURL: PublicImageURL(item.CoverURL, s.imagePrefix()), CurrentVersionID: uintValueString(item.CurrentVersionID), Version: item.Version, IsOnline: item.IsOnline, ReadCount: item.ReadCount, CreatedBy: strconv.FormatUint(item.CreatedBy, 10), CreatedByName: item.CreatedByName, CreatedAt: ginext.Time(item.CreatedAt), PublishedBy: uintValueString(item.PublishedBy), PublishedByName: stringValue(item.PublishedByName), PublishedAt: timeValue(item.PublishedAt), OnlineChangedBy: uintValueString(item.OnlineChangedBy), OnlineChangedByName: stringValue(item.OnlineChangedByName), OnlineChangedAt: timeValue(item.OnlineChangedAt)}
@@ -387,15 +411,19 @@ func versionSummary(item model.ArticleVersion) ArticleVersionSummaryResponse {
 	return ArticleVersionSummaryResponse{ID: strconv.FormatUint(item.ID, 10), ArticleID: strconv.FormatUint(item.ArticleID, 10), Version: item.Version, Title: item.Title, SourceVersionID: uintPtrString(item.SourceVersionID), Status: item.Status, SubmittedBy: strconv.FormatUint(item.SubmittedBy, 10), SubmittedByName: item.SubmittedByName, SubmittedAt: ginext.Time(item.SubmittedAt), PublishedBy: uintPtrString(item.PublishedBy), PublishedByName: item.PublishedByName, PublishedAt: timePtrString(item.PublishedAt), RejectedBy: uintPtrString(item.RejectedBy), RejectedByName: item.RejectedByName, RejectedAt: timePtrString(item.RejectedAt), RejectReason: item.RejectReason}
 }
 func makePage[T any](items []T, total int64, pageNumber, pageSize int) Page[T] {
-	return Page[T]{Items: items, Total: total, Page: pageNumber, PageSize: pageSize, TotalPages: int((total + int64(pageSize) - 1) / int64(pageSize)), HasNextPage: int64(pageNumber*pageSize) < total, HasPreviousPage: pageNumber > 1}
+	totalPages := 0
+	if total > 0 {
+		totalPages = int((total + int64(pageSize) - 1) / int64(pageSize))
+	}
+	return Page[T]{Items: items, Total: total, Page: pageNumber, PageSize: pageSize, TotalPages: totalPages, HasNextPage: pageNumber < totalPages, HasPreviousPage: pageNumber > 1 && total > 0}
 }
 func parseID(value string) (uint64, error) {
-	if value == "" {
-		return 0, badRequest("记录 ID 必须为正整数")
+	if !idPattern.MatchString(value) {
+		return 0, badRequest("记录 ID 必须为正整数字符串")
 	}
 	id, err := strconv.ParseUint(value, 10, 64)
 	if err != nil || id == 0 {
-		return 0, badRequest("记录 ID 必须为正整数")
+		return 0, badRequest("记录 ID 必须为正整数字符串")
 	}
 	return id, nil
 }
@@ -528,13 +556,18 @@ func isDuplicate(err error) bool {
 	if err == nil {
 		return false
 	}
-	type duplicate interface{ Number() uint16 }
-	var d duplicate
-	return errors.As(err, &d) && d.Number() == 1062
+	var mysqlErr *mysqlDriver.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062
 }
 func mapDraftUpdateError(err error) error {
 	if errors.Is(err, errRevisionMismatch) {
 		return responseConflict(response.CodeDraftRevisionConflict, "草稿已在其他页面修改，请重新加载后重试")
+	}
+	if errors.Is(err, errBlankDraftConflict) {
+		return responseConflict(response.CodeConflict, "空白草稿已存在")
+	}
+	if isDuplicate(err) {
+		return responseConflict(response.CodeConflict, "空白草稿已存在")
 	}
 	return err
 }

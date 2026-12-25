@@ -21,7 +21,10 @@ import (
 
 const imageUploadMaxBytes int64 = 30 * 1024 * 1024
 
-var weakProductionSecretPattern = regexp.MustCompile(`(?i)replace-with|change-me|test-only|example|default-secret`)
+var (
+	weakProductionSecretPattern = regexp.MustCompile(`(?i)replace-with|change-me|test-only|example|default-secret`)
+	durationPattern             = regexp.MustCompile(`^([0-9]+)([smhd])$`)
+)
 
 // Config contains the runtime settings used by the HTTP service.
 type Config struct {
@@ -96,16 +99,17 @@ func Load() (Config, error) { return LoadFrom(".", environmentMap(os.Environ()))
 // LoadFrom builds configuration without changing the caller's environment.
 func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 	values := map[string]string{}
-	envName := strings.TrimSpace(runtime["NODE_ENV"])
-	if envName == "" {
-		envName = "development"
+	runtimeEnv, runtimeHasEnv := runtime["NODE_ENV"]
+	loadEnvName := runtimeEnv
+	if loadEnvName == "" {
+		loadEnvName = "development"
 	}
-	if !isSupportedEnvironment(envName) {
-		return Config{}, fmt.Errorf("不支持的运行环境：%s", envName)
+	if !isSupportedEnvironment(loadEnvName) {
+		return Config{}, fmt.Errorf("不支持的运行环境：%s", loadEnvName)
 	}
-	if envName != "production" {
+	if loadEnvName != "production" {
 		names := []string{".env"}
-		if envName == "test" {
+		if loadEnvName == "test" {
 			names = []string{".env.test"}
 		} else {
 			names = []string{".env", ".env.development"}
@@ -113,7 +117,7 @@ func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 		for _, name := range names {
 			loadEnvFile(values, filepath.Join(cwd, name))
 		}
-		if envName == "test" {
+		if loadEnvName == "test" {
 			loadEnvFile(values, filepath.Join(cwd, ".env.test.local"))
 		} else {
 			loadEnvFile(values, filepath.Join(cwd, ".env.development.local"))
@@ -122,13 +126,11 @@ func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 	for key, value := range runtime {
 		values[key] = value
 	}
-	if runtimeName := strings.TrimSpace(runtime["NODE_ENV"]); runtimeName != "" {
-		envName = runtimeName
-	} else if fileEnv := strings.TrimSpace(values["NODE_ENV"]); fileEnv != "" {
+	envName := "development"
+	if runtimeHasEnv {
+		envName = runtimeEnv
+	} else if fileEnv, ok := values["NODE_ENV"]; ok {
 		envName = fileEnv
-	}
-	if envName == "" {
-		envName = "development"
 	}
 	if !isSupportedEnvironment(envName) {
 		return Config{}, fmt.Errorf("不支持的运行环境：%s", envName)
@@ -286,6 +288,12 @@ func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 		return Config{}, err
 	}
 
+	if strings.TrimSpace(cfg.App.GlobalPrefix) == "" {
+		return Config{}, errors.New("app.globalPrefix 不能为空")
+	}
+	if strings.TrimSpace(cfg.Swagger.Path) == "" {
+		return Config{}, errors.New("swagger.path 不能为空")
+	}
 	if cfg.Database.Enabled && (strings.TrimSpace(cfg.Database.Host) == "" || strings.TrimSpace(cfg.Database.Username) == "" || strings.TrimSpace(cfg.Database.Password) == "" || strings.TrimSpace(cfg.Database.Database) == "") {
 		return Config{}, errors.New("启用数据库时必须提供完整连接配置")
 	}
@@ -396,7 +404,7 @@ func int64Value(m map[string]string, key string, def, min, max int64) (int64, er
 	return value, nil
 }
 func parseBool(raw string) (bool, error) {
-	switch strings.TrimSpace(raw) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "true":
 		return true, nil
 	case "false":
@@ -425,21 +433,28 @@ func durationValue(m map[string]string, key, def string) (time.Duration, error) 
 		value = raw
 	}
 	value = strings.TrimSpace(value)
-	if value == "" {
+	match := durationPattern.FindStringSubmatch(value)
+	if match == nil {
 		return 0, fmt.Errorf("%s 配置无效", key)
 	}
-	if strings.HasSuffix(value, "d") {
-		days, err := strconv.ParseInt(strings.TrimSuffix(value, "d"), 10, 64)
-		if err != nil || days <= 0 {
-			return 0, fmt.Errorf("%s 配置无效", key)
-		}
-		return time.Duration(days) * 24 * time.Hour, nil
-	}
-	parsed, err := time.ParseDuration(value)
-	if err != nil || parsed <= 0 {
+	amount, err := strconv.ParseInt(match[1], 10, 64)
+	if err != nil || amount <= 0 {
 		return 0, fmt.Errorf("%s 配置无效", key)
 	}
-	return parsed, nil
+	multiplier := time.Second
+	switch match[2] {
+	case "m":
+		multiplier = time.Minute
+	case "h":
+		multiplier = time.Hour
+	case "d":
+		multiplier = 24 * time.Hour
+	}
+	const maxDuration = time.Duration(1<<63 - 1)
+	if amount > int64(maxDuration/multiplier) {
+		return 0, fmt.Errorf("%s 配置无效", key)
+	}
+	return time.Duration(amount) * multiplier, nil
 }
 func originsValue(raw string, provided bool, defaults []string) ([]string, error) {
 	parts := defaults

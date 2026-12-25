@@ -3,6 +3,7 @@ package user_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,6 +61,16 @@ func TestUserServiceProfileListUpdateAndAudit(t *testing.T) {
 	}
 	if created.ID != 1 {
 		t.Fatalf("created=%+v", created)
+	}
+}
+
+func TestUserInvalidIDReturnsNotFound(t *testing.T) {
+	service := user.NewService(nil, nil)
+	nickname := "用户"
+	_, err := service.UpdateUser(context.Background(), "1", user.UpdateRequest{ID: "abc", Nickname: user.OptionalString{Set: true, Value: &nickname}})
+	var public *response.Error
+	if !errors.As(err, &public) || public.Code != response.CodeNotFound {
+		t.Fatalf("expected not-found business error, got %v", err)
 	}
 }
 

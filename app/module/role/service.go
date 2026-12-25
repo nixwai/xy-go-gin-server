@@ -44,14 +44,35 @@ type CreateInput struct {
 type UpdateInput struct {
 	ID          string
 	Name        *string
-	Description *string
+	Description ginext.NullableString
 	IsActive    *bool
 }
 
 // BindingInput contains a role and permission ID list.
 type BindingInput struct {
-	RoleID        string   `json:"roleId" binding:"required"`
-	PermissionIDs []string `json:"permissionIds" binding:"required"`
+	RoleID        string   `json:"roleId"`
+	PermissionIDs []string `json:"permissionIds"`
+}
+
+// Validate checks role binding request requirements and duplicate IDs.
+func (r BindingInput) Validate() error {
+	if r.RoleID == "" {
+		return badRequestLocal("角色 ID 不能为空")
+	}
+	if len(r.PermissionIDs) == 0 {
+		return badRequestLocal("权限 ID 列表不能为空")
+	}
+	seen := map[string]struct{}{}
+	for _, id := range r.PermissionIDs {
+		if id == "" {
+			return badRequestLocal("权限 ID 不能为空")
+		}
+		if _, exists := seen[id]; exists {
+			return badRequestLocal("权限 ID 列表不能包含重复项")
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
 }
 
 // Response is the public role representation.
@@ -63,9 +84,16 @@ type Response struct {
 	IsActive      bool     `json:"isActive"`
 	IsSystem      bool     `json:"isSystem"`
 	IsProtected   bool     `json:"isProtected"`
+	DeletedAt     *string  `json:"deletedAt"`
 	PermissionIDs []string `json:"permissionIds"`
-	CreatedAt     string   `json:"createdAt"`
-	UpdatedAt     string   `json:"updatedAt"`
+}
+
+// Validate checks role list query lengths.
+func (q ListQuery) Validate() error {
+	if len([]rune(q.Code)) > 64 || len([]rune(q.Name)) > 128 {
+		return badRequestLocal("角色查询参数过长")
+	}
+	return nil
 }
 
 // Page is a page of public roles.
@@ -114,7 +142,9 @@ func NewServiceWithRepository(repository Repository, permissions PermissionLooku
 
 // ListRoles returns a public role page.
 func (s *Service) ListRoles(ctx context.Context, query ListQuery) (Page, error) {
-	normalizeLocal(&query)
+	if err := normalizeLocal(&query); err != nil {
+		return Page{}, err
+	}
 	items, total, err := s.repository.List(ctx, query)
 	if err != nil {
 		return Page{}, err
@@ -154,6 +184,9 @@ func (s *Service) CreateRole(ctx context.Context, actorID string, input CreateIn
 	if err := validateNameLocal(input.Name); err != nil {
 		return Response{}, err
 	}
+	if input.Description != nil && len([]rune(*input.Description)) > 255 {
+		return Response{}, badRequestLocal("角色描述不能超过255个字符")
+	}
 	item, err := s.repository.Create(ctx, &model.Role{Code: input.Code, Name: input.Name, Description: input.Description, IsActive: true})
 	if err != nil {
 		return Response{}, err
@@ -168,7 +201,7 @@ func (s *Service) CreateRole(ctx context.Context, actorID string, input CreateIn
 func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateInput) (Response, error) {
 	id, err := parseIDLocal(input.ID)
 	if err != nil {
-		return Response{}, badRequestLocal("角色 ID 无效")
+		return Response{}, notFoundLocal("角色")
 	}
 	if input.Name != nil {
 		if err := validateNameLocal(*input.Name); err != nil {
@@ -179,14 +212,14 @@ func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateIn
 	if input.Name != nil {
 		changes["name"] = *input.Name
 	}
-	if input.Description != nil {
-		changes["description"] = *input.Description
+	if input.Description.Set {
+		if input.Description.Value != nil && len([]rune(*input.Description.Value)) > 255 {
+			return Response{}, badRequestLocal("角色描述不能超过255个字符")
+		}
+		changes["description"] = input.Description.Value
 	}
 	if input.IsActive != nil {
 		changes["is_active"] = *input.IsActive
-	}
-	if len(changes) == 0 {
-		return Response{}, badRequestLocal("至少需要更新一个角色字段")
 	}
 	item, err := s.repository.Update(ctx, id, changes)
 	if err != nil {
@@ -202,7 +235,7 @@ func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateIn
 func (s *Service) SoftDeleteRole(ctx context.Context, actorID, id string) error {
 	value, err := parseIDLocal(id)
 	if err != nil {
-		return badRequestLocal("角色 ID 无效")
+		return notFoundLocal("角色")
 	}
 	if item, findErr := s.repository.FindByID(ctx, value); findErr != nil {
 		return findErr
@@ -219,7 +252,7 @@ func (s *Service) SoftDeleteRole(ctx context.Context, actorID, id string) error 
 func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, permissionIDs []string) error {
 	value, err := parseIDLocal(roleID)
 	if err != nil {
-		return badRequestLocal("角色 ID 无效")
+		return notFoundLocal("角色")
 	}
 	role, err := s.repository.FindByID(ctx, value)
 	if err != nil {
@@ -230,7 +263,7 @@ func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, p
 	}
 	ids := uniqueIDsLocal(permissionIDs)
 	if len(ids) == 0 {
-		return badRequestLocal("权限 ID 列表不能为空")
+		return nil
 	}
 	if s.permissions == nil {
 		return errors.New("权限服务未装配")
@@ -262,7 +295,7 @@ func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, p
 func (s *Service) UnbindPermissions(ctx context.Context, actorID, roleID string, permissionIDs []string) error {
 	value, err := parseIDLocal(roleID)
 	if err != nil {
-		return badRequestLocal("角色 ID 无效")
+		return notFoundLocal("角色")
 	}
 	role, err := s.repository.FindByID(ctx, value)
 	if err != nil {
@@ -273,10 +306,12 @@ func (s *Service) UnbindPermissions(ctx context.Context, actorID, roleID string,
 	}
 	ids := uniqueIDsLocal(permissionIDs)
 	if len(ids) == 0 {
-		return badRequestLocal("权限 ID 列表不能为空")
+		return nil
 	}
-	if err := s.repository.UnbindPermissions(ctx, value, parseIDsLocal(ids)); err != nil {
-		return err
+	if parsed := parseIDsLocal(ids); len(parsed) > 0 {
+		if err := s.repository.UnbindPermissions(ctx, value, parsed); err != nil {
+			return err
+		}
 	}
 	return s.record(ctx, actorID, "role.permission-unbind", roleID, map[string]any{"permissionIds": ids})
 }
@@ -338,10 +373,10 @@ type createRequest struct {
 	Description *string `json:"description"`
 }
 type updateRequest struct {
-	ID          string  `json:"id" binding:"required"`
-	Name        *string `json:"name"`
-	Description *string `json:"description"`
-	IsActive    *bool   `json:"isActive"`
+	ID          string                `json:"id" binding:"required"`
+	Name        *string               `json:"name"`
+	Description ginext.NullableString `json:"description"`
+	IsActive    *bool                 `json:"isActive"`
 }
 type idRequest struct {
 	ID string `json:"id" binding:"required"`
