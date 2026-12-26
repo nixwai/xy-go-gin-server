@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/module/auth/contract"
-	"github.com/nixwai/xy-go-gin-server/app/module/auth/session"
-	"gorm.io/gorm"
 )
 
 // Options configures the authentication service and its injected boundaries.
@@ -21,7 +19,6 @@ type Options struct {
 	Sessions          contract.SessionStore
 	Wechat            contract.WechatProvider
 	PasswordTransport contract.PasswordTransport
-	DB                *gorm.DB
 }
 
 // Service implements administrator and user authentication flows.
@@ -46,8 +43,8 @@ func (s *Service) PublicKey() string {
 	return s.passwordTransport.PublicKey()
 }
 
-// NewService constructs an authentication service with an in-memory session store when none is injected.
-func NewService(options Options) (*Service, error) {
+// New constructs an authentication service from injected narrow dependencies.
+func New(options Options) (*Service, error) {
 	if len(options.JWTSecret) < 32 {
 		return nil, errors.New("JWT 密钥长度不足")
 	}
@@ -61,11 +58,7 @@ func NewService(options Options) (*Service, error) {
 		options.NodeEnv = "development"
 	}
 	if options.Sessions == nil {
-		if options.DB != nil {
-			options.Sessions = session.NewGormSessionStore(options.DB)
-		} else {
-			options.Sessions = session.NewMemorySessionStore()
-		}
+		return nil, errors.New("authentication session store is required")
 	}
 	return &Service{jwtSecret: []byte(options.JWTSecret), jwtIssuer: options.JWTIssuer, accessTokenTTL: options.AccessTokenTTL, refreshTokenTTL: options.RefreshTokenTTL, nodeEnv: options.NodeEnv, admins: options.Admins, users: options.Users, sessions: options.Sessions, wechat: options.Wechat, passwordTransport: options.PasswordTransport}, nil
 }

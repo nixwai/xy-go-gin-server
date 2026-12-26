@@ -48,7 +48,21 @@ const (
 type SessionStore = contract.SessionStore
 
 // Options configures the authentication service and its injected boundaries.
-type Options = authservice.Options
+// The DB field is retained for compatibility; the module root selects the
+// concrete session store before calling the internal service constructor.
+type Options struct {
+	JWTSecret         string
+	JWTIssuer         string
+	AccessTokenTTL    time.Duration
+	RefreshTokenTTL   time.Duration
+	NodeEnv           string
+	Admins            AdminFinder
+	Users             UserStore
+	Sessions          SessionStore
+	Wechat            WechatProvider
+	PasswordTransport PasswordTransport
+	DB                *gorm.DB
+}
 
 // Service implements administrator and user authentication flows.
 type Service = authservice.Service
@@ -100,8 +114,29 @@ type GormSessionStore = session.GormSessionStore
 // MemorySessionStore is a concurrency-safe refresh-token store for tests and DB-disabled mode.
 type MemorySessionStore = session.MemorySessionStore
 
-// NewService constructs an authentication service with an in-memory session store when none is injected.
-func NewService(options Options) (*Service, error) { return authservice.NewService(options) }
+// NewService constructs an authentication service, selecting the legacy GORM or memory session store when none is injected.
+func NewService(options Options) (*Service, error) {
+	sessions := options.Sessions
+	if sessions == nil {
+		if options.DB != nil {
+			sessions = NewGormSessionStore(options.DB)
+		} else {
+			sessions = NewMemorySessionStore()
+		}
+	}
+	return authservice.New(authservice.Options{
+		JWTSecret:         options.JWTSecret,
+		JWTIssuer:         options.JWTIssuer,
+		AccessTokenTTL:    options.AccessTokenTTL,
+		RefreshTokenTTL:   options.RefreshTokenTTL,
+		NodeEnv:           options.NodeEnv,
+		Admins:            options.Admins,
+		Users:             options.Users,
+		Sessions:          sessions,
+		Wechat:            options.Wechat,
+		PasswordTransport: options.PasswordTransport,
+	})
+}
 
 // HashRefreshToken returns the irreversible SHA-256 digest stored for a refresh token.
 func HashRefreshToken(value string) string { return authservice.HashRefreshToken(value) }

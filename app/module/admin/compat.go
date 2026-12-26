@@ -96,11 +96,19 @@ func NewMemoryRepository() *MemoryRepository { return repository.NewMemoryReposi
 func NewGormRepository(db *gorm.DB) *GormRepository { return repository.NewGormRepository(db) }
 
 // NewService creates an administrator service backed by GORM or memory when db is nil.
-func NewService(db *gorm.DB, deps Dependencies) *Service { return adminservice.NewService(db, deps) }
+func NewService(db *gorm.DB, deps Dependencies) *Service {
+	var repo Repository
+	if db == nil {
+		repo = NewMemoryRepository()
+	} else {
+		repo = NewGormRepository(db)
+	}
+	return adminservice.New(repo, deps)
+}
 
 // NewServiceWithRepository creates an administrator service with an explicit repository.
 func NewServiceWithRepository(repo Repository, deps Dependencies) *Service {
-	return adminservice.NewServiceWithRepository(repo, deps)
+	return adminservice.New(repo, deps)
 }
 
 // RegisterRoutes installs the eight administrator endpoints from the Nest contract.

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
-	"github.com/nixwai/xy-go-gin-server/app/module/upload/processor"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
@@ -29,15 +28,15 @@ type Service struct {
 	processor contract.ImageProcessor
 }
 
-// New constructs an upload service with explicit storage and processing dependencies.
+// New constructs an upload service from injected narrow storage and processing dependencies.
 func New(options contract.Options, storage contract.ObjectStorage, imageProcessor contract.ImageProcessor) (*Service, error) {
 	if storage == nil {
 		return nil, errors.New("upload object storage is required")
 	}
-	options = normalizeOptions(options)
 	if imageProcessor == nil {
-		imageProcessor = processor.New()
+		return nil, errors.New("upload image processor is required")
 	}
+	options = normalizeOptions(options)
 	return &Service{options: options, storage: storage, processor: imageProcessor}, nil
 }
 

@@ -89,7 +89,11 @@ type Service struct {
 }
 
 // NewService constructs an upload service with explicit storage and processing dependencies.
+// A nil processor selects the build-tagged default adapter at the module boundary.
 func NewService(options Options, objectStorage ObjectStorage, imageProcessor ImageProcessor) (*Service, error) {
+	if imageProcessor == nil {
+		imageProcessor = processor.New()
+	}
 	core, err := service.New(options, objectStorage, imageProcessor)
 	if err != nil {
 		return nil, err

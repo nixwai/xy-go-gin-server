@@ -7,8 +7,6 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/admin/contract"
 	"github.com/nixwai/xy-go-gin-server/app/module/admin/dto"
-	"github.com/nixwai/xy-go-gin-server/app/module/admin/repository"
-	"gorm.io/gorm"
 )
 
 // Service manages administrator accounts and their role assignments.
@@ -17,17 +15,9 @@ type Service struct {
 	deps       contract.Dependencies
 }
 
-// NewService creates an administrator service backed by GORM or memory when db is nil.
-func NewService(db *gorm.DB, deps contract.Dependencies) *Service {
-	if db == nil {
-		return NewServiceWithRepository(repository.NewMemoryRepository(), deps)
-	}
-	return NewServiceWithRepository(repository.NewGormRepository(db), deps)
-}
-
-// NewServiceWithRepository creates an administrator service with an explicit repository.
-func NewServiceWithRepository(repo contract.Repository, deps contract.Dependencies) *Service {
-	return &Service{repository: repo, deps: deps}
+// New creates an administrator service from an injected narrow repository.
+func New(repository contract.Repository, deps contract.Dependencies) *Service {
+	return &Service{repository: repository, deps: deps}
 }
 
 // SetSessionRevoker completes the circular auth wiring after authentication is constructed.

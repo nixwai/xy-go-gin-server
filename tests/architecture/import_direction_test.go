@@ -57,8 +57,17 @@ func TestSubpackageImportDirections(t *testing.T) {
 					t.Errorf("%s transport must not import another module service: %s", pkg, dep)
 				}
 			case "service":
+				if dep == "app/module/"+module {
+					t.Errorf("%s service must not import its parent module root: %s", pkg, dep)
+				}
 				if strings.Contains(dep, "/transport") {
 					t.Errorf("%s service must not import transport: %s", pkg, dep)
+				}
+				if strings.HasPrefix(dep, "app/module/") && len(depParts) >= 4 && depParts[2] == module {
+					switch depParts[3] {
+					case "repository", "processor", "session", "storage", "wechat", "transport":
+						t.Errorf("%s service must not import module adapter package %s", pkg, dep)
+					}
 				}
 				if strings.HasPrefix(dep, "app/module/") && len(depParts) >= 4 && depParts[2] != module && (depParts[3] == "repository" || depParts[3] == "service" || depParts[3] == "transport") {
 					t.Errorf("%s service must not import another module internal package: %s", pkg, dep)
