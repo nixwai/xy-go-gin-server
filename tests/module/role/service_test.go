@@ -9,6 +9,8 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+var _ func() *role.MemoryRepositoryLocal = role.NewMemoryRepository
+
 func TestRoleInvalidIDsReturnNotFound(t *testing.T) {
 	service := role.NewService(nil, nil, nil)
 	if _, err := service.CreateRole(context.Background(), "1", role.CreateInput{Code: "operator", Name: "运营人员"}); err != nil {

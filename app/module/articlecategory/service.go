@@ -26,6 +26,14 @@ func NewService(store repository.Store, references ReferencePort, adminName Admi
 	return &Service{store: store, references: references, adminName: adminName}
 }
 
+// SetReferences attaches article-domain reference checks after both modules are wired.
+func (s *Service) SetReferences(references ReferencePort) {
+	if s == nil {
+		return
+	}
+	s.references = references
+}
+
 // List returns active categories with page metadata.
 func (s *Service) List(ctx context.Context, query dto.CategoryQuery) (dto.CategoryPage, error) {
 	query, err := query.Normalized()

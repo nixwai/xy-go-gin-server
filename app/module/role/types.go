@@ -42,8 +42,11 @@ type GormRepository = repository.GormRepository
 // MemoryRepository stores roles for DB-disabled execution.
 type MemoryRepository = repository.MemoryRepository
 
+// MemoryRepositoryLocal preserves the pre-refactor exported memory repository name.
+type MemoryRepositoryLocal = MemoryRepository
+
 // NewGormRepository creates a GORM-backed role repository.
 func NewGormRepository(db *gorm.DB) *GormRepository { return repository.NewGormRepository(db) }
 
 // NewMemoryRepository creates an empty role repository.
-func NewMemoryRepository() *MemoryRepository { return repository.NewMemoryRepository() }
+func NewMemoryRepository() *MemoryRepositoryLocal { return repository.NewMemoryRepository() }
