@@ -8,7 +8,27 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/response"
+	"gorm.io/gorm"
 )
+
+// Service manages user profiles, WeChat identities, and administrator user operations.
+type Service struct {
+	repository Repository
+	auditor    Auditor
+}
+
+// NewService creates a GORM-backed service or an in-memory service when db is nil.
+func NewService(db *gorm.DB, auditor Auditor) *Service {
+	if db == nil {
+		return NewServiceWithRepository(NewMemoryRepository(), auditor)
+	}
+	return NewServiceWithRepository(NewGormRepository(db), auditor)
+}
+
+// NewServiceWithRepository creates a service with an explicit repository.
+func NewServiceWithRepository(repository Repository, auditor Auditor) *Service {
+	return &Service{repository: repository, auditor: auditor}
+}
 
 // FindByID implements the narrow user lookup contract used by authentication.
 func (s *Service) FindByID(ctx context.Context, id string) (*model.User, error) {

@@ -1,4 +1,4 @@
-package user
+package repository
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/nixwai/xy-go-gin-server/app/database"
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/user/dto"
 	"gorm.io/gorm"
 )
 
@@ -44,7 +45,7 @@ func (r *GormRepository) FindByOpenID(ctx context.Context, openID string) (*mode
 }
 
 // Create inserts a user record.
-func (r *GormRepository) Create(ctx context.Context, input CreateInput) (*model.User, error) {
+func (r *GormRepository) Create(ctx context.Context, input dto.CreateInput) (*model.User, error) {
 	value := model.User{OpenID: input.OpenID, UnionID: input.UnionID, Nickname: input.Nickname, AvatarURL: input.AvatarURL, IsActive: input.IsActive, LastLoginAt: input.LastLoginAt}
 	if err := userDB(ctx, r.db).Create(&value).Error; err != nil {
 		return nil, err
@@ -53,7 +54,7 @@ func (r *GormRepository) Create(ctx context.Context, input CreateInput) (*model.
 }
 
 // UpsertWechat creates or updates a user by open ID.
-func (r *GormRepository) UpsertWechat(ctx context.Context, input WechatIdentityInput) (*model.User, error) {
+func (r *GormRepository) UpsertWechat(ctx context.Context, input dto.WechatIdentityInput) (*model.User, error) {
 	loginAt := input.LastLoginAt
 	if loginAt == nil {
 		now := time.Now().UTC()
@@ -112,7 +113,7 @@ func (r *GormRepository) UpsertWechat(ctx context.Context, input WechatIdentityI
 }
 
 // List returns filtered users ordered by creation time and identifier.
-func (r *GormRepository) List(ctx context.Context, query ListQuery) ([]model.User, int64, error) {
+func (r *GormRepository) List(ctx context.Context, query dto.ListQuery) ([]model.User, int64, error) {
 	db := userDB(ctx, r.db).Where("deleted_at IS NULL")
 	if value := strings.TrimSpace(query.ID); value != "" {
 		db = db.Where("CAST(id AS CHAR) LIKE ?", "%"+value+"%")

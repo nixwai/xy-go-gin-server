@@ -1,6 +1,44 @@
-package user
+﻿package dto
 
-import "github.com/nixwai/xy-go-gin-server/app/ginext"
+import (
+	"net/url"
+	"strings"
+
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
+	"github.com/nixwai/xy-go-gin-server/app/response"
+)
+
+// Validate checks user list pagination and filter values.
+func (q ListQuery) Validate() error {
+	if q.Page < 0 || q.PageSize < 0 || q.PageSize > 100 {
+		return response.New(response.CodeBadRequest, "分页参数错误")
+	}
+	if len([]rune(q.ID)) > 64 || len([]rune(q.OpenID)) > 128 || len([]rune(q.UnionID)) > 128 || len([]rune(q.Nickname)) > 128 {
+		return response.New(response.CodeBadRequest, "用户查询参数过长")
+	}
+	return nil
+}
+
+// Validate checks the update identifier and editable profile fields.
+func (r UpdateRequest) Validate() error {
+	if r.ID == "" {
+		return response.New(response.CodeBadRequest, "用户 ID 无效")
+	}
+	if r.Nickname.Set && r.Nickname.Value != nil && len([]rune(*r.Nickname.Value)) > 128 {
+		return response.New(response.CodeBadRequest, "昵称不能超过128个字符")
+	}
+	if r.AvatarURL.Set && r.AvatarURL.Value != nil {
+		raw := *r.AvatarURL.Value
+		if len([]rune(raw)) > 512 {
+			return response.New(response.CodeBadRequest, "头像地址不能超过512个字符")
+		}
+		parsed, err := url.Parse(raw)
+		if err != nil || strings.TrimSpace(raw) != raw || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return response.New(response.CodeBadRequest, "头像地址必须是合法的 HTTP(S) URL")
+		}
+	}
+	return nil
+}
 
 // ValidationSchema mirrors UserListQueryDto.
 func (ListQuery) ValidationSchema() ginext.Schema {

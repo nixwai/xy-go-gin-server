@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	userdto "github.com/nixwai/xy-go-gin-server/app/module/user/dto"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 	"github.com/nixwai/xy-go-gin-server/app/security"
 	"gorm.io/gorm"
@@ -26,24 +27,11 @@ type AdminFinder interface {
 	FindByUsername(ctx context.Context, username string) (*model.Admin, error)
 }
 
-// UserCreateInput describes a user created by development login.
-type UserCreateInput struct {
-	OpenID      *string
-	UnionID     *string
-	Nickname    *string
-	AvatarURL   *string
-	IsActive    bool
-	LastLoginAt *time.Time
-}
+// UserCreateInput is the user creation input shared with authentication.
+type UserCreateInput = userdto.CreateInput
 
-// WechatIdentityInput describes a user identity returned by WeChat login.
-type WechatIdentityInput struct {
-	OpenID      string
-	UnionID     *string
-	Nickname    *string
-	AvatarURL   *string
-	LastLoginAt *time.Time
-}
+// WechatIdentityInput is the WeChat upsert input shared with authentication.
+type WechatIdentityInput = userdto.WechatIdentityInput
 
 // UserStore is the narrow user persistence contract used by authentication.
 type UserStore interface {

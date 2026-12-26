@@ -1,4 +1,4 @@
-package user
+package repository
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/user/dto"
 )
 
 // MemoryRepository stores users for DB-disabled mode and tests.
@@ -47,7 +48,7 @@ func (r *MemoryRepository) FindByOpenID(_ context.Context, openID string) (*mode
 }
 
 // Create inserts an independent user record.
-func (r *MemoryRepository) Create(_ context.Context, input CreateInput) (*model.User, error) {
+func (r *MemoryRepository) Create(_ context.Context, input dto.CreateInput) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.nextID++
@@ -58,7 +59,7 @@ func (r *MemoryRepository) Create(_ context.Context, input CreateInput) (*model.
 }
 
 // UpsertWechat creates or updates one open ID record.
-func (r *MemoryRepository) UpsertWechat(_ context.Context, input WechatIdentityInput) (*model.User, error) {
+func (r *MemoryRepository) UpsertWechat(_ context.Context, input dto.WechatIdentityInput) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	loginAt := input.LastLoginAt
@@ -92,7 +93,7 @@ func (r *MemoryRepository) UpsertWechat(_ context.Context, input WechatIdentityI
 }
 
 // List returns filtered users ordered by newest identifier.
-func (r *MemoryRepository) List(_ context.Context, query ListQuery) ([]model.User, int64, error) {
+func (r *MemoryRepository) List(_ context.Context, query dto.ListQuery) ([]model.User, int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	items := make([]model.User, 0)
