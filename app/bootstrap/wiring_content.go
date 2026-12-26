@@ -23,12 +23,25 @@ func buildContent(deps *Deps, accounts *accountsWiring) (*contentWiring, error) 
 	if err != nil {
 		return nil, err
 	}
-	categoryHandler, categoryStore := articlecategory.Wire(articlecategory.Dependencies{DB: deps.DB, AdminName: articlecategory.AdminNameResolver(adminNameResolver(accounts.adminService))})
-	articleHandler, articleStore := article.Wire(article.Dependencies{DB: deps.DB, Categories: categoryHandler, AdminName: adminNameResolver(accounts.adminService), Uploads: uploadService, CategoryOptions: func(ctx context.Context, query article.CategoryOptionsQuery) (any, error) {
-		return categoryHandler.OptionsData(ctx, articlecategory.CategoryQuery{Page: query.Page, PageSize: query.PageSize, Name: query.Name, CreatedByName: query.CreatedByName, CreatedFrom: query.CreatedFrom, CreatedTo: query.CreatedTo})
-	}})
-	categoryHandler.SetReferences(articleStore)
-	_ = categoryStore
+	var categoryStore articlecategory.Store
+	if deps.DB == nil {
+		categoryStore = articlecategory.NewMemoryRepository()
+	} else {
+		categoryStore = articlecategory.NewRepository(deps.DB)
+	}
+	var articleStore article.Store
+	if deps.DB == nil {
+		articleStore = article.NewMemoryRepository()
+	} else {
+		articleStore = article.NewRepository(deps.DB)
+	}
+	adminName := articlecategory.AdminNameResolver(adminNameResolver(accounts.adminService))
+	categoryService := articlecategory.NewService(categoryStore, articleStore, adminName)
+	categoryHandler := articlecategory.NewHandler(categoryService)
+	articleService := article.NewService(articleStore, categoryService, adminNameResolver(accounts.adminService), uploadService)
+	articleHandler := article.NewArticleHandler(articleService, uploadService.ParseMultipart, func(ctx context.Context, query article.CategoryOptionsQuery) (any, error) {
+		return categoryService.Options(ctx, articlecategory.CategoryQuery{Page: query.Page, PageSize: query.PageSize, Name: query.Name, CreatedByName: query.CreatedByName, CreatedFrom: query.CreatedFrom, CreatedTo: query.CreatedTo})
+	})
 	assetModule := asset.NewGormModule(deps.DB, accounts.adminService, accounts.authorizationService, uploadService)
 	var localFiles http.Handler
 	if deps.Config.App.Environment == "development" {

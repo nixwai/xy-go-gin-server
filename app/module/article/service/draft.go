@@ -1,4 +1,4 @@
-package article
+package service
 
 import (
 	"context"
@@ -6,30 +6,33 @@ import (
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	contentpkg "github.com/nixwai/xy-go-gin-server/app/module/article/content"
+	"github.com/nixwai/xy-go-gin-server/app/module/article/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
 // DraftList returns private draft metadata for one administrator.
-func (s *Service) DraftList(ctx context.Context, actorID string, query DraftQuery) (Page[DraftSummaryResponse], error) {
+func (s *Service) DraftList(ctx context.Context, actorID string, query dto.DraftQuery) (dto.Page[dto.DraftSummaryResponse], error) {
 	if err := query.Validate(); err != nil {
-		return Page[DraftSummaryResponse]{}, err
+		return dto.Page[dto.DraftSummaryResponse]{}, err
 	}
 	owner, err := parseID(actorID)
 	if err != nil {
-		return Page[DraftSummaryResponse]{}, err
+		return dto.Page[dto.DraftSummaryResponse]{}, err
 	}
-	query.PageQuery, err = query.PageQuery.normalized()
+	query.PageQuery, err = query.PageQuery.Normalized()
 	if err != nil {
-		return Page[DraftSummaryResponse]{}, err
+		return dto.Page[dto.DraftSummaryResponse]{}, err
 	}
 	items, total, err := s.store.ListDrafts(ctx, owner, query)
 	if err != nil {
-		return Page[DraftSummaryResponse]{}, err
+		return dto.Page[dto.DraftSummaryResponse]{}, err
 	}
 	names, err := s.categoryNamesForDrafts(ctx, items)
 	if err != nil {
-		return Page[DraftSummaryResponse]{}, err
+		return dto.Page[dto.DraftSummaryResponse]{}, err
 	}
-	result := make([]DraftSummaryResponse, 0, len(items))
+	result := make([]dto.DraftSummaryResponse, 0, len(items))
 	for _, item := range items {
 		name := ""
 		if item.CategoryID != nil {
@@ -41,36 +44,36 @@ func (s *Service) DraftList(ctx context.Context, actorID string, query DraftQuer
 }
 
 // DraftDetail returns one private draft and hides ownership details.
-func (s *Service) DraftDetail(ctx context.Context, actorID, idValue string) (DraftResponse, error) {
+func (s *Service) DraftDetail(ctx context.Context, actorID, idValue string) (dto.DraftResponse, error) {
 	owner, err := parseID(actorID)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	id, err := parseID(idValue)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	item, err := s.store.FindDraft(ctx, id, owner, false)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	if item == nil {
-		return DraftResponse{}, notFound("草稿不存在或已提交")
+		return dto.DraftResponse{}, notFound("草稿不存在或已提交")
 	}
 	if err = s.assertDraftEditable(ctx, item); err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	return s.publicDraft(ctx, *item), nil
 }
 
 // DraftCreate reuses a blank new-article draft or creates one atomically.
-func (s *Service) DraftCreate(ctx context.Context, actorID string) (DraftResponse, error) {
+func (s *Service) DraftCreate(ctx context.Context, actorID string) (dto.DraftResponse, error) {
 	owner, err := parseID(actorID)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
-	var result DraftResponse
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	var result dto.DraftResponse
+	err = s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		existing, e := store.FindBlankNewDraft(txctx, owner)
 		if e != nil {
 			return e
@@ -80,9 +83,9 @@ func (s *Service) DraftCreate(ctx context.Context, actorID string) (DraftRespons
 			return nil
 		}
 		now := time.Now().UTC()
-		item := &model.ArticleDraft{OwnerID: owner, Title: "", Summary: "", BodyHTML: "", Revision: 1, ContentSHA1: hashContent(ArticleContent{}), CreatedAt: now, UpdatedAt: now}
+		item := &model.ArticleDraft{OwnerID: owner, Title: "", Summary: "", BodyHTML: "", Revision: 1, ContentSHA1: contentpkg.HashArticleContent(contract.ArticleContent{}), CreatedAt: now, UpdatedAt: now}
 		if e = store.CreateDraft(txctx, item); e != nil {
-			if isDuplicate(e) || errors.Is(e, errDraftConflict) {
+			if isDuplicate(e) || errors.Is(e, contract.ErrDraftConflict) {
 				existing, e = store.FindBlankNewDraft(txctx, owner)
 				if e == nil && existing != nil {
 					result = s.publicDraft(txctx, *existing)
@@ -98,30 +101,30 @@ func (s *Service) DraftCreate(ctx context.Context, actorID string) (DraftRespons
 }
 
 // DraftOpen opens an existing draft or creates one from an article version.
-func (s *Service) DraftOpen(ctx context.Context, actorID string, input DraftOpenRequest) (struct {
-	Draft DraftResponse `json:"draft"`
+func (s *Service) DraftOpen(ctx context.Context, actorID string, input dto.DraftOpenRequest) (struct {
+	Draft dto.DraftResponse `json:"draft"`
 }, error) {
 	if err := input.Validate(); err != nil {
 		return struct {
-			Draft DraftResponse `json:"draft"`
+			Draft dto.DraftResponse `json:"draft"`
 		}{}, err
 	}
 	owner, err := parseID(actorID)
 	if err != nil {
 		return struct {
-			Draft DraftResponse `json:"draft"`
+			Draft dto.DraftResponse `json:"draft"`
 		}{}, err
 	}
 	articleID, err := parseID(input.ArticleID)
 	if err != nil {
 		return struct {
-			Draft DraftResponse `json:"draft"`
+			Draft dto.DraftResponse `json:"draft"`
 		}{}, err
 	}
 	var result struct {
-		Draft DraftResponse `json:"draft"`
+		Draft dto.DraftResponse `json:"draft"`
 	}
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	err = s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		item, e := store.FindArticle(txctx, articleID, true)
 		if e != nil {
 			return e
@@ -173,10 +176,10 @@ func (s *Service) DraftOpen(ctx context.Context, actorID string, input DraftOpen
 		}
 		cover := source.CoverURL
 		now := time.Now().UTC()
-		content := ArticleContent{Title: source.Title, Summary: source.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: source.BodyHTML}
-		draft := &model.ArticleDraft{ArticleID: &articleID, OwnerID: owner, Title: source.Title, Summary: source.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: source.BodyHTML, SourceVersionID: &source.ID, BaseVersionID: item.CurrentVersionID, Revision: 1, ContentSHA1: hashContent(content), CreatedAt: now, UpdatedAt: now}
+		content := contract.ArticleContent{Title: source.Title, Summary: source.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: source.BodyHTML}
+		draft := &model.ArticleDraft{ArticleID: &articleID, OwnerID: owner, Title: source.Title, Summary: source.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: source.BodyHTML, SourceVersionID: &source.ID, BaseVersionID: item.CurrentVersionID, Revision: 1, ContentSHA1: contentpkg.HashArticleContent(content), CreatedAt: now, UpdatedAt: now}
 		if e = store.CreateDraft(txctx, draft); e != nil {
-			if isDuplicate(e) || errors.Is(e, errDraftConflict) {
+			if isDuplicate(e) || errors.Is(e, contract.ErrDraftConflict) {
 				if existing, findErr := store.FindArticleDraft(txctx, articleID, owner); findErr == nil && existing != nil {
 					result.Draft = s.publicDraft(txctx, *existing)
 					return nil
@@ -191,28 +194,28 @@ func (s *Service) DraftOpen(ctx context.Context, actorID string, input DraftOpen
 }
 
 // DraftReset replaces a draft with an article version snapshot.
-func (s *Service) DraftReset(ctx context.Context, actorID string, input DraftResetRequest) (DraftResponse, error) {
+func (s *Service) DraftReset(ctx context.Context, actorID string, input dto.DraftResetRequest) (dto.DraftResponse, error) {
 	if err := input.Validate(); err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	owner, err := parseID(actorID)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	draftID, err := parseID(input.ID)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	revision, err := input.RevisionValue()
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	sourceID, err := parseID(input.SourceVersionID)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
-	var result DraftResponse
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	var result dto.DraftResponse
+	err = s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		draft, e := store.FindDraft(txctx, draftID, owner, true)
 		if e != nil {
 			return e
@@ -251,12 +254,12 @@ func (s *Service) DraftReset(ctx context.Context, actorID string, input DraftRes
 			categoryID = &value
 		}
 		cover := source.CoverURL
-		content := ArticleContent{Title: source.Title, Summary: source.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: source.BodyHTML}
+		content := contract.ArticleContent{Title: source.Title, Summary: source.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: source.BodyHTML}
 		var categoryValue any
 		if categoryID != nil {
 			categoryValue = *categoryID
 		}
-		changes := map[string]any{"title": content.Title, "summary": content.Summary, "category_id": categoryValue, "cover_url": cover, "body_html": content.BodyHTML, "source_version_id": source.ID, "base_version_id": articleItem.CurrentVersionID, "revision": draft.Revision + 1, "content_sha1": hashContent(content)}
+		changes := map[string]any{"title": content.Title, "summary": content.Summary, "category_id": categoryValue, "cover_url": cover, "body_html": content.BodyHTML, "source_version_id": source.ID, "base_version_id": articleItem.CurrentVersionID, "revision": draft.Revision + 1, "content_sha1": contentpkg.HashArticleContent(content)}
 		if e = store.UpdateDraft(txctx, draft.ID, owner, draft.Revision, changes); e != nil {
 			return mapDraftUpdateError(e)
 		}
@@ -270,27 +273,27 @@ func (s *Service) DraftReset(ctx context.Context, actorID string, input DraftRes
 }
 
 // DraftSave validates and saves a private draft with optimistic revision control.
-func (s *Service) DraftSave(ctx context.Context, actorID string, input DraftSaveRequest) (DraftResponse, error) {
+func (s *Service) DraftSave(ctx context.Context, actorID string, input dto.DraftSaveRequest) (dto.DraftResponse, error) {
 	if err := input.Validate(); err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	owner, err := parseID(actorID)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	draftID, err := parseID(input.ID)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	revision, err := input.RevisionValue()
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
 	categoryID, err := optionalIDValue(input.CategoryID.Value)
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
-	content, err := NormalizeContent(ArticleContent{
+	content, err := contentpkg.NormalizeContent(contract.ArticleContent{
 		Title:      *input.Title.Value,
 		Summary:    *input.Summary.Value,
 		CategoryID: categoryID,
@@ -298,10 +301,10 @@ func (s *Service) DraftSave(ctx context.Context, actorID string, input DraftSave
 		BodyHTML:   *input.BodyHTML.Value,
 	}, s.imagePrefix())
 	if err != nil {
-		return DraftResponse{}, err
+		return dto.DraftResponse{}, err
 	}
-	var result DraftResponse
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	var result dto.DraftResponse
+	err = s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		draft, e := store.FindDraft(txctx, draftID, owner, true)
 		if e != nil {
 			return e
@@ -322,7 +325,7 @@ func (s *Service) DraftSave(ctx context.Context, actorID string, input DraftSave
 				return badRequest("分类不存在或已删除，请重新选择")
 			}
 		}
-		fingerprint := hashContent(content)
+		fingerprint := contentpkg.HashArticleContent(content)
 		if draft.ContentSHA1 == fingerprint {
 			result = s.publicDraft(txctx, *draft)
 			return nil
@@ -345,7 +348,7 @@ func (s *Service) DraftSave(ctx context.Context, actorID string, input DraftSave
 }
 
 // DraftDelete removes a private draft after a revision check.
-func (s *Service) DraftDelete(ctx context.Context, actorID string, input DraftRevisionRequest) error {
+func (s *Service) DraftDelete(ctx context.Context, actorID string, input dto.DraftRevisionRequest) error {
 	if err := input.Validate(); err != nil {
 		return err
 	}
@@ -361,7 +364,7 @@ func (s *Service) DraftDelete(ctx context.Context, actorID string, input DraftRe
 	if err != nil {
 		return err
 	}
-	return s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	return s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		draft, e := store.FindDraft(txctx, id, owner, true)
 		if e != nil {
 			return e

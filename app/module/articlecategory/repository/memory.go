@@ -1,4 +1,4 @@
-package articlecategory
+package repository
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/articlecategory/dto"
 )
 
 type memoryCategoryTransactionKey struct{}
@@ -66,10 +67,10 @@ func (r *MemoryRepository) clone() *MemoryRepository {
 }
 
 // List returns active categories.
-func (r *MemoryRepository) List(ctx context.Context, q CategoryQuery) ([]model.ArticleCategory, int64, error) {
+func (r *MemoryRepository) List(ctx context.Context, q dto.CategoryQuery) ([]model.ArticleCategory, int64, error) {
 	unlock := r.readLock(ctx)
 	defer unlock()
-	normalized, err := q.normalized()
+	normalized, err := q.Normalized()
 	if err != nil {
 		return nil, 0, err
 	}
@@ -192,7 +193,7 @@ func (r *MemoryRepository) SoftDelete(ctx context.Context, id uint64) error {
 type duplicateError struct{}
 
 func (duplicateError) Error() string { return "duplicate" }
-func matchCategory(item model.ArticleCategory, q CategoryQuery) bool {
+func matchCategory(item model.ArticleCategory, q dto.CategoryQuery) bool {
 	if q.Name != "" && !containsFold(item.Name, q.Name) {
 		return false
 	}

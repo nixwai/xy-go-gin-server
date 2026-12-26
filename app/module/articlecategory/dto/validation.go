@@ -1,6 +1,30 @@
-package articlecategory
+package dto
 
-import "github.com/nixwai/xy-go-gin-server/app/ginext"
+import (
+	"regexp"
+	"strconv"
+
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
+	"github.com/nixwai/xy-go-gin-server/app/response"
+)
+
+var idPattern = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+
+// ValidID reports whether value matches the public positive integer ID format.
+func ValidID(value string) bool { return idPattern.MatchString(value) }
+
+func parseID(value string) (uint64, error) {
+	if !ValidID(value) {
+		return 0, badRequest("分类 ID 必须为正整数字符串")
+	}
+	id, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || id == 0 {
+		return 0, badRequest("分类 ID 必须为正整数字符串")
+	}
+	return id, nil
+}
+
+func badRequest(message string) error { return response.New(response.CodeBadRequest, message) }
 
 // ValidationSchema mirrors ArticleCategoryQueryDto.
 func (CategoryQuery) ValidationSchema() ginext.Schema {

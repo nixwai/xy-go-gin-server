@@ -1,4 +1,4 @@
-package article
+package service
 
 import (
 	"context"
@@ -7,11 +7,14 @@ import (
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	contentpkg "github.com/nixwai/xy-go-gin-server/app/module/article/content"
+	"github.com/nixwai/xy-go-gin-server/app/module/article/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
 // Submit turns a private draft into a pending review version.
-func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmitRequest) (map[string]any, error) {
+func (s *Service) Submit(ctx context.Context, actorID string, input dto.ReviewSubmitRequest) (map[string]any, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
 	}
@@ -37,7 +40,7 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 		return submissionResult(existing), nil
 	}
 	var result map[string]any
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	err = s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		if existing, e := store.FindVersionByDraft(txctx, draftID, owner); e != nil {
 			return e
 		} else if existing != nil {
@@ -85,8 +88,8 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 		} else if draft.BaseVersionID != nil || input.ExpectedCurrentVersionID.Value != nil {
 			return versionConflict()
 		}
-		content := ArticleContent{Title: draft.Title, Summary: draft.Summary, CategoryID: draft.CategoryID, CoverURL: draft.CoverURL, BodyHTML: draft.BodyHTML}
-		if e = AssertPublishableContent(content); e != nil {
+		content := contract.ArticleContent{Title: draft.Title, Summary: draft.Summary, CategoryID: draft.CategoryID, CoverURL: draft.CoverURL, BodyHTML: draft.BodyHTML}
+		if e = contentpkg.AssertPublishableContent(content); e != nil {
 			return e
 		}
 		if content.CategoryID == nil {
@@ -111,7 +114,7 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 		now := time.Now().UTC()
 		version := &model.ArticleVersion{ArticleID: articleItem.ID, Version: versionNumber, Title: content.Title, Summary: content.Summary, CategoryID: *content.CategoryID, CoverURL: deref(content.CoverURL), BodyHTML: content.BodyHTML, BaseVersionID: articleItem.CurrentVersionID, SourceVersionID: draft.SourceVersionID, SubmittedFromDraftID: draft.ID, SubmittedBy: owner, SubmittedByName: actorName, SubmittedAt: now, Status: model.ArticleVersionPending}
 		if e = store.CreateVersion(txctx, version); e != nil {
-			if isDuplicate(e) || errors.Is(e, errVersionConflict) {
+			if isDuplicate(e) || errors.Is(e, contract.ErrVersionConflict) {
 				return responseConflict(response.CodeConflict, "文章版本已存在")
 			}
 			return e
@@ -126,7 +129,7 @@ func (s *Service) Submit(ctx context.Context, actorID string, input ReviewSubmit
 }
 
 // Publish approves a pending version and makes it the current online version.
-func (s *Service) Publish(ctx context.Context, actorID string, input ReviewActionRequest) (map[string]any, error) {
+func (s *Service) Publish(ctx context.Context, actorID string, input dto.ReviewActionRequest) (map[string]any, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
 	}
@@ -140,7 +143,7 @@ func (s *Service) Publish(ctx context.Context, actorID string, input ReviewActio
 	}
 	actorIDNumber := parseNumeric(actorID)
 	var result map[string]any
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	err = s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		version, e := store.FindVersionByID(txctx, versionID, true)
 		if e != nil {
 			return e
@@ -193,7 +196,7 @@ func (s *Service) Publish(ctx context.Context, actorID string, input ReviewActio
 }
 
 // Reject marks a pending version rejected and restores an editable draft.
-func (s *Service) Reject(ctx context.Context, actorID string, input ReviewRejectRequest) (map[string]any, error) {
+func (s *Service) Reject(ctx context.Context, actorID string, input dto.ReviewRejectRequest) (map[string]any, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
 	}
@@ -211,7 +214,7 @@ func (s *Service) Reject(ctx context.Context, actorID string, input ReviewReject
 	}
 	actorIDNumber := parseNumeric(actorID)
 	var result map[string]any
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	err = s.store.Run(ctx, func(txctx context.Context, store contract.Store) error {
 		version, e := store.FindVersionByID(txctx, versionID, true)
 		if e != nil {
 			return e
@@ -247,10 +250,10 @@ func (s *Service) Reject(ctx context.Context, actorID string, input ReviewReject
 			categoryID = &value
 		}
 		cover := version.CoverURL
-		content := ArticleContent{Title: version.Title, Summary: version.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: version.BodyHTML}
-		draft := &model.ArticleDraft{ArticleID: &version.ArticleID, OwnerID: version.SubmittedBy, Title: content.Title, Summary: content.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: content.BodyHTML, SourceVersionID: &version.ID, BaseVersionID: articleItem.CurrentVersionID, Revision: 1, ContentSHA1: hashContent(content), CreatedAt: now, UpdatedAt: now}
+		content := contract.ArticleContent{Title: version.Title, Summary: version.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: version.BodyHTML}
+		draft := &model.ArticleDraft{ArticleID: &version.ArticleID, OwnerID: version.SubmittedBy, Title: content.Title, Summary: content.Summary, CategoryID: categoryID, CoverURL: &cover, BodyHTML: content.BodyHTML, SourceVersionID: &version.ID, BaseVersionID: articleItem.CurrentVersionID, Revision: 1, ContentSHA1: contentpkg.HashArticleContent(content), CreatedAt: now, UpdatedAt: now}
 		if e = store.CreateDraft(txctx, draft); e != nil {
-			if isDuplicate(e) || errors.Is(e, errDraftConflict) {
+			if isDuplicate(e) || errors.Is(e, contract.ErrDraftConflict) {
 				return responseConflict(response.CodeConflict, "文章草稿已存在")
 			}
 			return e
@@ -262,6 +265,6 @@ func (s *Service) Reject(ctx context.Context, actorID string, input ReviewReject
 }
 
 // VersionForReview returns a review version with article state.
-func (s *Service) ReviewVersion(ctx context.Context, versionValue string) (ReviewDetailResponse, error) {
+func (s *Service) ReviewVersion(ctx context.Context, versionValue string) (dto.ReviewDetailResponse, error) {
 	return s.ReviewDetail(ctx, versionValue)
 }

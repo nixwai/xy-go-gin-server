@@ -3,6 +3,9 @@ package article
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
+	"github.com/nixwai/xy-go-gin-server/app/module/article/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/article/service"
+	"github.com/nixwai/xy-go-gin-server/app/module/article/transport"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 	"gorm.io/gorm"
 )
@@ -16,8 +19,15 @@ type Dependencies struct {
 	CategoryOptions CategoryOptionsFunc
 }
 
-// Wire constructs article persistence, service, and handlers.
-func Wire(deps Dependencies) (*Handler, Store) {
+// Module contains the article service, handler, and persistence store.
+type Module struct {
+	Service *Service
+	Handler *Handler
+	Store   Store
+}
+
+// NewModule constructs article persistence, service, and handlers.
+func NewModule(deps Dependencies) *Module {
 	var store Store
 	if deps.DB == nil {
 		store = NewMemoryRepository()
@@ -28,16 +38,29 @@ func Wire(deps Dependencies) (*Handler, Store) {
 	if deps.Uploads != nil {
 		uploader = deps.Uploads
 	}
-	var parser MultipartParser
+	var parser contract.MultipartParser
 	if deps.Uploads != nil {
 		parser = deps.Uploads.ParseMultipart
 	}
-	return NewArticleHandler(NewService(store, deps.Categories, deps.AdminName, uploader), parser, deps.CategoryOptions), store
+	articleService := service.NewService(store, deps.Categories, deps.AdminName, uploader)
+	handler := transport.NewArticleHandler(articleService, parser, deps.CategoryOptions)
+	return &Module{Service: articleService, Handler: handler, Store: store}
+}
+
+// RegisterRoutes registers the article module routes.
+func (m *Module) RegisterRoutes(rg *gin.RouterGroup, guard middleware.Guard) {
+	transport.RegisterRoutes(rg, m.Handler, guard)
+}
+
+// Wire constructs article persistence, service, and handlers.
+func Wire(deps Dependencies) (*Handler, Store) {
+	module := NewModule(deps)
+	return module.Handler, module.Store
 }
 
 // Register constructs and registers the article module.
 func Register(rg *gin.RouterGroup, guard middleware.Guard, deps Dependencies) *Handler {
-	handler, _ := Wire(deps)
-	RegisterRoutes(rg, handler, guard)
-	return handler
+	module := NewModule(deps)
+	module.RegisterRoutes(rg, guard)
+	return module.Handler
 }

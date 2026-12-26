@@ -1,4 +1,4 @@
-package articlecategory
+package repository
 
 import (
 	"context"
@@ -10,13 +10,20 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/database"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/articlecategory/dto"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
+// Repository persists categories with GORM.
+type Repository struct{ db *gorm.DB }
+
+// NewRepository creates a GORM category repository.
+func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
+
 // List returns active categories matching the supplied filters.
-func (r *Repository) List(ctx context.Context, query CategoryQuery) ([]model.ArticleCategory, int64, error) {
-	query, err := query.normalized()
+func (r *Repository) List(ctx context.Context, query dto.CategoryQuery) ([]model.ArticleCategory, int64, error) {
+	query, err := query.Normalized()
 	if err != nil {
 		return nil, 0, err
 	}
