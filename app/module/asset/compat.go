@@ -8,6 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/asset/repository"
 	assetservice "github.com/nixwai/xy-go-gin-server/app/module/asset/service"
 	"github.com/nixwai/xy-go-gin-server/app/module/asset/transport"
+	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 	"gorm.io/gorm"
 )
 
@@ -36,8 +37,14 @@ type FolderStore = contract.FolderStore
 // ImageStore persists active and soft-deleted asset images.
 type ImageStore = contract.ImageStore
 
-// Dependencies contains the cross-module capabilities used by asset workflows.
-type Dependencies = assetservice.Dependencies
+// Dependencies contains the legacy concrete upload entry and the narrow cross-module ports used by asset workflows.
+type Dependencies struct {
+	Folders       FolderStore
+	Images        ImageStore
+	Admins        AdminConsumer
+	Authorization Authorization
+	Uploads       *upload.Service
+}
 
 // Service manages folder trees, image metadata, and image object compensation.
 type Service = assetservice.Service
@@ -114,8 +121,20 @@ func NewGormFolderStore(db *gorm.DB) *GormFolderStore { return repository.NewGor
 // NewGormImageStore constructs an image store.
 func NewGormImageStore(db *gorm.DB) *GormImageStore { return repository.NewGormImageStore(db) }
 
-// NewService constructs the asset service from narrow persistence and consumer interfaces.
-func NewService(dependencies Dependencies) *Service { return assetservice.NewService(dependencies) }
+// NewService constructs the asset service from the legacy concrete upload entry and narrow persistence/consumer ports.
+func NewService(dependencies Dependencies) *Service {
+	var uploader contract.Uploader
+	if dependencies.Uploads != nil {
+		uploader = dependencies.Uploads
+	}
+	return assetservice.NewService(assetservice.Dependencies{
+		Folders:       dependencies.Folders,
+		Images:        dependencies.Images,
+		Admins:        dependencies.Admins,
+		Authorization: dependencies.Authorization,
+		Uploads:       uploader,
+	})
+}
 
 // NewHandler constructs an asset handler and uses the upload service as its multipart boundary when available.
 func NewHandler(svc *Service) *Handler {

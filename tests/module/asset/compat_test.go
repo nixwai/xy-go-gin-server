@@ -13,8 +13,23 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/asset"
+	assetservice "github.com/nixwai/xy-go-gin-server/app/module/asset/service"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 )
+
+var _ func(asset.Dependencies) *asset.Service = asset.NewService
+var _ func(asset.Dependencies) *asset.Module = asset.NewModule
+
+func legacyDependencyFieldCompileCheck() {
+	var dependencies asset.Dependencies
+	var uploader *upload.Service
+	var concrete *upload.Service = dependencies.Uploads
+	dependencies.Uploads = uploader
+	_ = asset.Dependencies{Uploads: uploader}
+	_ = concrete
+}
+
+var _ = legacyDependencyFieldCompileCheck
 
 type typedNilUploader struct{}
 
@@ -24,6 +39,9 @@ func (*typedNilUploader) UploadImage(context.Context, upload.File, string, strin
 func (*typedNilUploader) DeleteObject(context.Context, string) error { return nil }
 func (*typedNilUploader) PublicURL(string) string                    { return "" }
 func (*typedNilUploader) GetMemoryBudget() int64                     { return 0 }
+func (*typedNilUploader) ParseMultipartPartialValues(*gin.Context, string, ...string) ([]upload.File, map[string][]string, error) {
+	return nil, nil, nil
+}
 
 func TestAssetUploadUnavailableBoundariesDoNotPanic(t *testing.T) {
 	var typedNil *upload.Service
@@ -34,8 +52,9 @@ func TestAssetUploadUnavailableBoundariesDoNotPanic(t *testing.T) {
 		handler *asset.Handler
 	}{
 		{name: "gorm module nil uploader", handler: module.Handler},
+		{name: "module typed nil concrete uploader", handler: asset.NewModule(asset.Dependencies{Uploads: typedNil}).Handler},
 		{name: "service typed nil concrete uploader", handler: asset.NewHandler(asset.NewService(asset.Dependencies{Uploads: typedNil}))},
-		{name: "service typed nil fake uploader", handler: asset.NewHandler(asset.NewService(asset.Dependencies{Uploads: typedNilFake}))},
+		{name: "service typed nil fake uploader", handler: asset.NewHandler(assetservice.NewService(assetservice.Dependencies{Uploads: typedNilFake}))},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -60,7 +79,7 @@ func TestAssetServiceNormalizesTypedNilUploader(t *testing.T) {
 	var typedNil *upload.Service
 	services := []*asset.Service{
 		asset.NewService(asset.Dependencies{Uploads: typedNil}),
-		asset.NewService(asset.Dependencies{Uploads: (*typedNilUploader)(nil)}),
+		assetservice.NewService(assetservice.Dependencies{Uploads: (*typedNilUploader)(nil)}),
 	}
 	for _, service := range services {
 		if service.Uploads() != nil {
