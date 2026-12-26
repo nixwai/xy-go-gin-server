@@ -35,20 +35,23 @@ func BuildModules(deps *Deps) (*Modules, error) {
 	if err != nil {
 		return nil, err
 	}
+	healthModule := health.NewModule(health.Dependencies{
+		Environment:     deps.Config.App.Environment,
+		DB:              deps.DB,
+		DatabaseEnabled: deps.Config.Database.Enabled,
+	})
 	return &Modules{
 		Guard:      accounts.guard,
-		Routes:     moduleRoutes(accounts, content, deps),
+		Routes:     moduleRoutes(accounts, content, healthModule),
 		LocalFiles: content.localFiles,
 		Start:      accounts.auth.Start,
 		Stop:       accounts.auth.Stop,
 	}, nil
 }
 
-func moduleRoutes(accounts *accountsWiring, content *contentWiring, deps *Deps) []RouteRegistrar {
+func moduleRoutes(accounts *accountsWiring, content *contentWiring, healthModule *health.Module) []RouteRegistrar {
 	return []RouteRegistrar{
-		func(rg *gin.RouterGroup, _ middleware.Guard) {
-			(&health.Service{Environment: deps.Config.App.Environment, DB: deps.DB, DatabaseEnabled: deps.Config.Database.Enabled}).Register(rg)
-		},
+		func(rg *gin.RouterGroup, _ middleware.Guard) { healthModule.RegisterRoutes(rg) },
 		func(rg *gin.RouterGroup, _ middleware.Guard) { accounts.auth.RegisterRoutes(rg) },
 		func(rg *gin.RouterGroup, guard middleware.Guard) {
 			accounts.admin.RegisterRoutes(rg, accounts.authorization, guard)
