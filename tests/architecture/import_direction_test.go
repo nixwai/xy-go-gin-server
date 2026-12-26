@@ -36,6 +36,9 @@ func TestSubpackageImportDirections(t *testing.T) {
 			importPath := strings.Trim(spec.Path.Value, `"`)
 			const modulePrefix = "github.com/nixwai/xy-go-gin-server/"
 			if !strings.HasPrefix(importPath, modulePrefix) {
+				if parts[3] == "contract" && (importPath == "github.com/gin-gonic/gin" || importPath == "net/http") {
+					t.Errorf("%s contract must not depend on an HTTP framework: %s", pkg, importPath)
+				}
 				continue
 			}
 			dep := strings.TrimPrefix(importPath, modulePrefix)

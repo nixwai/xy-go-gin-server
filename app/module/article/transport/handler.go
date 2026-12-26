@@ -9,20 +9,23 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// MultipartParser is the HTTP multipart capability used by article image handlers.
+type MultipartParser func(*gin.Context, string, int, ...string) ([]contract.UploadFile, map[string]string, error)
+
 // Handler exposes article HTTP endpoints.
 type Handler struct {
 	service         *service.Service
-	parser          contract.MultipartParser
+	parser          MultipartParser
 	categoryOptions contract.CategoryOptionsFunc
 }
 
 // NewHandler creates the HTTP handler set for article routes.
-func NewHandler(service *service.Service, parser contract.MultipartParser) *Handler {
+func NewHandler(service *service.Service, parser MultipartParser) *Handler {
 	return &Handler{service: service, parser: parser}
 }
 
 // NewArticleHandler creates the HTTP handler set for article routes.
-func NewArticleHandler(service *service.Service, parser contract.MultipartParser, options ...contract.CategoryOptionsFunc) *Handler {
+func NewArticleHandler(service *service.Service, parser MultipartParser, options ...contract.CategoryOptionsFunc) *Handler {
 	handler := &Handler{service: service, parser: parser}
 	if len(options) > 0 {
 		handler.categoryOptions = options[0]

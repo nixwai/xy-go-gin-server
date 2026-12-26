@@ -31,7 +31,7 @@ type UploadImage = contract.UploadImage
 type Uploader = contract.Uploader
 
 // MultipartParser is the narrow multipart capability used by image handlers.
-type MultipartParser = contract.MultipartParser
+type MultipartParser = transport.MultipartParser
 
 // CategoryOptionsFunc supplies the category selector page without coupling modules.
 type CategoryOptionsFunc = contract.CategoryOptionsFunc

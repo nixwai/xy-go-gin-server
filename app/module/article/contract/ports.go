@@ -3,7 +3,6 @@ package contract
 import (
 	"context"
 
-	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 	uploadcontract "github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
@@ -30,9 +29,6 @@ type Uploader interface {
 	UploadImage(context.Context, UploadFile, string, string, bool) (UploadImage, error)
 	PublicURL(string) string
 }
-
-// MultipartParser is the narrow multipart capability used by image handlers.
-type MultipartParser func(*gin.Context, string, int, ...string) ([]UploadFile, map[string]string, error)
 
 // CategoryOptionsFunc supplies the category selector page without coupling modules.
 type CategoryOptionsFunc func(context.Context, dto.CategoryOptionsQuery) (any, error)

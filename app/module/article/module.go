@@ -3,7 +3,6 @@ package article
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
-	"github.com/nixwai/xy-go-gin-server/app/module/article/contract"
 	"github.com/nixwai/xy-go-gin-server/app/module/article/service"
 	"github.com/nixwai/xy-go-gin-server/app/module/article/transport"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
@@ -38,7 +37,7 @@ func NewModule(deps Dependencies) *Module {
 	if deps.Uploads != nil {
 		uploader = deps.Uploads
 	}
-	var parser contract.MultipartParser
+	var parser transport.MultipartParser
 	if deps.Uploads != nil {
 		parser = deps.Uploads.ParseMultipart
 	}
