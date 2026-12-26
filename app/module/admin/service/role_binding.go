@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nixwai/xy-go-gin-server/app/module/audit"
+	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
 )
 
 // BindRole assigns an existing role to an existing administrator.
@@ -94,5 +94,5 @@ func (s *Service) record(ctx context.Context, actorID, action, resource, targetI
 	if strings.TrimSpace(targetID) != "" {
 		target = &targetID
 	}
-	return s.deps.Audit.Record(ctx, audit.RecordInput{ActorAdminID: actor, Action: action, ResourceType: resource, TargetID: target, Details: details})
+	return s.deps.Audit.Record(ctx, auditcontract.RecordInput{ActorAdminID: actor, Action: action, ResourceType: resource, TargetID: target, Details: details})
 }

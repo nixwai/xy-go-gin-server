@@ -3,7 +3,7 @@ package user
 import (
 	"context"
 
-	"github.com/nixwai/xy-go-gin-server/app/module/audit"
+	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
 	userdto "github.com/nixwai/xy-go-gin-server/app/module/user/dto"
 	userrepo "github.com/nixwai/xy-go-gin-server/app/module/user/repository"
 	"gorm.io/gorm"
@@ -31,11 +31,11 @@ type ProfileResponse = userdto.ProfileResponse
 type Page = userdto.Page
 
 // AuditEvent is the narrow audit payload emitted after a user update.
-type AuditEvent = audit.RecordInput
+type AuditEvent = auditcontract.RecordInput
 
 // Auditor receives redacted user-domain audit events.
 type Auditor interface {
-	Record(ctx context.Context, event audit.RecordInput) error
+	Record(ctx context.Context, event auditcontract.RecordInput) error
 }
 
 // Repository persists users.

@@ -1,6 +1,12 @@
-package role
+package dto
 
-import "github.com/nixwai/xy-go-gin-server/app/ginext"
+import (
+	"regexp"
+
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
+)
+
+var codePattern = regexp.MustCompile(`^[a-z][a-z0-9:_-]+$`)
 
 // ValidationSchema mirrors RoleListQueryDto.
 func (ListQuery) ValidationSchema() ginext.Schema {
@@ -28,7 +34,7 @@ func (BindingInput) ValidationSchema() ginext.Schema {
 	}}
 }
 
-func (createRequest) ValidationSchema() ginext.Schema {
+func (CreateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("code",
 			ginext.MatchesRule(codePattern, "角色编码格式不正确"),
@@ -45,7 +51,7 @@ func (createRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-func (updateRequest) ValidationSchema() ginext.Schema {
+func (UpdateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("ID不能为空"), ginext.IsStringRule("ID必须是字符串")),
 		ginext.OptionalField("name",
@@ -58,7 +64,7 @@ func (updateRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-func (idRequest) ValidationSchema() ginext.Schema {
+func (IDRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("ID不能为空"), ginext.IsStringRule("ID必须是字符串")),
 	}}

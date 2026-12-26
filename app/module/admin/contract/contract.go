@@ -5,7 +5,7 @@ import (
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/admin/dto"
-	"github.com/nixwai/xy-go-gin-server/app/module/audit"
+	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
 )
 
 // RoleLookup resolves roles needed by administrator mutations.
@@ -46,7 +46,7 @@ type SessionRevoker interface {
 
 // AuditRecorder accepts audit events from the administrator domain.
 type AuditRecorder interface {
-	Record(context.Context, audit.RecordInput) error
+	Record(context.Context, auditcontract.RecordInput) error
 }
 
 // Dependencies contains cross-domain consumers used by the administrator service.

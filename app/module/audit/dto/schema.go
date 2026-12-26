@@ -1,4 +1,4 @@
-package audit
+package dto
 
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
 

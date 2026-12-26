@@ -3,45 +3,16 @@ package permission
 import (
 	"context"
 
-	"github.com/gin-gonic/gin"
-	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
-	"github.com/nixwai/xy-go-gin-server/app/module/audit"
-	"github.com/nixwai/xy-go-gin-server/app/response"
+	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/permission/dto"
+	"github.com/nixwai/xy-go-gin-server/app/module/permission/repository"
 	"gorm.io/gorm"
 )
 
-// Definition is the code-owned description synchronized into permission storage.
-type Definition struct {
-	Code         string
-	Name         string
-	Description  string
-	Category     string
-	IsAssignable bool
-	IsProtected  bool
-}
-
-// Group groups permission records by their registered category.
-type Group struct {
-	Category     string               `json:"category"`
-	CategoryName string               `json:"categoryName"`
-	Permissions  []PermissionResponse `json:"permissions"`
-}
-
 // AuditRecorder accepts permission state changes.
 type AuditRecorder interface {
-	Record(context.Context, audit.RecordInput) error
-}
-
-// Repository persists permission records.
-type Repository interface {
-	List(context.Context) ([]model.Permission, error)
-	FindByID(context.Context, uint64) (*model.Permission, error)
-	FindByCode(context.Context, string) (*model.Permission, error)
-	FindByIDs(context.Context, []uint64) ([]model.Permission, error)
-	Create(context.Context, *model.Permission) (*model.Permission, error)
-	UpdateDefinition(context.Context, uint64, Definition) (*model.Permission, error)
-	SetActive(context.Context, uint64, bool) (*model.Permission, error)
+	Record(context.Context, auditcontract.RecordInput) error
 }
 
 // Service manages the registered dynamic permission catalog.
@@ -53,9 +24,9 @@ type Service struct {
 // NewService creates a permission service backed by GORM or memory when db is nil.
 func NewService(db *gorm.DB, auditRecorder AuditRecorder) *Service {
 	if db == nil {
-		return NewServiceWithRepository(NewMemoryRepository(), auditRecorder)
+		return NewServiceWithRepository(repository.NewMemoryRepository(), auditRecorder)
 	}
-	return NewServiceWithRepository(&gormRepository{db: db}, auditRecorder)
+	return NewServiceWithRepository(repository.NewGormRepository(db), auditRecorder)
 }
 
 // NewServiceWithRepository creates a permission service with an explicit repository.
@@ -116,7 +87,7 @@ func (s *Service) FindByIDs(ctx context.Context, ids []string) ([]model.Permissi
 }
 
 // ListGroups returns all permissions grouped by category.
-func (s *Service) ListGroups(ctx context.Context) ([]Group, error) {
+func (s *Service) ListGroups(ctx context.Context) ([]dto.Group, error) {
 	items, err := s.List(ctx)
 	if err != nil {
 		return nil, err
@@ -125,7 +96,7 @@ func (s *Service) ListGroups(ctx context.Context) ([]Group, error) {
 }
 
 // ListAssignableGroups returns active, assignable, unprotected permissions grouped by category.
-func (s *Service) ListAssignableGroups(ctx context.Context) ([]Group, error) {
+func (s *Service) ListAssignableGroups(ctx context.Context) ([]dto.Group, error) {
 	items, err := s.List(ctx)
 	if err != nil {
 		return nil, err
@@ -140,50 +111,27 @@ func (s *Service) ListAssignableGroups(ctx context.Context) ([]Group, error) {
 }
 
 // SetActive changes a permission's active state and records the operation.
-func (s *Service) SetActive(ctx context.Context, actorID, id string, active bool) (PermissionResponse, error) {
+func (s *Service) SetActive(ctx context.Context, actorID, id string, active bool) (dto.PermissionResponse, error) {
 	value, err := parseID(id)
 	if err != nil {
-		return PermissionResponse{}, notFound("权限")
+		return dto.PermissionResponse{}, notFound("权限")
 	}
 	item, err := s.repository.FindByID(ctx, value)
 	if err != nil {
-		return PermissionResponse{}, err
+		return dto.PermissionResponse{}, err
 	}
 	if item == nil {
-		return PermissionResponse{}, notFound("权限")
+		return dto.PermissionResponse{}, notFound("权限")
 	}
 	updated, err := s.repository.SetActive(ctx, value, active)
 	if err != nil {
-		return PermissionResponse{}, err
+		return dto.PermissionResponse{}, err
 	}
 	if s.audit != nil {
 		target := id
-		if err := s.audit.Record(ctx, audit.RecordInput{ActorAdminID: stringPointer(actorID), Action: activeAction(active), ResourceType: "permission", TargetID: &target}); err != nil {
-			return PermissionResponse{}, err
+		if err := s.audit.Record(ctx, auditcontract.RecordInput{ActorAdminID: stringPointer(actorID), Action: activeAction(active), ResourceType: "permission", TargetID: &target}); err != nil {
+			return dto.PermissionResponse{}, err
 		}
 	}
 	return toResponse(*updated), nil
-}
-
-// RegisterRoutes installs the four permission catalog endpoints.
-func RegisterRoutes(router gin.IRouter, service *Service, guard middleware.Guard) {
-	root := middleware.Access{Role: middleware.Admin, Root: true}
-	router.GET("/permission/list", guard(root), func(c *gin.Context) {
-		items, err := service.ListGroups(c.Request.Context())
-		if err != nil {
-			response.Fail(c, err)
-			return
-		}
-		response.OK(c, map[string]any{"groups": items, "total": countGroups(items)})
-	})
-	router.GET("/permission/assignable-list", guard(root), func(c *gin.Context) {
-		items, err := service.ListAssignableGroups(c.Request.Context())
-		if err != nil {
-			response.Fail(c, err)
-			return
-		}
-		response.OK(c, map[string]any{"groups": items, "total": countGroups(items)})
-	})
-	registerStatusRoute(router, service, guard, true)
-	registerStatusRoute(router, service, guard, false)
 }

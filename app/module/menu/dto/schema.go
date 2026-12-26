@@ -1,11 +1,6 @@
-package menu
+package dto
 
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
-
-// StatusRequest is the menu enable/disable request DTO.
-type StatusRequest struct {
-	ID string `json:"id" binding:"required"`
-}
 
 // ValidationSchema mirrors MenuUpdateRequestDto.
 func (Request) ValidationSchema() ginext.Schema {

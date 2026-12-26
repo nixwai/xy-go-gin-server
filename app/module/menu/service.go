@@ -10,11 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
-	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
-	"github.com/nixwai/xy-go-gin-server/app/module/audit"
+	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/menu/repository"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 	"gorm.io/gorm"
 )
@@ -58,60 +57,7 @@ type PermissionLookup interface {
 
 // AuditRecorder accepts menu mutation events.
 type AuditRecorder interface {
-	Record(context.Context, audit.RecordInput) error
-}
-
-// Request updates mutable menu display fields.
-type Request struct {
-	ID       string                `json:"id" binding:"required"`
-	Title    ginext.NullableString `json:"title"`
-	Order    ginext.NullableInt    `json:"order"`
-	IsActive ginext.NullableBool   `json:"isActive"`
-}
-
-// Validate checks menu update input.
-func (r Request) Validate() error {
-	if r.ID == "" {
-		return response.New(response.CodeBadRequest, "菜单 ID 不能为空")
-	}
-	if r.Title.Set && r.Title.Value != nil {
-		if len(*r.Title.Value) == 0 || len([]rune(*r.Title.Value)) > 128 {
-			return response.New(response.CodeBadRequest, "菜单标题长度必须为1到128个字符")
-		}
-	}
-	if r.Order.Set && r.Order.Value != nil && *r.Order.Value < 0 {
-		return response.New(response.CodeBadRequest, "菜单排序不能小于0")
-	}
-	return nil
-}
-
-// Response is the public menu item shape.
-type Response struct {
-	ID                  string  `json:"id"`
-	MenuKey             string  `json:"menuKey"`
-	ParentKey           *string `json:"parentKey"`
-	Title               string  `json:"title"`
-	Path                string  `json:"path"`
-	Order               int     `json:"order"`
-	PermissionCode      *string `json:"permissionCode"`
-	IsRootOnly          bool    `json:"isRootOnly"`
-	IsActive            bool    `json:"isActive"`
-	PermissionAvailable bool    `json:"permissionAvailable"`
-}
-
-// ListResponse is the wrapped menu list response.
-type ListResponse struct {
-	Items []Response `json:"items"`
-	Total int        `json:"total"`
-}
-
-// Repository persists menu records.
-type Repository interface {
-	List(context.Context) ([]model.Menu, error)
-	FindByID(context.Context, uint64) (*model.Menu, error)
-	FindByMenuKey(context.Context, string) (*model.Menu, error)
-	Create(context.Context, *model.Menu) (*model.Menu, error)
-	Update(context.Context, uint64, map[string]any) (*model.Menu, error)
+	Record(context.Context, auditcontract.RecordInput) error
 }
 
 // Service manages menu synchronization and display updates.
@@ -124,14 +70,14 @@ type Service struct {
 // NewService creates a menu service backed by GORM or memory when db is nil.
 func NewService(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
 	if db == nil {
-		return NewServiceWithRepository(newMemory(), permissions, auditRecorder)
+		return NewServiceWithRepository(repository.NewMemoryRepository(), permissions, auditRecorder)
 	}
-	return NewServiceWithRepository(&gormRepo{db: db}, permissions, auditRecorder)
+	return NewServiceWithRepository(repository.NewGormRepository(db), permissions, auditRecorder)
 }
 
 // NewServiceWithRepository creates a menu service with an explicit repository.
-func NewServiceWithRepository(repository Repository, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
-	return &Service{repo: repository, permissions: permissions, audit: auditRecorder}
+func NewServiceWithRepository(repo Repository, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
+	return &Service{repo: repo, permissions: permissions, audit: auditRecorder}
 }
 
 // Records returns menu persistence records for authorization composition.
@@ -297,7 +243,7 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 	}
 	if s.audit != nil {
 		details := map[string]any{"menuKey": current.MenuKey, "changes": auditChanges}
-		if err := s.audit.Record(ctx, audit.RecordInput{ActorAdminID: optionalString(actorID), Action: "menu.update", ResourceType: "menu", TargetID: &req.ID, Details: details}); err != nil {
+		if err := s.audit.Record(ctx, auditcontract.RecordInput{ActorAdminID: optionalString(actorID), Action: "menu.update", ResourceType: "menu", TargetID: &req.ID, Details: details}); err != nil {
 			return Response{}, err
 		}
 	}
@@ -315,21 +261,6 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 // SetActive enables or disables one menu.
 func (s *Service) SetActive(ctx context.Context, actorID, id string, active bool) (Response, error) {
 	return s.Update(ctx, actorID, Request{ID: id, IsActive: ginext.NullableBool{Set: true, Value: &active}})
-}
-
-// RegisterRoutes installs menu management endpoints.
-func RegisterRoutes(router gin.IRouter, s *Service, guard middleware.Guard) {
-	root := middleware.Access{Role: middleware.Admin, Root: true}
-	router.GET("/menu/list", guard(root), ginext.Wrap(func(c *gin.Context) (ListResponse, error) { return s.List(c.Request.Context()) }))
-	router.POST("/menu/update", guard(root), ginext.WrapJSON(func(c *gin.Context, req Request) (Response, error) {
-		return s.Update(c.Request.Context(), middleware.Current(c).ID, req)
-	}))
-	router.POST("/menu/enable", guard(root), ginext.WrapJSON(func(c *gin.Context, req StatusRequest) (Response, error) {
-		return s.SetActive(c.Request.Context(), middleware.Current(c).ID, req.ID, true)
-	}))
-	router.POST("/menu/disable", guard(root), ginext.WrapJSON(func(c *gin.Context, req StatusRequest) (Response, error) {
-		return s.SetActive(c.Request.Context(), middleware.Current(c).ID, req.ID, false)
-	}))
 }
 
 func toResponse(item model.Menu, permissionAvailable bool) Response {

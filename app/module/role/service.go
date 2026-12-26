@@ -5,11 +5,9 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/gin-gonic/gin"
-	"github.com/nixwai/xy-go-gin-server/app/ginext"
-	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
-	"github.com/nixwai/xy-go-gin-server/app/module/audit"
+	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/role/repository"
 	"gorm.io/gorm"
 )
 
@@ -20,106 +18,7 @@ type PermissionLookup interface {
 
 // AuditRecorder accepts role changes.
 type AuditRecorder interface {
-	Record(context.Context, audit.RecordInput) error
-}
-
-// ListQuery contains role filters and page settings.
-type ListQuery struct {
-	Page     int    `form:"page" json:"page"`
-	PageSize int    `form:"pageSize" json:"pageSize"`
-	Code     string `form:"code" json:"code"`
-	Name     string `form:"name" json:"name"`
-	IsActive *bool  `form:"isActive" json:"isActive"`
-	IsSystem *bool  `form:"isSystem" json:"isSystem"`
-}
-
-// CreateInput contains role creation fields.
-type CreateInput struct {
-	Code        string
-	Name        string
-	Description *string
-}
-
-// UpdateInput contains mutable role fields.
-type UpdateInput struct {
-	ID          string
-	Name        ginext.NullableString
-	Description ginext.NullableString
-	IsActive    ginext.NullableBool
-}
-
-// BindingInput contains a role and permission ID list.
-type BindingInput struct {
-	RoleID        string   `json:"roleId"`
-	PermissionIDs []string `json:"permissionIds"`
-}
-
-// Validate checks role binding request requirements and duplicate IDs.
-func (r BindingInput) Validate() error {
-	if r.RoleID == "" {
-		return badRequestLocal("角色 ID 不能为空")
-	}
-	if len(r.PermissionIDs) == 0 {
-		return badRequestLocal("权限 ID 列表不能为空")
-	}
-	seen := map[string]struct{}{}
-	for _, id := range r.PermissionIDs {
-		if id == "" {
-			return badRequestLocal("权限 ID 不能为空")
-		}
-		if _, exists := seen[id]; exists {
-			return badRequestLocal("权限 ID 列表不能包含重复项")
-		}
-		seen[id] = struct{}{}
-	}
-	return nil
-}
-
-// Response is the public role representation.
-type Response struct {
-	ID            string   `json:"id"`
-	Code          string   `json:"code"`
-	Name          string   `json:"name"`
-	Description   *string  `json:"description"`
-	IsActive      bool     `json:"isActive"`
-	IsSystem      bool     `json:"isSystem"`
-	IsProtected   bool     `json:"isProtected"`
-	DeletedAt     *string  `json:"deletedAt"`
-	PermissionIDs []string `json:"permissionIds"`
-}
-
-// Validate checks role list query lengths.
-func (q ListQuery) Validate() error {
-	if len([]rune(q.Code)) > 64 || len([]rune(q.Name)) > 128 {
-		return badRequestLocal("角色查询参数过长")
-	}
-	return nil
-}
-
-// Page is a page of public roles.
-type Page struct {
-	Items           []Response `json:"items"`
-	Total           int64      `json:"total"`
-	Page            int        `json:"page"`
-	PageSize        int        `json:"pageSize"`
-	TotalPages      int        `json:"totalPages"`
-	HasNextPage     bool       `json:"hasNextPage"`
-	HasPreviousPage bool       `json:"hasPreviousPage"`
-}
-
-// Repository persists roles and role-permission assignments.
-type Repository interface {
-	List(context.Context, ListQuery) ([]model.Role, int64, error)
-	FindByID(context.Context, uint64) (*model.Role, error)
-	FindByIDs(context.Context, []uint64) ([]model.Role, error)
-	FindByCode(context.Context, string) (*model.Role, error)
-	FindByCodeIncludingDeleted(context.Context, string) (*model.Role, error)
-	Create(context.Context, *model.Role) (*model.Role, error)
-	Update(context.Context, uint64, map[string]any) (*model.Role, error)
-	Restore(context.Context, uint64, map[string]any) (*model.Role, error)
-	SoftDelete(context.Context, uint64) error
-	BindPermissions(context.Context, uint64, []uint64) error
-	UnbindPermissions(context.Context, uint64, []uint64) error
+	Record(context.Context, auditcontract.RecordInput) error
 }
 
 // Service manages roles and role-permission relationships.
@@ -132,14 +31,14 @@ type Service struct {
 // NewService creates a role service backed by GORM or memory when db is nil.
 func NewService(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
 	if db == nil {
-		return NewServiceWithRepository(NewMemoryRepository(), permissions, auditRecorder)
+		return NewServiceWithRepository(repository.NewMemoryRepository(), permissions, auditRecorder)
 	}
-	return NewServiceWithRepository(&gormRepositoryLocal{db: db}, permissions, auditRecorder)
+	return NewServiceWithRepository(repository.NewGormRepository(db), permissions, auditRecorder)
 }
 
 // NewServiceWithRepository creates a role service with an explicit repository.
-func NewServiceWithRepository(repository Repository, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
-	return &Service{repository: repository, permissions: permissions, audit: auditRecorder}
+func NewServiceWithRepository(repo Repository, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
+	return &Service{repository: repo, permissions: permissions, audit: auditRecorder}
 }
 
 // ListRoles returns a public role page.
@@ -350,47 +249,5 @@ func (s *Service) record(ctx context.Context, actorID, action, target string, de
 	if s.audit == nil {
 		return nil
 	}
-	return s.audit.Record(ctx, audit.RecordInput{ActorAdminID: stringPtrLocal(actorID), Action: action, ResourceType: "role", TargetID: &target, Details: details})
-}
-
-// RegisterRoutes installs role list and mutation endpoints.
-func RegisterRoutes(router gin.IRouter, service *Service, guard middleware.Guard) {
-	root := middleware.Access{Role: middleware.Admin, Root: true}
-	router.GET("/role/list", guard(root), ginext.Wrap(func(c *gin.Context) (Page, error) {
-		var query ListQuery
-		if err := ginext.Query(c, &query); err != nil {
-			return Page{}, err
-		}
-		return service.ListRoles(c.Request.Context(), query)
-	}))
-	router.POST("/role/create", guard(root), ginext.WrapJSON(func(c *gin.Context, input createRequest) (Response, error) {
-		return service.CreateRole(c.Request.Context(), middleware.Current(c).ID, CreateInput{Code: input.Code, Name: input.Name, Description: input.Description})
-	}))
-	router.POST("/role/update", guard(root), ginext.WrapJSON(func(c *gin.Context, input updateRequest) (Response, error) {
-		return service.UpdateRole(c.Request.Context(), middleware.Current(c).ID, UpdateInput{ID: input.ID, Name: input.Name, Description: input.Description, IsActive: input.IsActive})
-	}))
-	router.POST("/role/soft-delete", guard(root), ginext.WrapJSON(func(c *gin.Context, input idRequest) (any, error) {
-		return nil, service.SoftDeleteRole(c.Request.Context(), middleware.Current(c).ID, input.ID)
-	}))
-	router.POST("/role/permission-bind", guard(root), ginext.WrapJSON(func(c *gin.Context, input BindingInput) (any, error) {
-		return nil, service.BindPermissions(c.Request.Context(), middleware.Current(c).ID, input.RoleID, input.PermissionIDs)
-	}))
-	router.POST("/role/permission-unbind", guard(root), ginext.WrapJSON(func(c *gin.Context, input BindingInput) (any, error) {
-		return nil, service.UnbindPermissions(c.Request.Context(), middleware.Current(c).ID, input.RoleID, input.PermissionIDs)
-	}))
-}
-
-type createRequest struct {
-	Code        string  `json:"code" binding:"required"`
-	Name        string  `json:"name" binding:"required"`
-	Description *string `json:"description"`
-}
-type updateRequest struct {
-	ID          string                `json:"id" binding:"required"`
-	Name        ginext.NullableString `json:"name"`
-	Description ginext.NullableString `json:"description"`
-	IsActive    ginext.NullableBool   `json:"isActive"`
-}
-type idRequest struct {
-	ID string `json:"id" binding:"required"`
+	return s.audit.Record(ctx, auditcontract.RecordInput{ActorAdminID: stringPtrLocal(actorID), Action: action, ResourceType: "role", TargetID: &target, Details: details})
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
-	"github.com/nixwai/xy-go-gin-server/app/module/upload"
+	uploadcontract "github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
 )
 
 // CategoryPort is the narrow category capability needed by article workflows.
@@ -20,10 +20,10 @@ type CategoryPort interface {
 type AdminNameResolver func(context.Context, string) (string, error)
 
 // UploadFile is the upload data needed by the article image workflow.
-type UploadFile = upload.File
+type UploadFile = uploadcontract.File
 
 // UploadImage is the upload metadata returned by an upload adapter.
-type UploadImage = upload.Image
+type UploadImage = uploadcontract.Image
 
 // Uploader is the narrow upload capability used by article workflows.
 type Uploader interface {

@@ -232,7 +232,7 @@ cmd/
   migrate/         数据库迁移入口（up / down）
   admin-init/      交互式创建或更新根管理员
 app/
-  bootstrap/       依赖组装、数据库打开、HTTP 生命周期
+  bootstrap/       组合根、依赖组装、数据库打开、HTTP 生命周期
   config/          配置加载、校验与 dotenv 读取
   database/        MySQL 连接与事务上下文
   ginext/          Gin 请求绑定与响应包装
@@ -240,7 +240,7 @@ app/
   model/           持久化模型
   module/          按业务域划分的模块
   response/        统一响应体与业务错误码
-  router/          路由编排、中间件挂载与静态上传文件服务
+  router/          HTTP 内核、全局中间件、文档与静态文件服务
   security/        Argon2id、JWT、RSA 密码传输
 config/config.yaml 应用默认配置（globalPrefix、端口、数据库、图片等）
 docs/openapi.yaml  OpenAPI 3.0 契约文件（内容为 JSON）
@@ -252,6 +252,17 @@ docker-compose.yml MySQL、migrate、app、admin-init 编排
 .env.example       环境变量示例
 AGENTS.md          项目开发规范
 ```
+
+### 模块结构与依赖方向
+
+- `app/router/router.go` 只保留 HTTP 内核、全局中间件、API 前缀、文档/静态资源、404/405 与 HEAD 语义，不直接构造或注册业务模块。
+- `app/bootstrap/` 是唯一组合根，按账号/RBAC、内容、媒体等领域分文件组装模块；模块清单在组合根中保持注册顺序。
+- `app/module/` 按业务域划分。模块根 `module.go` 是对外稳定入口，负责本模块 repository/service/transport 装配与路由注册；根包同时保留现有构造器、DTO 与导出别名，兼容既有调用方。
+- 复杂模块按真实职责使用子包：`dto/` 放 DTO 与 Validate/ValidationSchema；`contract/` 只放跨子包/跨模块必要窄接口与稳定类型；`repository/` 放 GORM/memory 适配器；`service/` 放业务能力；`transport/` 放 HTTP 绑定与路由；`storage/`、`processor/`、`session/`、`wechat/` 放外部能力适配器。简单模块（如 `user`、`health`、`authorization`）不强行按类型拆目录。
+- 导入方向固定为：`router` -> `bootstrap` -> 模块根 -> 模块子包；`transport` -> `service`/`dto`/`contract`；`service` -> `contract`/`dto`；`repository` -> `contract`/`dto`/`model`；`contract` 保持 leaf，只依赖 `dto`、其他模块的 `contract` 或共享 `model`。子包不得反向 import 模块根，`repository` 不得 import `service`/`transport`，`service` 不得 import `transport`，跨模块能力通过窄接口注入。
+- 新增业务模块时：在 `app/module/<name>/` 增加 `module.go` 与需要的 `dto/`、`contract/`、`repository/`、`service/`、`transport/`，在 `app/bootstrap/` 按依赖顺序显式装配并加入路由清单；不要在 `router.go` 中逐模块注册，不要引入运行时 DI 生成器或新的 Web 框架。
+- `tests/architecture/` 会检查 `router` 不依赖业务模块、包导入无环、子包导入方向及路由/菜单权限码与 `permission` 注册表一致；调整结构后运行 `go test ./tests/architecture`。
+
 
 ## 命令入口
 
