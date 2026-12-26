@@ -1,4 +1,4 @@
-package upload
+package service
 
 import (
 	"context"
@@ -7,15 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/upload/processor"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
-
-var categoryPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 const (
 	imageFormatNotSupported = "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片"
@@ -25,22 +24,25 @@ const (
 
 // Service validates, processes, stores, and publishes image resources.
 type Service struct {
-	options   Options
-	storage   ObjectStorage
-	processor ImageProcessor
+	options   contract.Options
+	storage   contract.ObjectStorage
+	processor contract.ImageProcessor
 }
 
-// NewService constructs an upload service with explicit storage and processing dependencies.
-func NewService(options Options, storage ObjectStorage, processor ImageProcessor) (*Service, error) {
+// New constructs an upload service with explicit storage and processing dependencies.
+func New(options contract.Options, storage contract.ObjectStorage, imageProcessor contract.ImageProcessor) (*Service, error) {
 	if storage == nil {
 		return nil, errors.New("upload object storage is required")
 	}
 	options = normalizeOptions(options)
-	if processor == nil {
-		processor = newImageProcessor()
+	if imageProcessor == nil {
+		imageProcessor = processor.New()
 	}
-	return &Service{options: options, storage: storage, processor: processor}, nil
+	return &Service{options: options, storage: storage, processor: imageProcessor}, nil
 }
+
+// Options returns the normalized upload options used by this service instance.
+func (s *Service) Options() contract.Options { return s.options }
 
 // GetMemoryBudget returns the maximum processed bytes retained for one batch.
 func (s *Service) GetMemoryBudget() int64 { return s.options.MemoryBudget }
@@ -49,23 +51,23 @@ func (s *Service) GetMemoryBudget() int64 { return s.options.MemoryBudget }
 func (s *Service) MaxFiles() int { return s.options.MaxFiles }
 
 // UploadImage processes and stores one image.
-func (s *Service) UploadImage(ctx context.Context, file File, category, keyPrefix string, allowGIF bool) (Image, error) {
+func (s *Service) UploadImage(ctx context.Context, file contract.File, category, keyPrefix string, allowGIF bool) (contract.Image, error) {
 	normalizedCategory, err := normalizeCategory(category)
 	if err != nil {
-		return Image{}, err
+		return contract.Image{}, err
 	}
 	if err := s.validateFile(file); err != nil {
-		return Image{}, err
+		return contract.Image{}, err
 	}
 	processed, err := s.processImage(ctx, file, allowGIF)
 	if err != nil {
-		return Image{}, err
+		return contract.Image{}, err
 	}
 	return s.uploadProcessedImage(ctx, processed, normalizedCategory, keyPrefix)
 }
 
 // ValidateBatch validates every input before any image is processed or stored.
-func (s *Service) ValidateBatch(files []File) error {
+func (s *Service) ValidateBatch(files []contract.File) error {
 	if len(files) == 0 {
 		return response.New(response.CodeBadRequest, "请选择要上传的图片")
 	}
@@ -86,22 +88,22 @@ func (s *Service) ValidateBatch(files []File) error {
 }
 
 // BatchUploadImages processes all inputs and stores successful files in input order.
-func (s *Service) BatchUploadImages(ctx context.Context, files []File, category string) (BatchUploadResult, error) {
+func (s *Service) BatchUploadImages(ctx context.Context, files []contract.File, category string) (contract.BatchUploadResult, error) {
 	if err := s.ValidateBatch(files); err != nil {
-		return BatchUploadResult{}, err
+		return contract.BatchUploadResult{}, err
 	}
 	normalizedCategory, err := normalizeCategory(category)
 	if err != nil {
-		return BatchUploadResult{}, err
+		return contract.BatchUploadResult{}, err
 	}
 	processed, err := s.processBatch(ctx, files)
 	if err != nil {
-		return BatchUploadResult{}, err
+		return contract.BatchUploadResult{}, err
 	}
 
-	result := BatchUploadResult{
-		Success:    make([]Image, 0, len(files)),
-		Failed:     make([]BatchUploadFailure, 0),
+	result := contract.BatchUploadResult{
+		Success:    make([]contract.Image, 0, len(files)),
+		Failed:     make([]contract.BatchUploadFailure, 0),
 		TotalCount: len(files),
 	}
 	for start := 0; start < len(processed); start += s.options.Concurrency {
@@ -122,8 +124,8 @@ func (s *Service) BatchUploadImages(ctx context.Context, files []File, category 
 		for index := start; index < end; index++ {
 			attempt := batch[index-start]
 			if attempt.err != nil {
-				result.Failed = append(result.Failed, BatchUploadFailure{
-					Filename: CleanFilename(files[index].OriginalName),
+				result.Failed = append(result.Failed, contract.BatchUploadFailure{
+					Filename: contract.CleanFilename(files[index].OriginalName),
 					Reason:   failureReason(attempt.err),
 				})
 				continue
@@ -133,7 +135,7 @@ func (s *Service) BatchUploadImages(ctx context.Context, files []File, category 
 		}
 	}
 	if result.SuccessCount == 0 {
-		return BatchUploadResult{}, allFailedError(result)
+		return contract.BatchUploadResult{}, allFailedError(result)
 	}
 	return result, nil
 }
@@ -171,32 +173,13 @@ func (s *Service) PublicURL(storageKey string) string {
 	return base + "/" + encoded
 }
 
-// CleanFilename removes path components, control characters, and excessive length.
-func CleanFilename(filename string) string {
-	filename = strings.NewReplacer("\\", "/").Replace(filename)
-	if index := strings.LastIndexByte(filename, '/'); index >= 0 {
-		filename = filename[index+1:]
-	}
-	filename = strings.Map(func(r rune) rune {
-		if r < 32 {
-			return -1
-		}
-		return r
-	}, filename)
-	runes := []rune(filename)
-	if len(runes) > 255 {
-		runes = runes[:255]
-	}
-	return string(runes)
-}
-
 type uploadAttempt struct {
-	image Image
+	image contract.Image
 	err   error
 }
 
-func (s *Service) processBatch(ctx context.Context, files []File) ([]ProcessedImage, error) {
-	processed := make([]ProcessedImage, len(files))
+func (s *Service) processBatch(ctx context.Context, files []contract.File) ([]contract.ProcessedImage, error) {
+	processed := make([]contract.ProcessedImage, len(files))
 	for start := 0; start < len(files); start += s.options.Concurrency {
 		end := start + s.options.Concurrency
 		if end > len(files) {
@@ -237,11 +220,11 @@ func (s *Service) processBatch(ctx context.Context, files []File) ([]ProcessedIm
 	return processed, nil
 }
 
-func (s *Service) processImage(ctx context.Context, file File, allowGIF bool) (ProcessedImage, error) {
+func (s *Service) processImage(ctx context.Context, file contract.File, allowGIF bool) (contract.ProcessedImage, error) {
 	if !allowGIF && (file.MIMEType == "image/gif" || isGIFBuffer(file.Buffer)) {
-		return ProcessedImage{}, response.New(response.CodeBadRequest, "封面不支持 GIF 图片")
+		return contract.ProcessedImage{}, response.New(response.CodeBadRequest, "封面不支持 GIF 图片")
 	}
-	options := ProcessOptions{
+	options := contract.ProcessOptions{
 		Quality:        s.options.Quality,
 		MaxWidth:       s.options.MaxWidth,
 		MaxHeight:      s.options.MaxHeight,
@@ -252,46 +235,46 @@ func (s *Service) processImage(ctx context.Context, file File, allowGIF bool) (P
 	if err == nil {
 		return processed, nil
 	}
-	if errors.Is(err, ErrLibvipsUnavailable) {
-		return ProcessedImage{}, &response.Error{Status: 500, Code: response.CodeInternal, Message: "图片处理服务不可用，请使用带 libvips 的构建", Expose: true, Cause: ErrLibvipsUnavailable}
+	if errors.Is(err, contract.ErrLibvipsUnavailable) {
+		return contract.ProcessedImage{}, &response.Error{Status: 500, Code: response.CodeInternal, Message: "图片处理服务不可用，请使用带 libvips 的构建", Expose: true, Cause: contract.ErrLibvipsUnavailable}
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return ProcessedImage{}, err
+		return contract.ProcessedImage{}, err
 	}
 	message := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(message, "format does not match"):
-		return ProcessedImage{}, response.New(response.CodeBadRequest, imageFormatMismatch)
+		return contract.ProcessedImage{}, response.New(response.CodeBadRequest, imageFormatMismatch)
 	case strings.Contains(message, "unsupported image mime"):
-		return ProcessedImage{}, response.New(response.CodeBadRequest, imageFormatNotSupported)
+		return contract.ProcessedImage{}, response.New(response.CodeBadRequest, imageFormatNotSupported)
 	case strings.Contains(message, "gif images are not allowed"):
-		return ProcessedImage{}, response.New(response.CodeBadRequest, "封面不支持 GIF 图片")
+		return contract.ProcessedImage{}, response.New(response.CodeBadRequest, "封面不支持 GIF 图片")
 	default:
-		return ProcessedImage{}, response.New(response.CodeBadRequest, "图片处理失败，请检查文件格式")
+		return contract.ProcessedImage{}, response.New(response.CodeBadRequest, "图片处理失败，请检查文件格式")
 	}
 }
 
 func isGIFBuffer(buffer []byte) bool {
 	return len(buffer) >= 6 && (string(buffer[:6]) == "GIF87a" || string(buffer[:6]) == "GIF89a")
 }
-func (s *Service) uploadProcessedImage(ctx context.Context, processed ProcessedImage, category, keyPrefix string) (Image, error) {
+func (s *Service) uploadProcessedImage(ctx context.Context, processed contract.ProcessedImage, category, keyPrefix string) (contract.Image, error) {
 	prefix, err := normalizeKeyPrefix(keyPrefix, category)
 	if err != nil {
-		return Image{}, err
+		return contract.Image{}, err
 	}
 	random, err := randomSuffix()
 	if err != nil {
-		return Image{}, internalUploadError(err)
+		return contract.Image{}, internalUploadError(err)
 	}
 	key := fmt.Sprintf("%s/%d-%s.%s", prefix, time.Now().UnixMilli(), random, processed.Extension)
 	stored, err := s.storage.Put(ctx, key, processed.Buffer, processed.MIMEType)
 	if err != nil {
-		return Image{}, internalUploadError(err)
+		return contract.Image{}, internalUploadError(err)
 	}
 	if strings.TrimSpace(stored.StorageKey) == "" {
-		return Image{}, internalUploadError(errors.New("object storage returned an empty key"))
+		return contract.Image{}, internalUploadError(errors.New("object storage returned an empty key"))
 	}
-	return Image{
+	return contract.Image{
 		StorageKey: stored.StorageKey,
 		Category:   category,
 		MIMEType:   processed.MIMEType,
@@ -301,7 +284,7 @@ func (s *Service) uploadProcessedImage(ctx context.Context, processed ProcessedI
 	}, nil
 }
 
-func (s *Service) validateFile(file File) error {
+func (s *Service) validateFile(file contract.File) error {
 	if len(file.Buffer) == 0 {
 		return response.New(response.CodeBadRequest, "图片文件不能为空")
 	}
@@ -314,7 +297,7 @@ func (s *Service) validateFile(file File) error {
 	return nil
 }
 
-func normalizeOptions(options Options) Options {
+func normalizeOptions(options contract.Options) contract.Options {
 	defaults := DefaultOptions()
 	if options.Quality == 0 {
 		options.Quality = defaults.Quality
@@ -344,16 +327,16 @@ func normalizeOptions(options Options) Options {
 }
 
 // DefaultOptions returns the NestJS-compatible image defaults.
-func DefaultOptions() Options {
-	return Options{
-		Quality:        DefaultQuality,
-		MaxWidth:       DefaultMaxWidth,
-		MaxHeight:      DefaultMaxHeight,
-		MaxFileSize:    DefaultMaxFileSize,
-		MaxFiles:       DefaultMaxFiles,
-		MemoryBudget:   DefaultMemoryBudget,
-		Concurrency:    DefaultConcurrency,
-		GIFInputPixels: DefaultGIFInputPixels,
+func DefaultOptions() contract.Options {
+	return contract.Options{
+		Quality:        contract.DefaultQuality,
+		MaxWidth:       contract.DefaultMaxWidth,
+		MaxHeight:      contract.DefaultMaxHeight,
+		MaxFileSize:    contract.DefaultMaxFileSize,
+		MaxFiles:       contract.DefaultMaxFiles,
+		MemoryBudget:   contract.DefaultMemoryBudget,
+		Concurrency:    contract.DefaultConcurrency,
+		GIFInputPixels: contract.DefaultGIFInputPixels,
 	}
 }
 
@@ -364,9 +347,9 @@ var inputMIMETypes = map[string]struct{}{
 
 func normalizeCategory(category string) (string, error) {
 	if category == "" {
-		category = DefaultCategory
+		category = contract.DefaultCategory
 	}
-	if len(category) > 64 || !categoryPattern.MatchString(category) {
+	if len(category) > 64 || !contract.CategoryPattern.MatchString(category) {
 		return "", response.New(response.CodeBadRequest, "图片分类格式无效")
 	}
 	return category, nil
@@ -417,10 +400,10 @@ func failureReason(err error) string {
 	return uploadFailureReasonText
 }
 
-func allFailedError(result BatchUploadResult) error {
+func allFailedError(result contract.BatchUploadResult) error {
 	failure := response.New(response.CodeBadRequest, "所有图片上传失败")
-	failure.Data = BatchUploadResult{
-		Success:      []Image{},
+	failure.Data = contract.BatchUploadResult{
+		Success:      []contract.Image{},
 		Failed:       result.Failed,
 		TotalCount:   result.TotalCount,
 		SuccessCount: 0,

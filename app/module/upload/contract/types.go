@@ -1,6 +1,11 @@
-package upload
+package contract
 
-import "context"
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+)
 
 const (
 	DefaultCategory       = "other"
@@ -13,6 +18,12 @@ const (
 	DefaultConcurrency    = 3
 	DefaultGIFInputPixels = 80_000_000
 )
+
+// ErrLibvipsUnavailable indicates that image processing requires the libvips build.
+var ErrLibvipsUnavailable = errors.New("image processing is unavailable: build with libvips and cgo")
+
+// CategoryPattern validates the upload category segment.
+var CategoryPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // Options configures image validation, processing, and public resource URLs.
 type Options struct {
@@ -104,4 +115,23 @@ type BatchUploadResult struct {
 	Failed       []BatchUploadFailure `json:"failed"`
 	TotalCount   int                  `json:"totalCount"`
 	SuccessCount int                  `json:"successCount"`
+}
+
+// CleanFilename removes path components, control characters, and excessive length.
+func CleanFilename(filename string) string {
+	filename = strings.NewReplacer("\\", "/").Replace(filename)
+	if index := strings.LastIndexByte(filename, '/'); index >= 0 {
+		filename = filename[index+1:]
+	}
+	filename = strings.Map(func(r rune) rune {
+		if r < 32 {
+			return -1
+		}
+		return r
+	}, filename)
+	runes := []rune(filename)
+	if len(runes) > 255 {
+		runes = runes[:255]
+	}
+	return string(runes)
 }

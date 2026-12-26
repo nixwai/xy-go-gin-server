@@ -1,4 +1,4 @@
-package upload
+package storage
 
 import (
 	"context"
@@ -8,6 +8,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
 )
 
 // DefaultLocalStorageDir is the working-directory-relative directory used when OSS is not configured.
@@ -43,27 +45,27 @@ func (s *LocalStorage) Root() string {
 }
 
 // Put writes one object atomically and returns its normalized storage key.
-func (s *LocalStorage) Put(ctx context.Context, key string, content []byte, _ string) (StoredObject, error) {
+func (s *LocalStorage) Put(ctx context.Context, key string, content []byte, _ string) (contract.StoredObject, error) {
 	if s == nil || s.root == "" {
-		return StoredObject{}, errors.New("local storage is not initialized")
+		return contract.StoredObject{}, errors.New("local storage is not initialized")
 	}
 	if err := ctx.Err(); err != nil {
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	if len(content) == 0 {
-		return StoredObject{}, errors.New("local storage object is empty")
+		return contract.StoredObject{}, errors.New("local storage object is empty")
 	}
 	normalized, err := cleanLocalKey(key)
 	if err != nil {
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	target := filepath.Join(s.root, filepath.FromSlash(normalized))
 	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	file, err := os.CreateTemp(filepath.Dir(target), ".upload-*")
 	if err != nil {
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	tempName := file.Name()
 	defer func() {
@@ -73,20 +75,20 @@ func (s *LocalStorage) Put(ctx context.Context, key string, content []byte, _ st
 	}()
 	if _, err := file.Write(content); err != nil {
 		_ = file.Close()
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	if err := file.Chmod(0o640); err != nil {
 		_ = file.Close()
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	if err := file.Close(); err != nil {
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	if err := os.Rename(tempName, target); err != nil {
-		return StoredObject{}, err
+		return contract.StoredObject{}, err
 	}
 	tempName = ""
-	return StoredObject{StorageKey: normalized}, nil
+	return contract.StoredObject{StorageKey: normalized}, nil
 }
 
 // Delete removes one object and treats an already absent object as deleted.
@@ -146,18 +148,6 @@ func (s *LocalStorage) FileServer() http.Handler {
 		}
 		http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 	})
-}
-
-// LocalFileServer returns a local file handler when local storage is active.
-func (s *Service) LocalFileServer() http.Handler {
-	if s == nil {
-		return nil
-	}
-	local, ok := s.storage.(*LocalStorage)
-	if !ok {
-		return nil
-	}
-	return local.FileServer()
 }
 
 func cleanLocalKey(key string) (string, error) {

@@ -31,7 +31,7 @@ func NewGormModule(db *gorm.DB, admins AdminConsumer, authorization Authorizatio
 	return NewModule(dependencies)
 }
 
-// RegisterRoutes constructs the module and registers all asset routes.
+// Register constructs the module and registers all asset routes.
 func Register(rg *gin.RouterGroup, dependencies Dependencies, guard middleware.Guard) *Module {
 	module := NewModule(dependencies)
 	RegisterRoutesWithHandler(rg, module.Handler, guard)
