@@ -121,8 +121,11 @@ func NewService(dependencies Dependencies) *Service { return assetservice.NewSer
 func NewHandler(svc *Service) *Handler {
 	var parser transport.MultipartParser
 	if svc != nil {
-		if candidate, ok := svc.Uploads().(transport.MultipartParser); ok {
-			parser = candidate
+		uploader := svc.Uploads()
+		if uploader != nil {
+			if candidate, ok := uploader.(transport.MultipartParser); ok {
+				parser = candidate
+			}
 		}
 	}
 	return transport.NewHandler(svc, parser)

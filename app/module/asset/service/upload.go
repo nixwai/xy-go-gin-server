@@ -13,7 +13,7 @@ import (
 
 // UploadImages stores asset images and compensates object storage when metadata creation fails.
 func (s *Service) UploadImages(ctx context.Context, actorID, folderID string, files []uploadcontract.File) (dto.ImageUploadResult, error) {
-	if s.uploads == nil {
+	if s == nil || s.uploads == nil {
 		return dto.ImageUploadResult{}, errors.New("upload service is not configured")
 	}
 	owner, err := parseID(actorID)

@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
@@ -38,7 +39,21 @@ type Handler struct {
 
 // NewHandler constructs an asset handler from the service and multipart boundary.
 func NewHandler(service Service, parser MultipartParser) *Handler {
-	return &Handler{service: service, parser: parser}
+	return &Handler{service: service, parser: normalizeMultipartParser(parser)}
+}
+
+func normalizeMultipartParser(parser MultipartParser) MultipartParser {
+	if parser == nil {
+		return nil
+	}
+	value := reflect.ValueOf(parser)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		if value.IsNil() {
+			return nil
+		}
+	}
+	return parser
 }
 
 // GetTree returns the current administrator's folder tree.

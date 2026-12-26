@@ -26,7 +26,9 @@ func NewGormModule(db *gorm.DB, admins AdminConsumer, authorization Authorizatio
 		Images:        NewGormImageStore(db),
 		Admins:        admins,
 		Authorization: authorization,
-		Uploads:       uploads,
+	}
+	if uploads != nil {
+		dependencies.Uploads = uploads
 	}
 	return NewModule(dependencies)
 }

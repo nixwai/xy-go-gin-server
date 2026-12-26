@@ -1,6 +1,8 @@
 package service
 
 import (
+	"reflect"
+
 	"github.com/nixwai/xy-go-gin-server/app/module/asset/contract"
 )
 
@@ -29,7 +31,7 @@ func NewService(dependencies Dependencies) *Service {
 		images:        dependencies.Images,
 		admins:        dependencies.Admins,
 		authorization: dependencies.Authorization,
-		uploads:       dependencies.Uploads,
+		uploads:       normalizeUploader(dependencies.Uploads),
 	}
 }
 
@@ -38,5 +40,19 @@ func (s *Service) Uploads() contract.Uploader {
 	if s == nil {
 		return nil
 	}
-	return s.uploads
+	return normalizeUploader(s.uploads)
+}
+
+func normalizeUploader(uploader contract.Uploader) contract.Uploader {
+	if uploader == nil {
+		return nil
+	}
+	value := reflect.ValueOf(uploader)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		if value.IsNil() {
+			return nil
+		}
+	}
+	return uploader
 }
