@@ -1,4 +1,4 @@
-package auth
+package session
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/database"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/auth/contract"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -70,24 +71,24 @@ func (s *GormSessionStore) FindByTokenHash(ctx context.Context, role, tokenHash 
 }
 
 // Rotate consumes one session and creates its replacement in one transaction.
-func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (RotationStatus, error) {
+func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (contract.RotationStatus, error) {
 	if replacement == nil || replacement.Role != role {
-		return RotationMissing, errors.New("替代会话无效")
+		return contract.RotationMissing, errors.New("替代会话无效")
 	}
-	status := RotationMissing
+	status := contract.RotationMissing
 	err := sessionTransaction(ctx, s.db, func(txctx context.Context, tx *gorm.DB) error {
 		switch role {
 		case middleware.Admin:
 			var current model.AdminSession
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, sessionID).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					status = RotationMissing
+					status = contract.RotationMissing
 					return nil
 				}
 				return err
 			}
 			if current.RevokedAt != nil {
-				status = RotationReplayed
+				status = contract.RotationReplayed
 				return nil
 			}
 			if !current.ExpiresAt.After(now) {
@@ -97,7 +98,7 @@ func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID ui
 				if err := tx.Save(&current).Error; err != nil {
 					return err
 				}
-				status = RotationExpired
+				status = contract.RotationExpired
 				return nil
 			}
 			next := model.AdminSession{AdminID: replacement.SubjectID, SessionFamilyID: replacement.SessionFamilyID, TokenHash: replacement.TokenHash, ExpiresAt: replacement.ExpiresAt}
@@ -111,19 +112,19 @@ func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID ui
 			if err := tx.Save(&current).Error; err != nil {
 				return err
 			}
-			status = RotationRotated
+			status = contract.RotationRotated
 			return nil
 		case middleware.User:
 			var current model.UserSession
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, sessionID).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					status = RotationMissing
+					status = contract.RotationMissing
 					return nil
 				}
 				return err
 			}
 			if current.RevokedAt != nil {
-				status = RotationReplayed
+				status = contract.RotationReplayed
 				return nil
 			}
 			if !current.ExpiresAt.After(now) {
@@ -133,7 +134,7 @@ func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID ui
 				if err := tx.Save(&current).Error; err != nil {
 					return err
 				}
-				status = RotationExpired
+				status = contract.RotationExpired
 				return nil
 			}
 			next := model.UserSession{UserID: replacement.SubjectID, SessionFamilyID: replacement.SessionFamilyID, TokenHash: replacement.TokenHash, ExpiresAt: replacement.ExpiresAt}
@@ -147,10 +148,10 @@ func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID ui
 			if err := tx.Save(&current).Error; err != nil {
 				return err
 			}
-			status = RotationRotated
+			status = contract.RotationRotated
 			return nil
 		default:
-			status = RotationMissing
+			status = contract.RotationMissing
 			return nil
 		}
 	})

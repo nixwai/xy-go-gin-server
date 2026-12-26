@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
-	"github.com/nixwai/xy-go-gin-server/app/module/admin"
+	"github.com/nixwai/xy-go-gin-server/app/module/admin/contract"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
@@ -72,26 +72,26 @@ func (s *Service) HasPermission(ctx context.Context, adminID string, code string
 }
 
 // GetAuthorization returns active permission codes and the visible menu tree.
-func (s *Service) GetAuthorization(ctx context.Context, adminID string) (admin.AuthorizationView, error) {
+func (s *Service) GetAuthorization(ctx context.Context, adminID string) (contract.AuthorizationView, error) {
 	item, err := s.admins.FindByID(ctx, adminID)
 	if err != nil {
-		return admin.AuthorizationView{}, err
+		return contract.AuthorizationView{}, err
 	}
 	if item == nil {
-		return admin.AuthorizationView{}, notFound("管理员")
+		return contract.AuthorizationView{}, notFound("管理员")
 	}
 	permissionIDs := make([]string, 0)
 	if !item.IsRoot {
 		roleIDs, roleErr := s.admins.ListRoleIDs(ctx, adminID)
 		if roleErr != nil {
-			return admin.AuthorizationView{}, roleErr
+			return contract.AuthorizationView{}, roleErr
 		}
 		if s.roles == nil {
-			return admin.AuthorizationView{}, errors.New("角色查询未装配")
+			return contract.AuthorizationView{}, errors.New("角色查询未装配")
 		}
 		roles, roleErr := s.roles.FindByIDs(ctx, roleIDs)
 		if roleErr != nil {
-			return admin.AuthorizationView{}, roleErr
+			return contract.AuthorizationView{}, roleErr
 		}
 		seen := make(map[uint64]struct{})
 		for _, role := range roles {
@@ -114,7 +114,7 @@ func (s *Service) GetAuthorization(ctx context.Context, adminID string) (admin.A
 		permissions, err = s.permissions.FindByIDs(ctx, permissionIDs)
 	}
 	if err != nil {
-		return admin.AuthorizationView{}, err
+		return contract.AuthorizationView{}, err
 	}
 	permissionCodes := make([]string, 0, len(permissions))
 	allowed := make(map[string]struct{})
@@ -126,12 +126,12 @@ func (s *Service) GetAuthorization(ctx context.Context, adminID string) (admin.A
 	}
 	menus, err := s.menus.List(ctx)
 	if err != nil {
-		return admin.AuthorizationView{}, err
+		return contract.AuthorizationView{}, err
 	}
-	return admin.AuthorizationView{Permissions: permissionCodes, Menus: buildMenuTree(menus, item.IsRoot, allowed)}, nil
+	return contract.AuthorizationView{Permissions: permissionCodes, Menus: buildMenuTree(menus, item.IsRoot, allowed)}, nil
 }
 
-func buildMenuTree(items []model.Menu, root bool, allowed map[string]struct{}) []admin.MenuNode {
+func buildMenuTree(items []model.Menu, root bool, allowed map[string]struct{}) []contract.MenuNode {
 	children := make(map[string][]model.Menu)
 	roots := make([]model.Menu, 0)
 	parentKeys := make(map[string]struct{})
@@ -147,9 +147,9 @@ func buildMenuTree(items []model.Menu, root bool, allowed map[string]struct{}) [
 	for key := range children {
 		sortMenus(children[key])
 	}
-	var build func([]model.Menu) []admin.MenuNode
-	build = func(entries []model.Menu) []admin.MenuNode {
-		result := make([]admin.MenuNode, 0, len(entries))
+	var build func([]model.Menu) []contract.MenuNode
+	build = func(entries []model.Menu) []contract.MenuNode {
+		result := make([]contract.MenuNode, 0, len(entries))
 		for _, item := range entries {
 			if !item.IsActive || (item.IsRootOnly && !root) || !menuAllowed(item, allowed) {
 				continue
@@ -158,7 +158,7 @@ func buildMenuTree(items []model.Menu, root bool, allowed map[string]struct{}) [
 			if _, isDirectory := parentKeys[item.MenuKey]; isDirectory && len(nodes) == 0 {
 				continue
 			}
-			node := admin.MenuNode{ID: strconv.FormatUint(item.ID, 10), MenuKey: item.MenuKey, Title: item.Title, Path: item.Path, Order: item.Order, PermissionCode: item.PermissionCode, Children: nodes}
+			node := contract.MenuNode{ID: strconv.FormatUint(item.ID, 10), MenuKey: item.MenuKey, Title: item.Title, Path: item.Path, Order: item.Order, PermissionCode: item.PermissionCode, Children: nodes}
 			result = append(result, node)
 		}
 		return result

@@ -1,4 +1,4 @@
-package auth
+package session
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/auth/contract"
 )
 
 // MemorySessionStore is a concurrency-safe refresh-token store for tests and DB-disabled mode.
@@ -52,15 +53,15 @@ func (s *MemorySessionStore) FindByTokenHash(_ context.Context, role, tokenHash 
 }
 
 // Rotate atomically consumes a session and creates its replacement.
-func (s *MemorySessionStore) Rotate(_ context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (RotationStatus, error) {
+func (s *MemorySessionStore) Rotate(_ context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (contract.RotationStatus, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, ok := s.sessions[sessionID]
 	if !ok || current.Role != role {
-		return RotationMissing, nil
+		return contract.RotationMissing, nil
 	}
 	if current.RevokedAt != nil {
-		return RotationReplayed, nil
+		return contract.RotationReplayed, nil
 	}
 	if !current.ExpiresAt.After(now) {
 		value := now
@@ -68,7 +69,7 @@ func (s *MemorySessionStore) Rotate(_ context.Context, role string, sessionID ui
 		current.LastUsedAt = &value
 		current.UpdatedAt = now
 		s.sessions[sessionID] = current
-		return RotationExpired, nil
+		return contract.RotationExpired, nil
 	}
 	s.nextID++
 	next := *replacement
@@ -83,7 +84,7 @@ func (s *MemorySessionStore) Rotate(_ context.Context, role string, sessionID ui
 	current.ReplacedBySessionID = &replaced
 	current.UpdatedAt = now
 	s.sessions[sessionID] = current
-	return RotationRotated, nil
+	return contract.RotationRotated, nil
 }
 
 // RevokeByTokenHash revokes a matching token within one role and remains idempotent.
@@ -180,3 +181,5 @@ func (s *MemorySessionStore) DeleteExpiredFamilies(_ context.Context, now, cutof
 }
 
 func copySession(value model.Session) *model.Session { copy := value; return &copy }
+
+func timePointer(value time.Time) *time.Time { return &value }

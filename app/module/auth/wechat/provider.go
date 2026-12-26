@@ -1,4 +1,4 @@
-package auth
+package wechat
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nixwai/xy-go-gin-server/app/module/auth/contract"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
@@ -48,55 +49,55 @@ func NewHTTPWechatProvider(options WechatOptions) (*HTTPWechatProvider, error) {
 }
 
 // ExchangeCode exchanges one login code and does not expose session_key to callers.
-func (p *HTTPWechatProvider) ExchangeCode(ctx context.Context, code string) (WechatIdentity, error) {
+func (p *HTTPWechatProvider) ExchangeCode(ctx context.Context, code string) (contract.WechatIdentity, error) {
 	if p == nil || p.client == nil {
-		return WechatIdentity{}, errors.New("微信登录未配置")
+		return contract.WechatIdentity{}, errors.New("微信登录未配置")
 	}
 	code = strings.TrimSpace(code)
 	if code == "" {
-		return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+		return contract.WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
 	}
 	query := url.Values{"appid": {p.appID}, "secret": {p.appSecret}, "js_code": {code}, "grant_type": {"authorization_code"}}
 	requestCtx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, p.endpoint+"?"+query.Encode(), nil)
 	if err != nil {
-		return WechatIdentity{}, errors.New("微信登录请求创建失败")
+		return contract.WechatIdentity{}, errors.New("微信登录请求创建失败")
 	}
 	result, err := p.client.Do(request)
 	if err != nil {
-		return WechatIdentity{}, errors.New("微信登录服务暂不可用")
+		return contract.WechatIdentity{}, errors.New("微信登录服务暂不可用")
 	}
 	defer result.Body.Close()
 	if result.StatusCode < 200 || result.StatusCode >= 300 {
-		return WechatIdentity{}, errors.New("微信登录服务暂不可用")
+		return contract.WechatIdentity{}, errors.New("微信登录服务暂不可用")
 	}
 	var decoded any
 	if err := json.NewDecoder(result.Body).Decode(&decoded); err != nil {
-		return WechatIdentity{}, errors.New("微信登录服务返回数据无效")
+		return contract.WechatIdentity{}, errors.New("微信登录服务返回数据无效")
 	}
 	payload, ok := decoded.(map[string]any)
 	if !ok {
-		return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+		return contract.WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
 	}
 	openID, ok := wechatStringField(payload, "openid")
 	if !ok {
-		return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+		return contract.WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
 	}
 	unionID, ok := wechatStringField(payload, "unionid")
 	if !ok {
-		return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+		return contract.WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
 	}
 	if value, exists := payload["errcode"]; exists {
 		code, valid := value.(float64)
 		if !valid || code != 0 {
-			return WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
+			return contract.WechatIdentity{}, response.New(response.CodeUnauthorized, "微信登录凭证无效")
 		}
 	}
 	if openID == "" {
-		return WechatIdentity{}, errors.New("微信登录服务返回数据无效")
+		return contract.WechatIdentity{}, errors.New("微信登录服务返回数据无效")
 	}
-	return WechatIdentity{OpenID: openID, UnionID: unionID}, nil
+	return contract.WechatIdentity{OpenID: openID, UnionID: unionID}, nil
 }
 
 func wechatStringField(payload map[string]any, key string) (string, bool) {
