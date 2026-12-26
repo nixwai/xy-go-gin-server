@@ -25,10 +25,10 @@ func New() contract.ImageProcessor { return libvipsProcessor{} }
 func ensureLibvips() error {
 	libvipsStartOnce.Do(func() {
 		libvipsStartErr = vips.Startup(&vips.Config{
-			ConcurrencyLevel:       1,
-			MaxCacheFiles: 0,
-			MaxCacheMem:            contract.DefaultMemoryBudget,
-			MaxCacheSize:           100,
+			ConcurrencyLevel: 1,
+			MaxCacheFiles:    0,
+			MaxCacheMem:      contract.DefaultMemoryBudget,
+			MaxCacheSize:     100,
 		})
 	})
 	return libvipsStartErr
