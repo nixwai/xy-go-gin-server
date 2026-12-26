@@ -11,47 +11,50 @@ import (
 )
 
 type contentWiring struct {
-	uploadService   *upload.Service
-	categoryHandler *articlecategory.Handler
-	articleHandler  *article.Handler
-	assetModule     *asset.Module
-	localFiles      http.Handler
+	upload     *upload.Module
+	category   *articlecategory.Module
+	article    *article.Module
+	asset      *asset.Module
+	localFiles http.Handler
 }
 
 func buildContent(deps *Deps, accounts *accountsWiring) (*contentWiring, error) {
-	uploadService, err := newUploadService(deps)
+	uploadModule, err := upload.NewModule(uploadDependencies(deps))
 	if err != nil {
 		return nil, err
 	}
-	var categoryStore articlecategory.Store
-	if deps.DB == nil {
-		categoryStore = articlecategory.NewMemoryRepository()
-	} else {
-		categoryStore = articlecategory.NewRepository(deps.DB)
-	}
-	var articleStore article.Store
-	if deps.DB == nil {
-		articleStore = article.NewMemoryRepository()
-	} else {
-		articleStore = article.NewRepository(deps.DB)
-	}
-	adminName := articlecategory.AdminNameResolver(adminNameResolver(accounts.adminService))
-	categoryService := articlecategory.NewService(categoryStore, articleStore, adminName)
-	categoryHandler := articlecategory.NewHandler(categoryService)
-	articleService := article.NewService(articleStore, categoryService, adminNameResolver(accounts.adminService), uploadService)
-	articleHandler := article.NewArticleHandler(articleService, uploadService.ParseMultipart, func(ctx context.Context, query article.CategoryOptionsQuery) (any, error) {
-		return categoryService.Options(ctx, articlecategory.CategoryQuery{Page: query.Page, PageSize: query.PageSize, Name: query.Name, CreatedByName: query.CreatedByName, CreatedFrom: query.CreatedFrom, CreatedTo: query.CreatedTo})
+	adminName := articlecategory.AdminNameResolver(adminNameResolver(accounts.admin.Service))
+	categoryModule := articlecategory.NewModule(articlecategory.Dependencies{
+		DB:        deps.DB,
+		AdminName: adminName,
 	})
-	assetModule := asset.NewGormModule(deps.DB, accounts.adminService, accounts.authorizationService, uploadService)
+	articleModule := article.NewModule(article.Dependencies{
+		DB:         deps.DB,
+		Categories: categoryModule.Service,
+		AdminName:  adminNameResolver(accounts.admin.Service),
+		Uploads:    uploadModule.Service,
+		CategoryOptions: func(ctx context.Context, query article.CategoryOptionsQuery) (any, error) {
+			return categoryModule.Service.Options(ctx, articlecategory.CategoryQuery{
+				Page:          query.Page,
+				PageSize:      query.PageSize,
+				Name:          query.Name,
+				CreatedByName: query.CreatedByName,
+				CreatedFrom:   query.CreatedFrom,
+				CreatedTo:     query.CreatedTo,
+			})
+		},
+	})
+	categoryModule.SetReferences(articleModule.Store)
+	assetModule := asset.NewGormModule(deps.DB, accounts.admin.Service, accounts.authorization, uploadModule.Service)
 	var localFiles http.Handler
 	if deps.Config.App.Environment == "development" {
-		localFiles = uploadService.LocalFileServer()
+		localFiles = uploadModule.LocalFileServer()
 	}
 	return &contentWiring{
-		uploadService:   uploadService,
-		categoryHandler: categoryHandler,
-		articleHandler:  articleHandler,
-		assetModule:     assetModule,
-		localFiles:      localFiles,
+		upload:     uploadModule,
+		category:   categoryModule,
+		article:    articleModule,
+		asset:      assetModule,
+		localFiles: localFiles,
 	}, nil
 }

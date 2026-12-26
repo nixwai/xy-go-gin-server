@@ -18,32 +18,31 @@ import (
 )
 
 type accountsWiring struct {
-	auditService         *audit.Service
-	permissionService    *permission.Service
-	roleService          *role.Service
-	menuService          *menu.Service
-	adminService         *admin.Service
-	userModule           *user.Module
-	authService          *auth.Service
-	authorizationService *authorization.Service
-	cleanup              *auth.CleanupService
-	guard                middleware.Guard
+	audit         *audit.Module
+	permission    *permission.Module
+	role          *role.Module
+	menu          *menu.Module
+	admin         *admin.Module
+	user          *user.Module
+	auth          *auth.Module
+	authorization *authorization.Service
+	guard         middleware.Guard
 }
 
 func buildAccounts(deps *Deps) (*accountsWiring, error) {
-	auditService := audit.NewService(deps.DB)
-	permissionService := permission.NewService(deps.DB, auditService)
-	if err := permissionService.Sync(context.Background()); err != nil {
+	auditModule := audit.NewModule(deps.DB)
+	permissionModule := permission.NewModule(deps.DB, auditModule.Service)
+	if err := permissionModule.Service.Sync(context.Background()); err != nil {
 		return nil, fmt.Errorf("sync permissions: %w", err)
 	}
-	roleService := role.NewService(deps.DB, permissionService, auditService)
-	menuService := menu.NewService(deps.DB, permissionService, auditService)
-	if err := menuService.Sync(context.Background()); err != nil {
+	roleModule := role.NewModule(deps.DB, permissionModule.Service, auditModule.Service)
+	menuModule := menu.NewModule(deps.DB, permissionModule.Service, auditModule.Service)
+	if err := menuModule.Service.Sync(context.Background()); err != nil {
 		return nil, fmt.Errorf("sync menus: %w", err)
 	}
 	passwordHasher := admin.PasswordHasherFuncs{HashFunc: security.HashPassword, VerifyFunc: security.VerifyPassword}
-	adminService := admin.NewService(deps.DB, admin.Dependencies{Roles: roleService, Passwords: passwordHasher, Transport: deps.PasswordTransport, Audit: auditService})
-	userModule := user.NewModule(user.Dependencies{DB: deps.DB, Auditor: auditService})
+	adminModule := admin.NewModule(deps.DB, admin.Dependencies{Roles: roleModule.Service, Passwords: passwordHasher, Transport: deps.PasswordTransport, Audit: auditModule.Service})
+	userModule := user.NewModule(user.Dependencies{DB: deps.DB, Auditor: auditModule.Service})
 	var wechatProvider auth.WechatProvider
 	if deps.Config.Wechat.Enabled {
 		provider, providerErr := auth.NewHTTPWechatProvider(auth.WechatOptions{AppID: deps.Config.Wechat.AppID, AppSecret: deps.Config.Wechat.AppSecret})
@@ -52,24 +51,38 @@ func buildAccounts(deps *Deps) (*accountsWiring, error) {
 		}
 		wechatProvider = provider
 	}
-	authService, err := auth.NewService(auth.Options{JWTSecret: deps.Config.JWT.Secret, JWTIssuer: "xy-go-gin-server", AccessTokenTTL: deps.Config.JWT.AccessTTL, RefreshTokenTTL: deps.Config.JWT.RefreshTTL, NodeEnv: deps.Config.App.Environment, Admins: adminService, Users: userModule.Service, Wechat: wechatProvider, PasswordTransport: deps.PasswordTransport, DB: deps.DB})
+	authModule, err := auth.NewModule(auth.Dependencies{
+		Options: auth.Options{
+			JWTSecret:         deps.Config.JWT.Secret,
+			JWTIssuer:         "xy-go-gin-server",
+			AccessTokenTTL:    deps.Config.JWT.AccessTTL,
+			RefreshTokenTTL:   deps.Config.JWT.RefreshTTL,
+			NodeEnv:           deps.Config.App.Environment,
+			Admins:            adminModule.Service,
+			Users:             userModule.Service,
+			Wechat:            wechatProvider,
+			PasswordTransport: deps.PasswordTransport,
+			DB:                deps.DB,
+		},
+		CleanupRetention: deps.Config.JWT.RefreshTTL,
+		CleanupBatchSize: 100,
+		CleanupInterval:  time.Hour,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("create auth service: %w", err)
 	}
-	adminService.SetSessionRevoker(authService)
-	cleanupService := auth.NewCleanupService(authService, deps.Config.JWT.RefreshTTL, 100, time.Hour)
-	authorizationService := authorization.NewService(adminService, roleService, permissionService, menuReader{service: menuService})
-	guard := middleware.NewGuard(authService.Authenticate, authorizationService.HasPermission)
+	adminModule.Service.SetSessionRevoker(authModule.Service)
+	authorizationService := authorization.NewService(adminModule.Service, roleModule.Service, permissionModule.Service, menuReader{service: menuModule.Service})
+	guard := middleware.NewGuard(authModule.Service.Authenticate, authorizationService.HasPermission)
 	return &accountsWiring{
-		auditService:         auditService,
-		permissionService:    permissionService,
-		roleService:          roleService,
-		menuService:          menuService,
-		adminService:         adminService,
-		userModule:           userModule,
-		authService:          authService,
-		authorizationService: authorizationService,
-		cleanup:              cleanupService,
-		guard:                guard,
+		audit:         auditModule,
+		permission:    permissionModule,
+		role:          roleModule,
+		menu:          menuModule,
+		admin:         adminModule,
+		user:          userModule,
+		auth:          authModule,
+		authorization: authorizationService,
+		guard:         guard,
 	}, nil
 }

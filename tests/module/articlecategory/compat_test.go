@@ -88,3 +88,25 @@ func TestLegacyWireCompositionSupportsCategoryPortAndOptionsData(t *testing.T) {
 		t.Fatalf("referenced category delete error = %v", err)
 	}
 }
+
+func TestModuleTwoPhaseReferenceWiring(t *testing.T) {
+	ctx := context.Background()
+	categoryModule := articlecategory.NewModule(articlecategory.Dependencies{})
+	articleModule := article.NewModule(article.Dependencies{Categories: categoryModule.Service})
+	categoryModule.SetReferences(articleModule.Store)
+	if err := categoryModule.Store.Create(ctx, &model.ArticleCategory{Name: "module-category", CreatedBy: 1}); err != nil {
+		t.Fatal(err)
+	}
+	versionID := uint64(1)
+	if err := articleModule.Store.CreateArticle(ctx, &model.Article{
+		ID: 1, Title: "module-reference", CategoryID: 1, CurrentVersionID: &versionID,
+		Version: 1, CreatedBy: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := categoryModule.Service.SoftDelete(ctx, "1")
+	var public *response.Error
+	if !errors.As(err, &public) || public.Code != response.CodeConflict {
+		t.Fatalf("module reference wiring delete error = %v", err)
+	}
+}
