@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/menu/dto"
 	"github.com/nixwai/xy-go-gin-server/app/module/menu/repository"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 	"gorm.io/gorm"
@@ -186,12 +188,33 @@ func (s *Service) List(ctx context.Context) (ListResponse, error) {
 	return ListResponse{Items: out, Total: len(out)}, nil
 }
 
+type menuOrderUpdate struct {
+	set    bool
+	null   bool
+	number float64
+}
+
 // Update changes mutable menu display fields and records an audit event.
 func (s *Service) Update(ctx context.Context, actorID string, req Request) (Response, error) {
 	if err := req.Validate(); err != nil {
 		return Response{}, err
 	}
-	id, err := parseID(req.ID)
+	order := menuOrderUpdate{set: req.Order.Set, null: req.Order.Set && req.Order.Value == nil}
+	if req.Order.Value != nil {
+		order.number = float64(*req.Order.Value)
+	}
+	return s.update(ctx, actorID, req.ID, req.Title, order, req.IsActive)
+}
+
+func (s *Service) updateFromDTO(ctx context.Context, actorID string, req dto.UpdateRequest) (Response, error) {
+	if err := req.Validate(); err != nil {
+		return Response{}, err
+	}
+	return s.update(ctx, actorID, req.ID, req.Title, menuOrderUpdate{set: req.Order.Set, null: req.Order.Null, number: req.Order.Number}, req.IsActive)
+}
+
+func (s *Service) update(ctx context.Context, actorID, idValue string, title ginext.NullableString, order menuOrderUpdate, isActive ginext.NullableBool) (Response, error) {
+	id, err := parseID(idValue)
 	if err != nil {
 		return Response{}, notFound()
 	}
@@ -202,41 +225,46 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 	if current == nil {
 		return Response{}, notFound()
 	}
-	if !req.Title.Set && !req.Order.Set && !req.IsActive.Set {
+	if !title.Set && !order.set && !isActive.Set {
 		return Response{}, response.New(response.CodeBadRequest, "至少需要更新一个菜单展示字段")
 	}
 	patch := map[string]any{}
 	auditChanges := map[string]any{}
-	if req.Title.Set {
-		if req.Title.Value == nil {
+	if title.Set {
+		if title.Value == nil {
 			patch["title"] = nil
 			auditChanges["title"] = nil
 		} else {
-			patch["title"] = *req.Title.Value
-			auditChanges["title"] = *req.Title.Value
+			patch["title"] = *title.Value
+			auditChanges["title"] = *title.Value
 		}
 	}
-	if req.Order.Set {
-		if req.OrderNull() {
+	if order.set {
+		if order.null {
 			patch["order"] = nil
 			auditChanges["order"] = nil
 		} else {
-			number, ok := req.OrderNumber()
-			if !ok || number < -2147483648 || number > 2147483647 {
+			if math.IsNaN(order.number) || math.IsInf(order.number, 0) || math.Trunc(order.number) != order.number {
+				return Response{}, response.New(response.CodeBadRequest, "菜单排序必须是整数")
+			}
+			if order.number < 0 {
+				return Response{}, response.New(response.CodeBadRequest, "菜单排序不能小于0")
+			}
+			if order.number < -2147483648 || order.number > 2147483647 {
 				return Response{}, errors.New("menu order exceeds database integer range")
 			}
-			order := int(number)
-			patch["order"] = order
-			auditChanges["order"] = order
+			value := int(order.number)
+			patch["order"] = value
+			auditChanges["order"] = value
 		}
 	}
-	if req.IsActive.Set {
-		if req.IsActive.Value == nil {
+	if isActive.Set {
+		if isActive.Value == nil {
 			patch["is_active"] = nil
 			auditChanges["isActive"] = nil
 		} else {
-			patch["is_active"] = *req.IsActive.Value
-			auditChanges["isActive"] = *req.IsActive.Value
+			patch["is_active"] = *isActive.Value
+			auditChanges["isActive"] = *isActive.Value
 		}
 	}
 	item, err := s.repo.Update(ctx, id, patch)
@@ -248,7 +276,7 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 	}
 	if s.audit != nil {
 		details := map[string]any{"menuKey": current.MenuKey, "changes": auditChanges}
-		if err := s.audit.Record(ctx, auditcontract.RecordInput{ActorAdminID: optionalString(actorID), Action: "menu.update", ResourceType: "menu", TargetID: &req.ID, Details: details}); err != nil {
+		if err := s.audit.Record(ctx, auditcontract.RecordInput{ActorAdminID: optionalString(actorID), Action: "menu.update", ResourceType: "menu", TargetID: &idValue, Details: details}); err != nil {
 			return Response{}, err
 		}
 	}

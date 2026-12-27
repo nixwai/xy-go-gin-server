@@ -3,7 +3,12 @@ package dto
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
 
 // ValidationSchema mirrors MenuUpdateRequestDto.
-func (Request) ValidationSchema() ginext.Schema {
+func (Request) ValidationSchema() ginext.Schema { return menuUpdateSchema() }
+
+// ValidationSchema mirrors MenuUpdateRequestDto for the menu HTTP adapter.
+func (UpdateRequest) ValidationSchema() ginext.Schema { return menuUpdateSchema() }
+
+func menuUpdateSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("菜单 ID不能为空"), ginext.IsStringRule("菜单 ID必须是字符串")),
 		ginext.OptionalField("title",

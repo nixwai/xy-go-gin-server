@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
 	"github.com/nixwai/xy-go-gin-server/app/module/menu"
+	menudto "github.com/nixwai/xy-go-gin-server/app/module/menu/dto"
 	"github.com/nixwai/xy-go-gin-server/app/module/permission"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
@@ -195,6 +197,39 @@ func menuCurrentOrder(t *testing.T, service *menu.Service, id string) int {
 	return 0
 }
 
+func TestNullableIntPreservesPublicLayoutEncodingAndBaselineJSONBehavior(t *testing.T) {
+	value := 7
+	typed := ginext.NullableInt{Set: true, Value: &value}
+	copyValue := 7
+	copied := ginext.NullableInt{Set: true, Value: &copyValue}
+	if !reflect.DeepEqual(typed, copied) {
+		t.Fatalf("equal NullableInt values differ: %+v vs %+v", typed, copied)
+	}
+	typ := reflect.TypeOf(ginext.NullableInt{})
+	if typ.NumField() != 2 || typ.Field(0).Name != "Set" || typ.Field(0).Type.Kind() != reflect.Bool || typ.Field(1).Name != "Value" || typ.Field(1).Type != reflect.TypeOf((*int)(nil)) {
+		t.Fatalf("NullableInt public field layout changed: %+v", typ)
+	}
+	legacyRequest := menu.Request{ID: "1", Order: ginext.NullableInt{Set: true, Value: &value}}
+	if legacyRequest.Order.Value == nil || *legacyRequest.Order.Value != value {
+		t.Fatalf("legacy request lost order: %+v", legacyRequest.Order)
+	}
+	encoded, err := json.Marshal(typed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(encoded) != `{"Set":true,"Value":7}` {
+		t.Fatalf("NullableInt encoding changed: %s", encoded)
+	}
+	var decoded ginext.NullableInt
+	if err := json.Unmarshal([]byte(`7`), &decoded); err != nil || !decoded.Set || decoded.Value == nil || *decoded.Value != 7 {
+		t.Fatalf("NullableInt decode changed: %+v err=%v", decoded, err)
+	}
+	var large ginext.NullableInt
+	if err := json.Unmarshal([]byte(`1e20`), &large); err == nil {
+		t.Fatalf("baseline NullableInt accepted out-of-range integer: %+v", large)
+	}
+}
+
 func TestMenuUpdateIntegerRangeAndErrorPriority(t *testing.T) {
 	ctx := context.Background()
 	permissions := permission.NewService(nil, nil)
@@ -222,12 +257,19 @@ func TestMenuUpdateIntegerRangeAndErrorPriority(t *testing.T) {
 		audit.events = nil
 	}
 
-	var parsed menu.Request
+	var parsed menudto.UpdateRequest
 	if err := ginext.JSON(jsonContextForMenu(t, `{"id":"1","order":1e20}`), &parsed); err != nil {
 		t.Fatalf("ginext JSON rejected finite large integer: %v", err)
 	}
-	if !parsed.Order.Set || parsed.Order.Number == nil || *parsed.Order.Number != 1e20 || parsed.Order.Value != nil {
+	if !parsed.Order.Set || parsed.Order.Null || parsed.Order.Number != 1e20 {
 		t.Fatalf("large integer representation lost: %+v", parsed.Order)
+	}
+	var nullParsed menudto.UpdateRequest
+	if err := ginext.JSON(jsonContextForMenu(t, `{"id":"1","order":null}`), &nullParsed); err != nil {
+		t.Fatalf("ginext JSON rejected explicit null: %v", err)
+	}
+	if !nullParsed.Order.Set || !nullParsed.Order.Null {
+		t.Fatalf("explicit null representation lost: %+v", nullParsed.Order)
 	}
 
 	cases := []struct {

@@ -3,9 +3,6 @@ package ginext
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"math"
-	"strconv"
 )
 
 // NullableString preserves the distinction between an omitted JSON field and an explicit null.
@@ -59,49 +56,27 @@ func (v *NullableBool) UnmarshalJSON(data []byte) error {
 }
 
 // NullableInt preserves the distinction between an omitted JSON field and an explicit null.
-// Number keeps the finite JavaScript integer value when it is outside Go int range.
 type NullableInt struct {
-	Set    bool
-	Value  *int
-	Number *float64
+	Set   bool
+	Value *int
 }
 
 // UnmarshalJSON records field presence and accepts either a JSON integer or null.
 func (v *NullableInt) UnmarshalJSON(data []byte) error {
+	v.Set = true
 	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
-		v.Set = true
 		v.Value = nil
-		v.Number = nil
 		return nil
 	}
 	parsed, err := parseJSONValue(data)
 	if err != nil {
 		return err
 	}
-	return assignNullableIntNumber(v, parsed)
-}
-
-func assignNullableIntNumber(v *NullableInt, item value) error {
-	if item.kind == valueNull {
-		v.Set = true
-		v.Value = nil
-		v.Number = nil
-		return nil
+	value, err := jsonNumberToInt(parsed, 0)
+	if err != nil {
+		return err
 	}
-	if item.kind != valueNumber || math.IsNaN(item.num) || math.IsInf(item.num, 0) || math.Trunc(item.num) != item.num {
-		return errors.New("JSON number is not an integer")
-	}
-	number := item.num
-	v.Set = true
-	v.Number = &number
-	v.Value = nil
-	fitsInt := strconv.IntSize == 64 && number >= -9223372036854775808.0 && number < 9223372036854775808.0
-	if strconv.IntSize == 32 {
-		fitsInt = number >= -2147483648 && number <= 2147483647
-	}
-	if fitsInt {
-		integer := int(number)
-		v.Value = &integer
-	}
+	integer := int(value)
+	v.Value = &integer
 	return nil
 }

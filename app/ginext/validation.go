@@ -756,7 +756,19 @@ func assignJSONValue(target reflect.Value, item value) error {
 			value.Value = &boolean
 			return nil
 		case *NullableInt:
-			return assignNullableIntNumber(value, item)
+			if item.kind == valueNull {
+				value.Set = true
+				value.Value = nil
+				return nil
+			}
+			number, err := jsonNumberToInt(item, strconv.IntSize)
+			if err != nil {
+				return err
+			}
+			integer := int(number)
+			value.Set = true
+			value.Value = &integer
+			return nil
 		}
 	}
 	if target.Kind() == reflect.Pointer {
@@ -769,13 +781,6 @@ func assignJSONValue(target reflect.Value, item value) error {
 		}
 		return assignJSONValue(target.Elem(), item)
 	}
-	if item.kind == valueNull {
-		switch target.Kind() {
-		case reflect.Slice, reflect.Map, reflect.Interface:
-			target.SetZero()
-		}
-		return nil
-	}
 	if target.CanAddr() {
 		if unmarshaler, ok := target.Addr().Interface().(json.Unmarshaler); ok {
 			raw, err := valueJSONRaw(item)
@@ -784,6 +789,13 @@ func assignJSONValue(target reflect.Value, item value) error {
 			}
 			return unmarshaler.UnmarshalJSON(raw)
 		}
+	}
+	if item.kind == valueNull {
+		switch target.Kind() {
+		case reflect.Slice, reflect.Map, reflect.Interface:
+			target.SetZero()
+		}
+		return nil
 	}
 	switch target.Kind() {
 	case reflect.Struct:
@@ -1034,12 +1046,11 @@ func assignQueryValue(target reflect.Value, item value) error {
 		return nil
 	}
 	if target.Type() == reflect.TypeOf(NullableInt{}) {
-		if item.kind == valueNumber || item.kind == valueNull {
-			var value NullableInt
-			if err := assignNullableIntNumber(&value, item); err != nil {
-				return err
-			}
-			target.Set(reflect.ValueOf(value))
+		if item.kind == valueNumber {
+			integer := int(item.num)
+			target.Set(reflect.ValueOf(NullableInt{Set: true, Value: &integer}))
+		} else if item.kind == valueNull {
+			target.Set(reflect.ValueOf(NullableInt{Set: true}))
 		}
 		return nil
 	}

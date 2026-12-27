@@ -11,8 +11,8 @@ import (
 func RegisterRoutes(router gin.IRouter, s *Service, guard middleware.Guard) {
 	root := middleware.Access{Role: middleware.Admin, Root: true}
 	router.GET("/menu/list", guard(root), ginext.Wrap(func(c *gin.Context) (dto.ListResponse, error) { return s.List(c.Request.Context()) }))
-	router.POST("/menu/update", guard(root), ginext.WrapJSON(func(c *gin.Context, req dto.Request) (dto.Response, error) {
-		return s.Update(c.Request.Context(), middleware.Current(c).ID, req)
+	router.POST("/menu/update", guard(root), ginext.WrapJSON(func(c *gin.Context, req dto.UpdateRequest) (dto.Response, error) {
+		return s.updateFromDTO(c.Request.Context(), middleware.Current(c).ID, req)
 	}))
 	router.POST("/menu/enable", guard(root), ginext.WrapJSON(func(c *gin.Context, req dto.StatusRequest) (dto.Response, error) {
 		return s.SetActive(c.Request.Context(), middleware.Current(c).ID, req.ID, true)
