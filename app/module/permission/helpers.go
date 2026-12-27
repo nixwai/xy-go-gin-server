@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/permission/dto"
@@ -108,6 +109,14 @@ func valueOf(value *string) string {
 }
 
 func parseID(value string) (uint64, error) {
+	id, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+	if err != nil || id == 0 {
+		return 0, errors.New("invalid id")
+	}
+	return id, nil
+}
+
+func parseCanonicalID(value string) (uint64, error) {
 	id, err := strconv.ParseUint(value, 10, 64)
 	if err != nil || id == 0 || strconv.FormatUint(id, 10) != value {
 		return 0, errors.New("invalid id")
@@ -118,7 +127,7 @@ func parseID(value string) (uint64, error) {
 func parseIDs(values []string) []uint64 {
 	result := make([]uint64, 0, len(values))
 	for _, value := range values {
-		if id, err := parseID(value); err == nil {
+		if id, err := parseCanonicalID(value); err == nil {
 			result = append(result, id)
 		}
 	}

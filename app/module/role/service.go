@@ -162,7 +162,7 @@ func (s *Service) SoftDeleteRole(ctx context.Context, actorID, id string) error 
 func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, permissionIDs []string) error {
 	value, err := parseIDLocal(roleID)
 	if err != nil {
-		return notFoundLocal("权限")
+		return notFoundLocal("角色")
 	}
 	role, err := s.repository.FindByID(ctx, value)
 	if err != nil {
@@ -190,7 +190,7 @@ func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, p
 	for _, rawID := range ids {
 		item, ok := byRawID[rawID]
 		if !ok {
-			return notFoundLocal("角色")
+			return notFoundLocal("权限")
 		}
 		if !item.IsActive || !item.IsAssignable || item.IsProtected {
 			return forbiddenLocal("该权限不可绑定给普通角色")
@@ -220,7 +220,7 @@ func (s *Service) UnbindPermissions(ctx context.Context, actorID, roleID string,
 	if len(ids) == 0 {
 		return nil
 	}
-	if parsed := parseIDsLocal(ids); len(parsed) > 0 {
+	if parsed := parseCanonicalIDsLocal(ids); len(parsed) > 0 {
 		if err := s.repository.UnbindPermissions(ctx, value, parsed); err != nil {
 			return err
 		}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
 	"github.com/nixwai/xy-go-gin-server/app/module/permission"
@@ -97,12 +98,36 @@ func TestRolePermissionBindPreservesRawIDsAndRejectsWhitespaceWithoutSideEffects
 			audit.records = nil
 			err = service.BindPermissions(ctx, "1", created.ID, test.ids)
 			var public *response.Error
-			if !errors.As(err, &public) || public.Code != response.CodeNotFound {
-				t.Fatalf("BindPermissions(%q) error=%v, want 40400", test.ids, err)
+			if !errors.As(err, &public) || public.Code != response.CodeNotFound || public.Message != "权限不存在" {
+				t.Fatalf("BindPermissions(%q) error=%v, want 40400 权限不存在", test.ids, err)
 			}
 			current, findErr := service.FindByID(ctx, created.ID)
 			if findErr != nil || current == nil || len(current.PermissionIDs) != 0 {
 				t.Fatalf("failed bind changed role permissions: %+v err=%v", current, findErr)
+			}
+			if len(audit.records) != 0 {
+				t.Fatalf("failed bind wrote audit records: %+v", audit.records)
+			}
+		})
+	}
+
+	for _, test := range []struct {
+		name   string
+		roleID string
+		ids    []string
+	}{
+		{"invalid role with valid permission", "abc", []string{valid}},
+		{"invalid role with blank permission", "abc", []string{" "}},
+		{"missing role with blank permission", "999999", []string{" "}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := role.NewMemoryRepository()
+			audit := &roleAuditStub{}
+			service := role.NewServiceWithRepository(repo, permissions, audit)
+			err := service.BindPermissions(ctx, "1", test.roleID, test.ids)
+			var public *response.Error
+			if !errors.As(err, &public) || public.Code != response.CodeNotFound || public.Message != "角色不存在" {
+				t.Fatalf("BindPermissions(role=%q ids=%q) error=%v, want 40400 角色不存在", test.roleID, test.ids, err)
 			}
 			if len(audit.records) != 0 {
 				t.Fatalf("failed bind wrote audit records: %+v", audit.records)
@@ -210,19 +235,53 @@ func TestRolePermissionBindHTTPRejectsWhitespaceRawIDs(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer test")
 		router.ServeHTTP(rec, req)
 		var envelope struct {
-			Code int `json:"code"`
+			Code    int    `json:"code"`
+			Message string `json:"message"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 			t.Fatalf("ids=%q body=%s err=%v", ids, rec.Body.String(), err)
 		}
-		if rec.Code != http.StatusOK || envelope.Code != response.CodeNotFound {
-			t.Fatalf("ids=%q status=%d code=%d body=%s", ids, rec.Code, envelope.Code, rec.Body.String())
+		if rec.Code != http.StatusOK || envelope.Code != response.CodeNotFound || envelope.Message != "权限不存在" {
+			t.Fatalf("ids=%q status=%d envelope=%+v body=%s", ids, rec.Code, envelope, rec.Body.String())
 		}
 		current, findErr := service.FindByID(ctx, created.ID)
 		if findErr != nil || current == nil || len(current.PermissionIDs) != 0 || len(audit.records) != 0 {
 			t.Fatalf("ids=%q changed state: role=%+v audit=%+v err=%v", ids, current, audit.records, findErr)
 		}
 	}
+	for _, test := range []struct {
+		name   string
+		roleID string
+		ids    []string
+	}{
+		{"invalid role valid permission", "abc", []string{valid}},
+		{"missing role valid permission", "999999", []string{valid}},
+		{"invalid role blank permission", "abc", []string{" "}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			body, _ := json.Marshal(map[string]any{"roleId": test.roleID, "permissionIds": test.ids})
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/role/permission-bind", strings.NewReader(string(body)))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer test")
+			router.ServeHTTP(rec, req)
+			var envelope struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+				t.Fatalf("body=%s err=%v", rec.Body.String(), err)
+			}
+			if rec.Code != http.StatusOK || envelope.Code != response.CodeNotFound || envelope.Message != "角色不存在" {
+				t.Fatalf("status=%d envelope=%+v body=%s", rec.Code, envelope, rec.Body.String())
+			}
+			current, findErr := service.FindByID(ctx, created.ID)
+			if findErr != nil || current == nil || len(current.PermissionIDs) != 0 || len(audit.records) != 0 {
+				t.Fatalf("failed bind changed state: role=%+v audit=%+v err=%v", current, audit.records, findErr)
+			}
+		})
+	}
+
 	for _, payload := range []string{`{"roleId":"` + created.ID + `","permissionIds":[]}`, `{"roleId":"` + created.ID + `","permissionIds":["` + valid + `","` + valid + `"]}`} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/role/permission-bind", strings.NewReader(payload))
@@ -244,6 +303,74 @@ func TestRolePermissionBindHTTPRejectsWhitespaceRawIDs(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":0`) || len(audit.records) != 1 {
 		t.Fatalf("valid bind status=%d body=%s audit=%+v", rec.Code, rec.Body.String(), audit.records)
+	}
+}
+
+func TestRoleSingleResourceIDsRestoreBaselineTrimAndLeadingZeroParsing(t *testing.T) {
+	ctx := context.Background()
+	permissions := permission.NewService(nil, nil)
+	if err := permissions.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	validPermission := validAssignablePermissionID(t, permissions)
+
+	repo := role.NewMemoryRepository()
+	audit := &roleAuditStub{}
+	service := role.NewServiceWithRepository(repo, permissions, audit)
+	created, err := service.CreateRole(ctx, "1", role.CreateInput{Code: "edge-single-id", Name: "role"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.CreateRole(ctx, "1", role.CreateInput{Code: "edge-single-delete", Name: "role"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	audit.records = nil
+	for _, raw := range []string{" " + created.ID, created.ID + " ", "0" + created.ID} {
+		found, findErr := service.FindByID(ctx, raw)
+		if findErr != nil || found == nil || strconv.FormatUint(found.ID, 10) != created.ID {
+			t.Fatalf("FindByID(%q) = %+v err=%v", raw, found, findErr)
+		}
+	}
+	name := "updated"
+	if _, err := service.UpdateRole(ctx, "1", role.UpdateInput{ID: " " + created.ID, Name: ginext.NullableString{Set: true, Value: &name}}); err != nil {
+		t.Fatalf("update role with padded id: %v", err)
+	}
+	updated, err := service.FindByID(ctx, created.ID)
+	if err != nil || updated == nil || updated.Name != name {
+		t.Fatalf("role update did not apply: %+v err=%v", updated, err)
+	}
+	if err := service.SoftDeleteRole(ctx, "1", "0"+second.ID); err != nil {
+		t.Fatalf("soft-delete role with leading-zero id: %v", err)
+	}
+	if deleted, findErr := service.FindByID(ctx, second.ID); findErr != nil || deleted != nil {
+		t.Fatalf("soft-deleted role still visible: %+v err=%v", deleted, findErr)
+	}
+	if err := service.BindPermissions(ctx, "1", " "+created.ID, []string{validPermission}); err != nil {
+		t.Fatalf("bind permissions with padded role id: %v", err)
+	}
+	bound, _ := service.FindByID(ctx, created.ID)
+	if bound == nil || len(bound.PermissionIDs) != 1 || strconv.FormatUint(bound.PermissionIDs[0], 10) != validPermission {
+		t.Fatalf("padded role bind did not persist: %+v", bound)
+	}
+	if err := service.UnbindPermissions(ctx, "1", "0"+created.ID, []string{validPermission}); err != nil {
+		t.Fatalf("unbind permissions with leading-zero role id: %v", err)
+	}
+	unbound, _ := service.FindByID(ctx, created.ID)
+	if unbound == nil || len(unbound.PermissionIDs) != 0 {
+		t.Fatalf("leading-zero role unbind did not persist: %+v", unbound)
+	}
+	if len(audit.records) != 4 {
+		t.Fatalf("audit count=%d, want 4: %+v", len(audit.records), audit.records)
+	}
+	if audit.records[0].Action != "role.update" || audit.records[0].TargetID == nil || *audit.records[0].TargetID != " "+created.ID {
+		t.Fatalf("role update audit=%+v", audit.records[0])
+	}
+	if audit.records[2].Action != "role.permission-bind" || audit.records[2].TargetID == nil || *audit.records[2].TargetID != " "+created.ID {
+		t.Fatalf("role bind audit=%+v", audit.records[2])
+	}
+	if audit.records[3].Action != "role.permission-unbind" || audit.records[3].TargetID == nil || *audit.records[3].TargetID != "0"+created.ID {
+		t.Fatalf("role unbind audit=%+v", audit.records[3])
 	}
 }
 

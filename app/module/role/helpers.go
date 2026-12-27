@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
@@ -14,6 +15,13 @@ import (
 var codePattern = regexp.MustCompile(`^[a-z][a-z0-9:_-]+$`)
 
 func parseIDLocal(value string) (uint64, error) {
+	id, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+	if err != nil || id == 0 {
+		return 0, errors.New("invalid id")
+	}
+	return id, nil
+}
+func parseCanonicalIDLocal(value string) (uint64, error) {
 	id, err := strconv.ParseUint(value, 10, 64)
 	if err != nil || id == 0 || strconv.FormatUint(id, 10) != value {
 		return 0, errors.New("invalid id")
@@ -24,6 +32,15 @@ func parseIDsLocal(values []string) []uint64 {
 	result := make([]uint64, 0, len(values))
 	for _, value := range values {
 		if id, err := parseIDLocal(value); err == nil {
+			result = append(result, id)
+		}
+	}
+	return result
+}
+func parseCanonicalIDsLocal(values []string) []uint64 {
+	result := make([]uint64, 0, len(values))
+	for _, value := range values {
+		if id, err := parseCanonicalIDLocal(value); err == nil {
 			result = append(result, id)
 		}
 	}

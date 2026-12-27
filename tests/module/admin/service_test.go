@@ -18,6 +18,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/admin"
 	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
+	"github.com/nixwai/xy-go-gin-server/app/module/role"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 	"github.com/nixwai/xy-go-gin-server/app/security"
 )
@@ -176,6 +177,42 @@ func TestAdminInvalidIDsReturnNotFound(t *testing.T) {
 		if !errors.As(check, &public) || public.Code != response.CodeNotFound {
 			t.Fatalf("expected not-found business error, got %v", check)
 		}
+	}
+}
+
+func TestAdminRoleBindingUsesRoleServiceSingleIDParsing(t *testing.T) {
+	ctx := context.Background()
+	roles := role.NewService(nil, nil, nil)
+	createdRole, err := roles.CreateRole(ctx, "1", role.CreateInput{Code: "operator-access", Name: "operator access"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}, Roles: roles})
+	if _, err := service.CreateInitialAdmin(ctx, "root", "hash:rootPass1", "salt:rootPass1"); err != nil {
+		t.Fatal(err)
+	}
+	target, err := service.CreateAdmin(ctx, "1", admin.CreateInput{Username: "target", Password: "targetPass1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.BindRole(ctx, "1", target.ID, " "+createdRole.ID); err != nil {
+		t.Fatalf("bind padded role id: %v", err)
+	}
+	roleIDs, err := service.ListRoleIDs(ctx, target.ID)
+	if err != nil || len(roleIDs) != 1 || roleIDs[0] != createdRole.ID {
+		t.Fatalf("role ids after padded bind=%v err=%v", roleIDs, err)
+	}
+	if err := service.UnbindRole(ctx, "1", target.ID, "0"+createdRole.ID); err != nil {
+		t.Fatalf("unbind leading-zero role id: %v", err)
+	}
+	roleIDs, err = service.ListRoleIDs(ctx, target.ID)
+	if err != nil || len(roleIDs) != 0 {
+		t.Fatalf("role ids after leading-zero unbind=%v err=%v", roleIDs, err)
+	}
+	err = service.BindRole(ctx, "1", target.ID, "abc")
+	var public *response.Error
+	if !errors.As(err, &public) || public.Code != response.CodeNotFound || public.Message != "角色不存在" {
+		t.Fatalf("invalid role error=%v, want 40400 角色不存在", err)
 	}
 }
 
