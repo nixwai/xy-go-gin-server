@@ -426,6 +426,7 @@ func TestUnknownRoutesAndWrongMethodsUseNestEnvelope(t *testing.T) {
 func TestPublicArticleDetailUsesClientLinkValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	module := article.NewModule(article.Dependencies{})
+	t.Cleanup(module.Stop)
 	ctx := context.Background()
 	versionID := uint64(1)
 	if err := module.Store.CreateArticle(ctx, &model.Article{
