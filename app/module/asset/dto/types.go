@@ -126,7 +126,7 @@ type ImageSearchQuery struct {
 // Validate checks image search input.
 func (q ImageSearchQuery) Validate() error {
 	keyword := strings.TrimSpace(q.Keyword)
-	if len([]rune(q.Keyword)) > 64 {
+	if ginext.StringLength(q.Keyword) > 64 {
 		return badRequest("关键词长度不能超过64个字符")
 	}
 	if keyword == "" {

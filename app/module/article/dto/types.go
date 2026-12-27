@@ -37,7 +37,7 @@ type CategoryOptionsQuery struct {
 
 // Validate checks category selector filters.
 func (q CategoryOptionsQuery) Validate() error {
-	if len([]rune(q.Name)) > 128 || len([]rune(q.CreatedByName)) > 128 {
+	if ginext.StringLength(q.Name) > 128 || ginext.StringLength(q.CreatedByName) > 128 {
 		return badRequest("分类查询参数过长")
 	}
 	return validateISODateRange(q.CreatedFrom, q.CreatedTo, "创建开始时间格式无效", "创建结束时间格式无效")
@@ -57,7 +57,7 @@ type ArticleQuery struct {
 
 // Validate checks article list filters.
 func (q ArticleQuery) Validate() error {
-	if len([]rune(q.Title)) > 40 || len([]rune(q.CreatedByName)) > 128 || len([]rune(q.PublishedByName)) > 128 {
+	if ginext.StringLength(q.Title) > 40 || ginext.StringLength(q.CreatedByName) > 128 || ginext.StringLength(q.PublishedByName) > 128 {
 		return badRequest("文章查询参数过长")
 	}
 	if q.CategoryID != "" {
@@ -80,7 +80,7 @@ type DraftQuery struct {
 
 // Validate checks draft list filters.
 func (q DraftQuery) Validate() error {
-	if len([]rune(q.Title)) > 40 {
+	if ginext.StringLength(q.Title) > 40 {
 		return badRequest("标题不能超过40个字符")
 	}
 	if q.CategoryID != "" {
@@ -104,7 +104,7 @@ func (q ReviewQuery) Validate() error {
 	if err := q.DraftQuery.Validate(); err != nil {
 		return err
 	}
-	if len([]rune(q.SubmittedByName)) > 128 {
+	if ginext.StringLength(q.SubmittedByName) > 128 {
 		return badRequest("提交人过长")
 	}
 	return validateISODateRange(q.SubmittedFrom, q.SubmittedTo, "提交开始时间格式无效", "提交结束时间格式无效")
@@ -251,10 +251,10 @@ func (r DraftSaveRequest) Validate() error {
 			return badRequest("分类 ID 必须为正整数字符串")
 		}
 	}
-	if !r.CoverURL.Set || (r.CoverURL.Value != nil && len([]rune(*r.CoverURL.Value)) > 2048) {
+	if !r.CoverURL.Set || (r.CoverURL.Value != nil && ginext.StringLength(*r.CoverURL.Value) > 2048) {
 		return badRequest("封面地址必须为字符串或null")
 	}
-	if !r.BodyHTML.Set || r.BodyHTML.Value == nil || len([]rune(*r.BodyHTML.Value)) > articleBodyLimit {
+	if !r.BodyHTML.Set || r.BodyHTML.Value == nil || len([]byte(*r.BodyHTML.Value)) > articleBodyLimit {
 		return badRequest("正文 HTML 不能超过1 MiB")
 	}
 	return nil

@@ -122,3 +122,26 @@ func TestMenuSyncRejectsPersistedStructuralDrift(t *testing.T) {
 		t.Fatalf("expected structural drift error, got %v", err)
 	}
 }
+
+func TestMenuTitleValidationUsesValidatorJSLength(t *testing.T) {
+	permissions := permission.NewService(nil, nil)
+	if err := permissions.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	service := menu.NewService(nil, permissions, nil)
+	if err := service.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	list, err := service.List(context.Background())
+	if err != nil || len(list.Items) == 0 {
+		t.Fatalf("menu list: %+v err=%v", list, err)
+	}
+	title := strings.Repeat("a", 127) + "\u2764\uFE0F"
+	if _, err := service.Update(context.Background(), "1", menu.Request{ID: list.Items[0].ID, Title: ginext.NullableString{Set: true, Value: &title}}); err != nil {
+		t.Fatalf("menu title at validator.js boundary rejected: %v", err)
+	}
+	over := strings.Repeat("a", 128) + "\u2764\uFE0F"
+	if err := (menu.Request{ID: list.Items[0].ID, Title: ginext.NullableString{Set: true, Value: &over}}).Validate(); err == nil {
+		t.Fatal("menu title accepted over validator.js max length")
+	}
+}

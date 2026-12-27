@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/auth/dto"
@@ -78,7 +79,7 @@ func (s *Service) findActiveAdmin(ctx context.Context, id uint64) (*model.Admin,
 }
 
 func validateLoginPassword(password string) error {
-	length := len([]rune(password))
+	length := ginext.UTF16Length(password)
 	if length < 8 {
 		return response.New(response.CodeBadRequest, "密码长度不能少于8个字符")
 	}

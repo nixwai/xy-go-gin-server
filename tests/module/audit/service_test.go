@@ -200,3 +200,15 @@ func TestAuditYearMonthDateTimeFilterMatchesV8Date(t *testing.T) {
 		t.Fatalf("audit reversed year-month range items=%d err=%v", len(reversed.Items), err)
 	}
 }
+
+func TestAuditFilterLengthUsesValidatorJSLength(t *testing.T) {
+	service := audit.NewService(nil)
+	value := strings.Repeat("a", 63) + "\u2764\uFE0F"
+	if _, err := service.List(context.Background(), audit.ListQuery{Limit: 20, Action: value, ResourceType: value}); err != nil {
+		t.Fatalf("audit list rejected validator.js boundary filter: %v", err)
+	}
+	over := strings.Repeat("a", 64) + "\u2764\uFE0F"
+	if err := (audit.ListQuery{Action: over}).Validate(); err == nil {
+		t.Fatal("audit list accepted filter over validator.js max length")
+	}
+}

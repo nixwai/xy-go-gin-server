@@ -5,6 +5,8 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 )
 
 const (
@@ -129,9 +131,5 @@ func CleanFilename(filename string) string {
 		}
 		return r
 	}, filename)
-	runes := []rune(filename)
-	if len(runes) > 255 {
-		runes = runes[:255]
-	}
-	return string(runes)
+	return ginext.TruncateUTF16(filename, 255)
 }

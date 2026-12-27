@@ -18,7 +18,7 @@ type CategoryQuery struct {
 
 // Validate checks category list filters and ISO date range semantics.
 func (q CategoryQuery) Validate() error {
-	if len([]rune(q.Name)) > 128 || len([]rune(q.CreatedByName)) > 128 {
+	if ginext.StringLength(q.Name) > 128 || ginext.StringLength(q.CreatedByName) > 128 {
 		return badRequest("分类查询参数过长")
 	}
 	if q.CreatedFrom != "" && !ginext.ValidateISO8601(q.CreatedFrom, true) {

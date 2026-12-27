@@ -17,7 +17,9 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/admin"
+	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
 	"github.com/nixwai/xy-go-gin-server/app/response"
+	"github.com/nixwai/xy-go-gin-server/app/security"
 )
 
 type passwordStub struct{}
@@ -208,14 +210,28 @@ func TestAdminOptionalPasswordNullAndEmptyValidation(t *testing.T) {
 	}
 }
 
-func TestAdminOptionalPasswordEmptyFollowsNestSemantics(t *testing.T) {
+type adminAuditStub struct {
+	records []auditcontract.RecordInput
+}
+
+func (a *adminAuditStub) Record(_ context.Context, input auditcontract.RecordInput) error {
+	a.records = append(a.records, input)
+	return nil
+}
+
+func TestAdminOptionalPasswordPresenceAndBusinessOrder(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	service := admin.NewService(nil, admin.Dependencies{Transport: passwordTransportStub{}, Passwords: passwordStub{}})
-	root, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1", "salt:rootPass1")
+	ctx := context.Background()
+	audit := &adminAuditStub{}
+	sessions := &sessionStub{}
+	service := admin.NewService(nil, admin.Dependencies{
+		Transport: passwordTransportStub{}, Passwords: passwordStub{}, Roles: roleStub{}, Sessions: sessions, Audit: audit,
+	})
+	root, err := service.CreateInitialAdmin(ctx, "root", "hash:ValidPass123", "salt:ValidPass123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := service.CreateAdmin(context.Background(), "1", admin.CreateInput{Username: "target", Password: "ValidPass123"})
+	target, err := service.CreateAdmin(ctx, "1", admin.CreateInput{Username: "target", Password: "ValidPass123"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,36 +241,117 @@ func TestAdminOptionalPasswordEmptyFollowsNestSemantics(t *testing.T) {
 	allow := func(context.Context, string, string) (bool, error) { return true, nil }
 	router := gin.New()
 	admin.RegisterRoutes(router, service, nil, middleware.NewGuard(authenticate, allow))
-	cases := []struct {
+
+	doRequest := func(path, body string) (int, int, string) {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer test")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		var envelope struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+			t.Fatalf("body=%s err=%v", rec.Body.String(), err)
+		}
+		return rec.Code, envelope.Code, envelope.Message
+	}
+	assertSnapshot := func(t *testing.T, adminID string, before *model.Admin, rolesBefore string, auditBefore, sessionsBefore int) {
+		t.Helper()
+		after, findErr := service.FindByID(ctx, adminID)
+		if findErr != nil || after == nil {
+			t.Fatalf("admin %s disappeared after failed request: %+v err=%v", adminID, after, findErr)
+		}
+		if after.Username != before.Username || after.PasswordHash != before.PasswordHash || after.PasswordSalt != before.PasswordSalt || after.IsActive != before.IsActive || after.IsRoot != before.IsRoot || after.DeletedAt != nil {
+			t.Fatalf("admin row changed after failed request: before=%+v after=%+v", before, after)
+		}
+		rolesAfter, roleErr := service.ListRoleIDs(ctx, adminID)
+		if roleErr != nil || strings.Join(rolesAfter, ",") != rolesBefore {
+			t.Fatalf("role assignments changed: before=%s after=%v err=%v", rolesBefore, rolesAfter, roleErr)
+		}
+		if len(audit.records) != auditBefore {
+			t.Fatalf("audit count changed: before=%d after=%d", auditBefore, len(audit.records))
+		}
+		if len(sessions.revoked) != sessionsBefore {
+			t.Fatalf("session revocations changed: before=%d after=%d", sessionsBefore, len(sessions.revoked))
+		}
+	}
+	failures := []struct {
 		name       string
 		path       string
 		body       string
-		wantStatus int
+		adminID    string
+		createName string
 		wantCode   int
 	}{
-		{"update password empty is no-op", "/admin/update", `{"id":"` + target.ID + `","password":""}`, http.StatusOK, response.CodeSuccess},
-		{"update current password empty is no-op", "/admin/update", `{"id":"` + target.ID + `","currentPassword":""}`, http.StatusOK, response.CodeSuccess},
-		{"create non-root ignores empty current password", "/admin/create", `{"username":"other","password":"AQ==","currentPassword":""}`, http.StatusOK, response.CodeSuccess},
-		{"root update rejects empty current password", "/admin/update", `{"id":"` + strconv.FormatUint(root.ID, 10) + `","currentPassword":""}`, http.StatusOK, response.CodeForbidden},
+		{"create currentPassword null", "/admin/create", `{"username":"null-create","password":"Y2lwaGVy","currentPassword":null}`, target.ID, "null-create", response.CodeBadRequest},
+		{"create currentPassword empty", "/admin/create", `{"username":"empty-create","password":"Y2lwaGVy","currentPassword":""}`, target.ID, "empty-create", response.CodeBadRequest},
+		{"root create currentPassword null", "/admin/create", `{"username":"null-root","password":"Y2lwaGVy","isRoot":true,"currentPassword":null}`, target.ID, "null-root", response.CodeBadRequest},
+		{"update password null with username", "/admin/update", `{"id":"` + target.ID + `","username":"renamed-null","password":null}`, target.ID, "", response.CodeBadRequest},
+		{"update password empty", "/admin/update", `{"id":"` + target.ID + `","password":""}`, target.ID, "", response.CodeBadRequest},
+		{"update currentPassword null with username", "/admin/update", `{"id":"` + target.ID + `","username":"renamed-current-null","currentPassword":null}`, target.ID, "", response.CodeBadRequest},
+		{"update currentPassword empty", "/admin/update", `{"id":"` + target.ID + `","currentPassword":""}`, target.ID, "", response.CodeBadRequest},
+		{"soft-delete currentPassword null", "/admin/soft-delete", `{"id":"` + target.ID + `","currentPassword":null}`, target.ID, "", response.CodeBadRequest},
+		{"soft-delete currentPassword empty", "/admin/soft-delete", `{"id":"` + target.ID + `","currentPassword":""}`, target.ID, "", response.CodeBadRequest},
+		{"root update currentPassword empty", "/admin/update", `{"id":"` + strconv.FormatUint(root.ID, 10) + `","currentPassword":""}`, strconv.FormatUint(root.ID, 10), "", response.CodeBadRequest},
+		{"root update currentPassword omitted", "/admin/update", `{"id":"` + strconv.FormatUint(root.ID, 10) + `"}`, strconv.FormatUint(root.ID, 10), "", response.CodeForbidden},
+		{"soft-delete currentPassword omitted", "/admin/soft-delete", `{"id":"` + target.ID + `"}`, target.ID, "", response.CodeForbidden},
 	}
-	for _, test := range cases {
+	for _, test := range failures {
 		t.Run(test.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, test.path, strings.NewReader(test.body))
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Authorization", "Bearer test")
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
-			var envelope struct {
-				Code    int    `json:"code"`
-				Message string `json:"message"`
+			before, findErr := service.FindByID(ctx, test.adminID)
+			if findErr != nil || before == nil {
+				t.Fatalf("load snapshot admin: %+v err=%v", before, findErr)
 			}
-			if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
-				t.Fatal(err)
+			rolesBefore, roleErr := service.ListRoleIDs(ctx, test.adminID)
+			if roleErr != nil {
+				t.Fatal(roleErr)
 			}
-			if rec.Code != test.wantStatus || envelope.Code != test.wantCode {
-				t.Fatalf("status=%d envelope=%+v body=%s", rec.Code, envelope, rec.Body.String())
+			auditBefore := len(audit.records)
+			sessionsBefore := len(sessions.revoked)
+			status, code, message := doRequest(test.path, test.body)
+			if status != http.StatusOK || code != test.wantCode {
+				t.Fatalf("status=%d code=%d message=%q body expected code=%d", status, code, message, test.wantCode)
+			}
+			assertSnapshot(t, test.adminID, before, strings.Join(rolesBefore, ","), auditBefore, sessionsBefore)
+			if test.createName != "" {
+				created, lookupErr := service.FindByUsername(ctx, test.createName)
+				if lookupErr != nil || created != nil {
+					t.Fatalf("failed create persisted account %q: %+v err=%v", test.createName, created, lookupErr)
+				}
 			}
 		})
+	}
+
+	// Valid ciphertext presence continues through the existing business flow after decrypting.
+	status, code, message := doRequest("/admin/create", `{"username":"valid-cipher","password":"Y2lwaGVy","currentPassword":"Y2lwaGVy"}`)
+	if status != http.StatusOK || code != response.CodeSuccess {
+		t.Fatalf("valid create ciphertext status=%d code=%d message=%q", status, code, message)
+	}
+	status, code, message = doRequest("/admin/update", `{"id":"`+target.ID+`","password":"Y2lwaGVy","currentPassword":"Y2lwaGVy"}`)
+	if status != http.StatusOK || code != response.CodeSuccess {
+		t.Fatalf("valid update ciphertext status=%d code=%d message=%q", status, code, message)
+	}
+	status, code, message = doRequest("/admin/create", `{"username":"valid-root","password":"Y2lwaGVy","isRoot":true,"currentPassword":"Y2lwaGVy"}`)
+	if status != http.StatusOK || code != response.CodeSuccess {
+		t.Fatalf("valid root create ciphertext status=%d code=%d message=%q", status, code, message)
+	}
+	created, err := service.FindByUsername(ctx, "valid-cipher")
+	if err != nil || created == nil {
+		t.Fatalf("valid create missing: %+v err=%v", created, err)
+	}
+	createdID := strconv.FormatUint(created.ID, 10)
+	status, code, message = doRequest("/admin/soft-delete", `{"id":"`+createdID+`","currentPassword":"Y2lwaGVy"}`)
+	if status != http.StatusOK || code != response.CodeSuccess {
+		t.Fatalf("valid soft-delete ciphertext status=%d code=%d message=%q", status, code, message)
+	}
+	deleted, err := service.FindByID(ctx, createdID)
+	if err != nil || deleted != nil {
+		t.Fatalf("soft-deleted admin still active: %+v err=%v", deleted, err)
+	}
+	if len(sessions.revoked) == 0 || sessions.revoked[len(sessions.revoked)-1] != createdID {
+		t.Fatalf("soft-delete did not revoke sessions: %v", sessions.revoked)
 	}
 }
 
@@ -318,5 +415,67 @@ func TestConcurrentRootDisableUsesAtomicRootTransaction(t *testing.T) {
 	}
 	if activeRoots != 1 {
 		t.Fatalf("active roots=%d, want 1", activeRoots)
+	}
+}
+
+func TestAdminPasswordValidationUsesUTF16LengthForEveryBoundary(t *testing.T) {
+	ctx := context.Background()
+	hasher := admin.PasswordHasherFuncs{HashFunc: security.HashPassword, VerifyFunc: security.VerifyPassword}
+	service := admin.NewService(nil, admin.Dependencies{Passwords: hasher, Roles: roleStub{}})
+	rootHash, rootSalt, err := security.HashPassword("Password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := service.CreateInitialAdmin(ctx, "root", rootHash, rootSalt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := "\U0001F600\U0001F600ab12"
+	target, err := service.CreateAdmin(ctx, strconv.FormatUint(root.ID, 10), admin.CreateInput{Username: "target", Password: valid})
+	if err != nil {
+		t.Fatalf("create valid UTF-16 password: %v", err)
+	}
+	targetRecord, err := service.FindByUsername(ctx, "target")
+	if err != nil || targetRecord == nil || !security.VerifyPassword(valid, targetRecord.PasswordHash, targetRecord.PasswordSalt) {
+		t.Fatalf("created password hash did not preserve raw UTF-8: %+v err=%v", targetRecord, err)
+	}
+	if _, err := service.UpdateAdmin(ctx, strconv.FormatUint(root.ID, 10), admin.UpdateInput{ID: target.ID, Password: "\u5bc6\u7801Ab1\U0001F600x", CurrentPassword: "Password123"}); err != nil {
+		t.Fatalf("update valid UTF-16 password: %v", err)
+	}
+	updated, err := service.FindByUsername(ctx, "target")
+	if err != nil || updated == nil || !security.VerifyPassword("\u5bc6\u7801Ab1\U0001F600x", updated.PasswordHash, updated.PasswordSalt) {
+		t.Fatalf("updated password hash did not preserve raw UTF-8: %+v err=%v", updated, err)
+	}
+	if _, err := service.ResetAdminPassword(ctx, strconv.FormatUint(root.ID, 10), target.ID, strings.Repeat("\U0001F600", 35)+"a1", "Password123"); err != nil {
+		t.Fatalf("reset valid UTF-16 password: %v", err)
+	}
+	reset, err := service.FindByUsername(ctx, "target")
+	if err != nil || reset == nil || !security.VerifyPassword(strings.Repeat("\U0001F600", 35)+"a1", reset.PasswordHash, reset.PasswordSalt) {
+		t.Fatalf("reset password hash did not preserve raw UTF-8: %+v err=%v", reset, err)
+	}
+	over := strings.Repeat("\U0001F600", 36) + "a1"
+	if _, err := service.CreateAdmin(ctx, strconv.FormatUint(root.ID, 10), admin.CreateInput{Username: "over-limit", Password: over}); err == nil {
+		t.Fatal("create accepted UTF-16 over-limit password")
+	} else {
+		var public *response.Error
+		if !errors.As(err, &public) || public.Code != response.CodeBadRequest {
+			t.Fatalf("create over-limit error=%v, want 40001", err)
+		}
+	}
+	if _, err := service.UpdateAdmin(ctx, strconv.FormatUint(root.ID, 10), admin.UpdateInput{ID: target.ID, Password: over, CurrentPassword: "Password123"}); err == nil {
+		t.Fatal("update accepted UTF-16 over-limit password")
+	} else {
+		var public *response.Error
+		if !errors.As(err, &public) || public.Code != response.CodeBadRequest {
+			t.Fatalf("update over-limit error=%v, want 40001", err)
+		}
+	}
+	if _, err := service.ResetAdminPassword(ctx, strconv.FormatUint(root.ID, 10), target.ID, over, "Password123"); err == nil {
+		t.Fatal("reset accepted UTF-16 over-limit password")
+	} else {
+		var public *response.Error
+		if !errors.As(err, &public) || public.Code != response.CodeBadRequest {
+			t.Fatalf("reset over-limit error=%v, want 40001", err)
+		}
 	}
 }

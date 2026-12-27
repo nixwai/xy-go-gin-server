@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -37,7 +38,9 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected dto
 			return dto.TokenResponse{}, lookupErr
 		}
 		if admin == nil {
-			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
+			if revokeErr := s.revokeRefreshFamily(ctx, current, "inactive", now); revokeErr != nil {
+				return dto.TokenResponse{}, revokeErr
+			}
 			return dto.TokenResponse{}, refreshInvalid()
 		}
 		nextToken, tokenErr := newRefreshToken()
@@ -52,7 +55,9 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected dto
 			return s.buildAdminResponse(admin, nextToken)
 		}
 		if status == contract.RotationReplayed {
-			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
+			if revokeErr := s.revokeRefreshFamily(ctx, current, "replayed", now); revokeErr != nil {
+				return dto.TokenResponse{}, revokeErr
+			}
 		}
 		return dto.TokenResponse{}, refreshInvalid()
 	}
@@ -62,7 +67,9 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected dto
 			return dto.TokenResponse{}, lookupErr
 		}
 		if user == nil {
-			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
+			if revokeErr := s.revokeRefreshFamily(ctx, current, "inactive", now); revokeErr != nil {
+				return dto.TokenResponse{}, revokeErr
+			}
 			return dto.TokenResponse{}, refreshInvalid()
 		}
 		nextToken, tokenErr := newRefreshToken()
@@ -77,11 +84,21 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string, expected dto
 			return s.buildUserResponse(user, nextToken)
 		}
 		if status == contract.RotationReplayed {
-			_ = s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
+			if revokeErr := s.revokeRefreshFamily(ctx, current, "replayed", now); revokeErr != nil {
+				return dto.TokenResponse{}, revokeErr
+			}
 		}
 		return dto.TokenResponse{}, refreshInvalid()
 	}
 	return dto.TokenResponse{}, refreshInvalid()
+}
+
+func (s *Service) revokeRefreshFamily(ctx context.Context, current *model.Session, reason string, now time.Time) error {
+	err := s.sessions.RevokeByFamily(ctx, current.Role, current.SessionFamilyID, now)
+	if err != nil {
+		slog.ErrorContext(ctx, "refresh family revocation failed", "operation", "refresh.revoke_family", "role", current.Role, "subject_id", current.SubjectID, "reason", reason, "error_type", fmt.Sprintf("%T", err))
+	}
+	return err
 }
 
 // Logout revokes a refresh token and is idempotent for unknown or already revoked tokens.

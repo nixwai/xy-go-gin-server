@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
-	"strings"
 
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
@@ -15,8 +14,8 @@ import (
 var codePattern = regexp.MustCompile(`^[a-z][a-z0-9:_-]+$`)
 
 func parseIDLocal(value string) (uint64, error) {
-	id, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
-	if err != nil || id == 0 {
+	id, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || id == 0 || strconv.FormatUint(id, 10) != value {
 		return 0, errors.New("invalid id")
 	}
 	return id, nil
@@ -34,8 +33,7 @@ func uniqueIDsLocal(values []string) []string {
 	seen := make(map[string]struct{}, len(values))
 	result := make([]string, 0, len(values))
 	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if _, ok := seen[value]; ok || value == "" {
+		if _, ok := seen[value]; ok {
 			continue
 		}
 		seen[value] = struct{}{}
@@ -50,7 +48,7 @@ func validateCodeLocal(value string) error {
 	return nil
 }
 func validateNameLocal(value string) error {
-	if len(value) == 0 || len([]rune(value)) > 128 {
+	if len(value) == 0 || ginext.StringLength(value) > 128 {
 		return response.New(response.CodeBadRequest, "角色名称无效")
 	}
 	return nil

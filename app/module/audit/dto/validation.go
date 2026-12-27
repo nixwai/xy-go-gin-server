@@ -10,7 +10,7 @@ func (q ListQuery) Validate() error {
 	if len(q.Cursor) > 0 && len(q.Cursor) > 2048 {
 		return response.New(response.CodeBadRequest, "游标格式不正确")
 	}
-	if len([]rune(q.ActorAdminID)) > 64 || len([]rune(q.TargetID)) > 64 || len([]rune(q.Action)) > 64 || len([]rune(q.ResourceType)) > 64 {
+	if ginext.StringLength(q.ActorAdminID) > 64 || ginext.StringLength(q.TargetID) > 64 || ginext.StringLength(q.Action) > 64 || ginext.StringLength(q.ResourceType) > 64 {
 		return response.New(response.CodeBadRequest, "查询参数过长")
 	}
 	if q.CreatedFrom != "" && !ginext.ValidateISO8601(q.CreatedFrom, false) {

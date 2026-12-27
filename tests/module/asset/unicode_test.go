@@ -134,3 +134,15 @@ func utf16Units(value string) int {
 	}
 	return units
 }
+
+func TestAssetSearchKeywordUsesValidatorJSLength(t *testing.T) {
+	service := asset.NewService(asset.Dependencies{Folders: &folderStore{}, Images: &imageStore{}, Admins: adminConsumer{}, Authorization: authorization{}})
+	keyword := strings.Repeat("a", 63) + "\u2764\uFE0F"
+	if _, err := service.SearchImages(context.Background(), "1", asset.ImageSearchQuery{Keyword: keyword, All: true, Page: 1, PageSize: 20}); err != nil {
+		t.Fatalf("asset search rejected validator.js boundary keyword: %v", err)
+	}
+	over := strings.Repeat("a", 64) + "\u2764\uFE0F"
+	if err := (asset.ImageSearchQuery{Keyword: over}).Validate(); err == nil {
+		t.Fatal("asset search accepted keyword over validator.js max length")
+	}
+}

@@ -5,8 +5,8 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"unicode/utf8"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"golang.org/x/crypto/scrypt"
 )
 
@@ -29,7 +29,7 @@ var (
 
 // ValidatePassword checks the password length and required ASCII character classes.
 func ValidatePassword(password string) error {
-	length := utf8.RuneCountInString(password)
+	length := ginext.UTF16Length(password)
 	if length < passwordMinLength || length > passwordMaxLength {
 		return ErrInvalidPassword
 	}

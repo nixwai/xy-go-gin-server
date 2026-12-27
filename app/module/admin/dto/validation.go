@@ -110,7 +110,7 @@ func ValidateUsername(value string) error {
 }
 
 func ValidatePassword(value, label string) error {
-	length := len([]rune(value))
+	length := ginext.UTF16Length(value)
 	if length < 8 {
 		return response.New(response.CodeBadRequest, label+"长度不能少于8个字符")
 	}

@@ -291,3 +291,56 @@ func TestYearMonthDateTimeFiltersHitArticleCategoryAndAuditRows(t *testing.T) {
 		t.Fatalf("category year-month date items=%d total=%d err=%v", len(categoryItems), categoryTotal, err)
 	}
 }
+
+func TestArticleListAndDraftLengthRulesFollowNestBoundaries(t *testing.T) {
+	service, categoryService, _ := newArticleTestService()
+	ctx := context.Background()
+	heart := "\u2764\uFE0F"
+	validTitle := strings.Repeat("a", 39) + heart
+	for _, title := range []string{validTitle, strings.Repeat("a", 39) + "\U0001F600", strings.Repeat("a", 38) + "e\u0301"} {
+		if _, err := service.List(ctx, article.ArticleQuery{PageQuery: article.PageQuery{Page: 1, PageSize: 20}, Title: title}); err != nil {
+			t.Fatalf("article list title %q rejected by secondary check: %v", title, err)
+		}
+		if _, err := service.DraftList(ctx, "1", article.DraftQuery{PageQuery: article.PageQuery{Page: 1, PageSize: 20}, Title: title}); err != nil {
+			t.Fatalf("draft list title %q rejected by secondary check: %v", title, err)
+		}
+		if _, err := service.ReviewList(ctx, article.ReviewQuery{DraftQuery: article.DraftQuery{PageQuery: article.PageQuery{Page: 1, PageSize: 20}, Title: title}}); err != nil {
+			t.Fatalf("review list title %q rejected by secondary check: %v", title, err)
+		}
+	}
+	overTitle := strings.Repeat("a", 40) + heart
+	if err := (article.ArticleQuery{Title: overTitle}).Validate(); err == nil {
+		t.Fatal("article list accepted title over validator.js max length")
+	}
+
+	name := strings.Repeat("a", 127) + heart
+	if _, err := categoryService.List(ctx, articlecategory.CategoryQuery{Page: 1, PageSize: 20, Name: name}); err != nil {
+		t.Fatalf("category list name rejected by secondary check: %v", err)
+	}
+	if _, err := categoryService.Create(ctx, "1", articlecategory.CreateRequest{Name: name}); err == nil {
+		t.Fatal("category create accepted code-point length over Nest business limit")
+	}
+
+	prefix := "https://test.local/images/"
+	remaining := 2048 - ginext.StringLength(prefix) - ginext.StringLength(heart) - 4
+	coverURL := prefix + strings.Repeat("a", remaining) + heart + ".png"
+	request := article.DraftSaveRequest{
+		DraftRevisionRequest: article.DraftRevisionRequest{ID: "1", Revision: intPtr(1)},
+		Title:                requiredString("title"),
+		Summary:              requiredString("summary"),
+		CategoryID:           requiredNull(),
+		CoverURL:             requiredString(coverURL),
+		BodyHTML:             requiredString("<p>x</p>"),
+	}
+	if ginext.StringLength(coverURL) != 2048 {
+		t.Fatalf("cover fixture StringLength=%d, want 2048", ginext.StringLength(coverURL))
+	}
+	if err := request.Validate(); err != nil {
+		t.Fatalf("draft cover URL at validator.js boundary rejected: %v", err)
+	}
+	request.CoverURL = requiredNull()
+	request.BodyHTML = requiredString(strings.Repeat("a", (1<<20)-2) + "\u00e9\u00e9")
+	if err := request.Validate(); err == nil {
+		t.Fatal("draft body accepted UTF-8 byte length over 1 MiB")
+	}
+}

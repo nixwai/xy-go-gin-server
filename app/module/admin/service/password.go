@@ -74,8 +74,11 @@ func (s *Service) decryptRequiredPassword(value, label string) (string, error) {
 }
 
 func (s *Service) decryptOptionalPassword(value ginext.NullableString, label string) (string, error) {
-	if !value.Set || value.Value == nil || *value.Value == "" {
+	if !value.Set {
 		return "", nil
+	}
+	if value.Value == nil || *value.Value == "" {
+		return "", response.New(response.CodeBadRequest, "密码解密失败")
 	}
 	return s.decryptRequiredPassword(*value.Value, label)
 }

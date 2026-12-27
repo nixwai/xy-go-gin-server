@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
 	"github.com/nixwai/xy-go-gin-server/app/module/role/repository"
@@ -85,7 +86,7 @@ func (s *Service) CreateRole(ctx context.Context, actorID string, input CreateIn
 	if err := validateNameLocal(input.Name); err != nil {
 		return Response{}, err
 	}
-	if input.Description != nil && len([]rune(*input.Description)) > 255 {
+	if input.Description != nil && ginext.StringLength(*input.Description) > 255 {
 		return Response{}, badRequestLocal("角色描述不能超过255个字符")
 	}
 	item, err := s.repository.Create(ctx, &model.Role{Code: input.Code, Name: input.Name, Description: input.Description, IsActive: true})
@@ -118,7 +119,7 @@ func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateIn
 		}
 	}
 	if input.Description.Set {
-		if input.Description.Value != nil && len([]rune(*input.Description.Value)) > 255 {
+		if input.Description.Value != nil && ginext.StringLength(*input.Description.Value) > 255 {
 			return Response{}, badRequestLocal("角色描述不能超过255个字符")
 		}
 		changes["description"] = input.Description.Value
@@ -161,7 +162,7 @@ func (s *Service) SoftDeleteRole(ctx context.Context, actorID, id string) error 
 func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, permissionIDs []string) error {
 	value, err := parseIDLocal(roleID)
 	if err != nil {
-		return notFoundLocal("角色")
+		return notFoundLocal("权限")
 	}
 	role, err := s.repository.FindByID(ctx, value)
 	if err != nil {
@@ -181,20 +182,22 @@ func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, p
 	if err != nil {
 		return err
 	}
-	if len(permissions) != len(ids) {
-		return notFoundLocal("权限")
-	}
-	allowed := make(map[uint64]struct{}, len(permissions))
+	byRawID := make(map[string]model.Permission, len(permissions))
 	for _, item := range permissions {
+		byRawID[strconv.FormatUint(item.ID, 10)] = item
+	}
+	parsedIDs := make([]uint64, 0, len(ids))
+	for _, rawID := range ids {
+		item, ok := byRawID[rawID]
+		if !ok {
+			return notFoundLocal("角色")
+		}
 		if !item.IsActive || !item.IsAssignable || item.IsProtected {
 			return forbiddenLocal("该权限不可绑定给普通角色")
 		}
-		allowed[item.ID] = struct{}{}
+		parsedIDs = append(parsedIDs, item.ID)
 	}
-	if len(allowed) != len(ids) {
-		return forbiddenLocal("该权限不可绑定给普通角色")
-	}
-	if err := s.repository.BindPermissions(ctx, value, parseIDsLocal(ids)); err != nil {
+	if err := s.repository.BindPermissions(ctx, value, parsedIDs); err != nil {
 		return err
 	}
 	return s.record(ctx, actorID, "role.permission-bind", roleID, map[string]any{"permissionIds": ids})
