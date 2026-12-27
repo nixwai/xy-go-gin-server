@@ -101,3 +101,23 @@ func itoa(value uint64) string {
 }
 
 var _ admin.AuthorizationView
+
+func TestDisabledRoleIsRejectedByAuthorizationService(t *testing.T) {
+	now := time.Now().UTC()
+	operator := &model.Admin{ID: 2, IsActive: true, IsRoot: false, CreatedAt: now, UpdatedAt: now}
+	permissions := permissionReader{items: []model.Permission{{ID: 1, Code: "article.read", IsActive: true, IsAssignable: true}}}
+	roles := roleReader{roles: []model.Role{{ID: 3, IsActive: false, PermissionIDs: []uint64{1}}}}
+	menus := menuReader{items: []model.Menu{{ID: 1, MenuKey: "article", Title: "Articles", Path: "/article", PermissionCode: stringPtr("article.read"), IsActive: true}}}
+	service := authorization.NewService(adminReader{item: operator, roles: []string{"3"}}, roles, permissions, menus)
+	view, err := service.GetAuthorization(context.Background(), "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Permissions) != 0 || len(view.Menus) != 0 {
+		t.Fatalf("disabled role leaked authorization: %+v", view)
+	}
+	allowed, err := service.HasPermission(context.Background(), "2", "article.read")
+	if err != nil || allowed {
+		t.Fatalf("disabled role business access allowed=%v err=%v", allowed, err)
+	}
+}

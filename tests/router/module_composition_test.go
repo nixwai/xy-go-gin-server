@@ -2,12 +2,21 @@ package router_test
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/bootstrap"
 	"github.com/nixwai/xy-go-gin-server/app/config"
+	"github.com/nixwai/xy-go-gin-server/app/middleware"
+	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/admin"
+	"github.com/nixwai/xy-go-gin-server/app/module/article"
+	"github.com/nixwai/xy-go-gin-server/app/module/authorization"
 )
 
 func TestBuildModulesRegistersModuleRoutesAndLifecycle(t *testing.T) {
@@ -57,4 +66,87 @@ func TestBuildModulesRegistersModuleRoutesAndLifecycle(t *testing.T) {
 	defer cancel()
 	modules.Start(ctx)
 	modules.Stop()
+}
+
+type disabledRoleReader struct{}
+
+func (disabledRoleReader) FindByIDs(context.Context, []string) ([]model.Role, error) {
+	return []model.Role{{ID: 3, IsActive: false, PermissionIDs: []uint64{1}}}, nil
+}
+
+type disabledPermissionReader struct{}
+
+func (disabledPermissionReader) List(context.Context) ([]model.Permission, error) {
+	return []model.Permission{{ID: 1, Code: "article.read", IsActive: true, IsAssignable: true}}, nil
+}
+func (disabledPermissionReader) FindByIDs(_ context.Context, ids []string) ([]model.Permission, error) {
+	if len(ids) == 0 {
+		return []model.Permission{}, nil
+	}
+	return []model.Permission{{ID: 1, Code: "article.read", IsActive: true, IsAssignable: true}}, nil
+}
+
+type emptyMenuReader struct{}
+
+func (emptyMenuReader) List(context.Context) ([]model.Menu, error) { return []model.Menu{}, nil }
+
+func TestDisabledRoleHTTPRegressionForAdminMeAndBusinessGuard(t *testing.T) {
+	ctx := context.Background()
+	adminRepo := admin.NewMemoryRepository()
+	operator, err := adminRepo.Create(ctx, &model.Admin{Username: "operator", PasswordHash: "x", PasswordSalt: "x", IsActive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := adminRepo.BindRole(ctx, operator.ID, 3); err != nil {
+		t.Fatal(err)
+	}
+	adminService := admin.NewServiceWithRepository(adminRepo, admin.Dependencies{})
+	authorizationService := authorization.NewService(adminService, disabledRoleReader{}, disabledPermissionReader{}, emptyMenuReader{})
+	guard := middleware.NewGuard(
+		func(context.Context, string) (middleware.Actor, error) {
+			return middleware.Actor{ID: strconv.FormatUint(operator.ID, 10), Role: middleware.Admin}, nil
+		},
+		authorizationService.HasPermission,
+	)
+	articleService := article.NewService(article.NewMemoryRepository(), nil, nil, nil)
+	defer articleService.Close()
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	api := engine.Group("/api")
+	admin.RegisterRoutes(api, adminService, authorizationService, guard)
+	article.RegisterRoutes(api, article.NewHandler(articleService, nil), guard)
+	serve := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer test")
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, req)
+		return rec
+	}
+
+	meRec := serve("/api/admin/me")
+	var me struct {
+		Code int `json:"code"`
+		Data struct {
+			RoleIDs     []string `json:"roleIds"`
+			Permissions []string `json:"permissions"`
+			Menus       []any    `json:"menus"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(meRec.Body.Bytes(), &me); err != nil {
+		t.Fatalf("body=%s err=%v", meRec.Body.String(), err)
+	}
+	if meRec.Code != http.StatusOK || me.Code != 0 || len(me.Data.RoleIDs) != 1 || me.Data.RoleIDs[0] != "3" || len(me.Data.Permissions) != 0 || len(me.Data.Menus) != 0 {
+		t.Fatalf("admin/me status=%d envelope=%+v body=%s", meRec.Code, me, meRec.Body.String())
+	}
+
+	businessRec := serve("/api/article/list")
+	var business struct {
+		Code int `json:"code"`
+	}
+	if err := json.Unmarshal(businessRec.Body.Bytes(), &business); err != nil {
+		t.Fatalf("body=%s err=%v", businessRec.Body.String(), err)
+	}
+	if businessRec.Code != http.StatusOK || business.Code != 40300 {
+		t.Fatalf("disabled role business guard status=%d code=%d body=%s", businessRec.Code, business.Code, businessRec.Body.String())
+	}
 }

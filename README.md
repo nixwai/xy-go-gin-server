@@ -224,6 +224,8 @@ go run ./cmd/admin-init
 
 若显式设置 `MYSQL_DSN`，请从已有 `DB_*` 构造，避免在双引号中直接写入口令而被 shell 展开（含 `$` 的口令尤其注意）；手写 DSN 字面量时应使用单引号。`MYSQL_DSN` 可来自进程环境变量或当前目录 `.env`，进程环境变量优先。
 
+- Production deployment must set `NODE_ENV=production` explicitly and provide complete startup configuration through the process environment (`DB_*`, `JWT_SECRET`, `AUTH_RSA_PRIVATE_KEY`, and all four production OSS fields); production mode does not load `.env`. The Compose default `NODE_ENV=development` remains for local quick-start only.
+
 ## 项目目录
 
 ```text
@@ -258,7 +260,7 @@ AGENTS.md          项目开发规范
 - `app/router/router.go` 只保留 HTTP 内核、全局中间件、API 前缀、文档/静态资源、404/405 与 HEAD 语义，不直接构造或注册业务模块。
 - `app/bootstrap/` 是唯一组合根，按账号/RBAC、内容、媒体等领域分文件编排跨模块依赖、模块顺序和进程生命周期；不保留与模块根并行的 repository/service/handler 构造或路由注册路径。
 - `app/module/` 按业务域划分。每个有路由的模块通过自己的 `module.go`（单 package 的 `health` 模块同样提供 `module.go`）暴露 `NewModule` 与 `RegisterRoutes`；模块根负责本模块 repository/service/transport 装配、路由注册和生命周期，根包保留现有公开构造器、DTO 与导出别名以兼容既有调用方。
-- `auth.Module` 拥有会话清理 worker 的 `Start/Stop`，生产组合根只绑定该生命周期。`articlecategory.Module.SetReferences(article.Module.Store)` 显式完成两阶段引用检查回接；`article` 消费 `articlecategory.Service` 和分类查询能力，不再把业务查询/引用检查放回 Handler。`authorization` 是无路由的跨模块能力服务，由组合根构造后注入账号/权限模块。
+- `auth.Module` owns the session cleanup worker `Start/Stop`; the production composition root binds both auth cleanup and `article.Module` read-recorder lifecycle. `articlecategory.Module.SetReferences(article.Module.Store)` 显式完成两阶段引用检查回接；`article` 消费 `articlecategory.Service` 和分类查询能力，不再把业务查询/引用检查放回 Handler。`authorization` 是无路由的跨模块能力服务，由组合根构造后注入账号/权限模块。
 - 复杂模块按真实职责使用子包：`dto/` 放 DTO 与 Validate/ValidationSchema；`contract/` 只放跨子包/跨模块必要窄接口与稳定类型；`repository/` 放 GORM/memory 适配器；`service/` 放业务能力；`transport/` 放 HTTP 绑定与路由；`storage/`、`processor/`、`session/`、`wechat/` 放外部能力适配器。简单模块（如 `user`、`health`、`authorization`）不强行按类型拆目录。
 - 模块根负责适配器选择：`admin` 选择 memory/GORM repository，`auth` 选择 memory/GORM session store，`upload` 选择 build-tagged processor 与 memory/OSS/local storage，`article`/`asset` 在兼容入口归一化 typed-nil 上传能力；其中 `asset.Dependencies.Uploads` 保留基线 `*upload.Service` 公开字段类型，模块根显式转换为内部 `service.Dependencies.Uploads`（`contract.Uploader`），fake/窄接口用例走内部 `service.Dependencies` 注入边界。内部 `service/` 只接受注入的窄接口，不直接 import 本模块的 `repository`、`processor`、`session`、`storage`、`wechat` 或 `transport`；保留的根包 `NewService`/`NewModule` 作为兼容 wrapper。
 - `article/contract` 保持 HTTP 框架无关；`MultipartParser` 定义在 `article/transport`，根包 `article.MultipartParser` 仅保留兼容别名。导入方向固定为：`router` -> `bootstrap` -> 模块根 -> 模块子包；`transport` -> `service`/`dto`/`contract`；`service` -> `contract`/`dto`；`repository` -> `contract`/`dto`/`model`；`contract` 保持 leaf，只依赖 `dto`、其他模块的 `contract` 或共享 `model`，不得依赖 Gin/`net/http`。子包不得反向 import 模块根，`repository` 不得 import `service`/`transport`，跨模块能力通过窄接口注入。
