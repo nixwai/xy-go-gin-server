@@ -756,19 +756,7 @@ func assignJSONValue(target reflect.Value, item value) error {
 			value.Value = &boolean
 			return nil
 		case *NullableInt:
-			if item.kind == valueNull {
-				value.Set = true
-				value.Value = nil
-				return nil
-			}
-			number, err := jsonNumberToInt(item, strconv.IntSize)
-			if err != nil {
-				return err
-			}
-			integer := int(number)
-			value.Set = true
-			value.Value = &integer
-			return nil
+			return assignNullableIntNumber(value, item)
 		}
 	}
 	if target.Kind() == reflect.Pointer {
@@ -1046,11 +1034,12 @@ func assignQueryValue(target reflect.Value, item value) error {
 		return nil
 	}
 	if target.Type() == reflect.TypeOf(NullableInt{}) {
-		if item.kind == valueNumber {
-			integer := int(item.num)
-			target.Set(reflect.ValueOf(NullableInt{Set: true, Value: &integer}))
-		} else if item.kind == valueNull {
-			target.Set(reflect.ValueOf(NullableInt{Set: true}))
+		if item.kind == valueNumber || item.kind == valueNull {
+			var value NullableInt
+			if err := assignNullableIntNumber(&value, item); err != nil {
+				return err
+			}
+			target.Set(reflect.ValueOf(value))
 		}
 		return nil
 	}

@@ -217,12 +217,17 @@ func (s *Service) Update(ctx context.Context, actorID string, req Request) (Resp
 		}
 	}
 	if req.Order.Set {
-		if req.Order.Value == nil {
+		if req.OrderNull() {
 			patch["order"] = nil
 			auditChanges["order"] = nil
 		} else {
-			patch["order"] = *req.Order.Value
-			auditChanges["order"] = *req.Order.Value
+			number, ok := req.OrderNumber()
+			if !ok || number < -2147483648 || number > 2147483647 {
+				return Response{}, errors.New("menu order exceeds database integer range")
+			}
+			order := int(number)
+			patch["order"] = order
+			auditChanges["order"] = order
 		}
 	}
 	if req.IsActive.Set {

@@ -1,6 +1,8 @@
 package dto
 
 import (
+	"math"
+
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
@@ -15,8 +17,15 @@ func (r Request) Validate() error {
 			return response.New(response.CodeBadRequest, "菜单标题长度必须为1到128个字符")
 		}
 	}
-	if r.Order.Set && r.Order.Value != nil && *r.Order.Value < 0 {
-		return response.New(response.CodeBadRequest, "菜单排序不能小于0")
+	if r.Order.Set {
+		if number, ok := r.OrderNumber(); ok {
+			if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number {
+				return response.New(response.CodeBadRequest, "菜单排序必须是整数")
+			}
+			if number < 0 {
+				return response.New(response.CodeBadRequest, "菜单排序不能小于0")
+			}
+		}
 	}
 	return nil
 }

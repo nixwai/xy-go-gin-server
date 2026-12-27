@@ -46,8 +46,8 @@ func (s *Service) PublicDetail(ctx context.Context, idValue string, recordRead b
 	if version == nil {
 		return dto.PublicArticleDetail{}, notFound("文章不存在")
 	}
-	if recordRead {
-		_, _ = s.store.IncrementReadCount(ctx, id)
+	if recordRead && s.readRecorder != nil {
+		s.readRecorder.enqueue(id)
 	}
 	return dto.PublicArticleDetail{ID: strconv.FormatUint(id, 10), Title: version.Title, Summary: version.Summary, BodyHTML: contentpkg.ClientHTML(version.BodyHTML, s.imagePrefix())}, nil
 }

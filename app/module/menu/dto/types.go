@@ -10,6 +10,25 @@ type Request struct {
 	IsActive ginext.NullableBool   `json:"isActive"`
 }
 
+// OrderNumber returns the finite JavaScript integer value while preserving an explicit null.
+func (r Request) OrderNumber() (float64, bool) {
+	if !r.Order.Set {
+		return 0, false
+	}
+	if r.Order.Number != nil {
+		return *r.Order.Number, true
+	}
+	if r.Order.Value != nil {
+		return float64(*r.Order.Value), true
+	}
+	return 0, false
+}
+
+// OrderNull reports an explicit JSON null rather than an omitted order field.
+func (r Request) OrderNull() bool {
+	return r.Order.Set && r.Order.Number == nil && r.Order.Value == nil
+}
+
 // StatusRequest is the menu enable/disable request DTO.
 type StatusRequest struct {
 	ID string `json:"id" binding:"required"`

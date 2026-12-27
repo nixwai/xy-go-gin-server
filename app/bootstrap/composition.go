@@ -44,8 +44,14 @@ func BuildModules(deps *Deps) (*Modules, error) {
 		Guard:      accounts.guard,
 		Routes:     moduleRoutes(accounts, content, healthModule),
 		LocalFiles: content.localFiles,
-		Start:      accounts.auth.Start,
-		Stop:       accounts.auth.Stop,
+		Start: func(ctx context.Context) {
+			accounts.auth.Start(ctx)
+			content.article.Start(ctx)
+		},
+		Stop: func() {
+			content.article.Stop()
+			accounts.auth.Stop()
+		},
 	}, nil
 }
 

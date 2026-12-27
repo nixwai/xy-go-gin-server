@@ -16,17 +16,20 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// NewService creates the article application service.
+// NewService creates the article application service. The read-count worker starts lazily
+// on the first successful public GET; direct callers must call Close (or StopReadRecorder)
+// when done so that worker exits cleanly.
 func NewService(store contract.Store, categories contract.CategoryPort, adminName contract.AdminNameResolver, uploads contract.Uploader) *Service {
-	return &Service{store: store, categories: categories, adminName: adminName, uploads: uploads}
+	return &Service{store: store, categories: categories, adminName: adminName, uploads: uploads, readRecorder: newReadRecorder(store)}
 }
 
 // Service owns article drafts, versions, publication state, and public reads.
 type Service struct {
-	store      contract.Store
-	categories contract.CategoryPort
-	adminName  contract.AdminNameResolver
-	uploads    contract.Uploader
+	store        contract.Store
+	categories   contract.CategoryPort
+	adminName    contract.AdminNameResolver
+	uploads      contract.Uploader
+	readRecorder *readRecorder
 }
 
 func (s *Service) imagePrefix() string {
@@ -285,4 +288,32 @@ func mapDraftUpdateError(err error) error {
 		return responseConflict(response.CodeConflict, "空白草稿已存在")
 	}
 	return err
+}
+
+// ConfigureReadRecorder sets bounded record limits before the worker starts.
+func (s *Service) ConfigureReadRecorder(options ReadRecorderOptions) error {
+	if s == nil || s.readRecorder == nil {
+		return errors.New("article read recorder is not configured")
+	}
+	return s.readRecorder.configure(options)
+}
+
+// StartReadRecorder starts the recorder worker without starting a duplicate on repeated calls.
+func (s *Service) StartReadRecorder(ctx context.Context) {
+	if s != nil && s.readRecorder != nil {
+		s.readRecorder.start(ctx)
+	}
+}
+
+// StopReadRecorder cancels the recorder and waits within its configured bound.
+func (s *Service) StopReadRecorder() {
+	if s != nil && s.readRecorder != nil {
+		s.readRecorder.stop()
+	}
+}
+
+// Close stops the recorder and is safe for direct compatibility callers to call repeatedly.
+func (s *Service) Close() error {
+	s.StopReadRecorder()
+	return nil
 }

@@ -126,6 +126,12 @@ type ReviewListItemResponse = dto.ReviewListItemResponse
 // ReviewDetailResponse is a pending review preview with current article state.
 type ReviewDetailResponse = dto.ReviewDetailResponse
 
+// ReadRecorderOptions configures bounded asynchronous read-count recording.
+type ReadRecorderOptions = service.ReadRecorderOptions
+
+// DefaultReadRecorderOptions returns the production read-count recording defaults.
+func DefaultReadRecorderOptions() ReadRecorderOptions { return service.DefaultReadRecorderOptions() }
+
 // PublicArticleCard is the anonymous list row.
 type PublicArticleCard = dto.PublicArticleCard
 
