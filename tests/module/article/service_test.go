@@ -260,3 +260,34 @@ func TestInvalidV8DateFiltersReturnEmptyForArticleAndCategory(t *testing.T) {
 		t.Fatalf("valid category date items=%d total=%d err=%v", len(categoryItems), categoryTotal, categoryErr)
 	}
 }
+
+func TestYearMonthDateTimeFiltersHitArticleCategoryAndAuditRows(t *testing.T) {
+	ctx := context.Background()
+	created := time.Date(2025, 1, 1, 3, 4, 5, 0, time.UTC)
+	versionID := uint64(1)
+	articleStore := article.NewMemoryRepository()
+	if err := articleStore.CreateArticle(ctx, &model.Article{
+		ID: 1, Title: "article", CategoryID: 1, CoverURL: "/images/a.png", CurrentVersionID: &versionID,
+		Version: 1, IsOnline: true, CreatedBy: 1, CreatedByName: "admin", CreatedAt: created, PublishedAt: &created,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	items, total, err := articleStore.ListArticles(ctx, article.ArticleQuery{
+		PageQuery: article.PageQuery{Page: 1, PageSize: 20}, PublishedFrom: "2025-01T03:04:05Z",
+	})
+	if err != nil || total != 1 || len(items) != 1 {
+		t.Fatalf("article year-month date items=%d total=%d err=%v", len(items), total, err)
+	}
+	categoryStore := articlecategory.NewMemoryRepository()
+	if err := categoryStore.Create(ctx, &model.ArticleCategory{
+		ID: 1, Name: "cat", CreatedBy: 1, CreatedByName: "admin", CreatedAt: created,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	categoryItems, categoryTotal, err := categoryStore.List(ctx, articlecategory.CategoryQuery{
+		CreatedFrom: "2025-01T03:04:05Z", Page: 1, PageSize: 20,
+	})
+	if err != nil || categoryTotal != 1 || len(categoryItems) != 1 {
+		t.Fatalf("category year-month date items=%d total=%d err=%v", len(categoryItems), categoryTotal, err)
+	}
+}

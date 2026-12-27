@@ -92,4 +92,8 @@ func TestMySQLAuditCursorBoundaryAndInvalidDate(t *testing.T) {
 	if err != nil || len(page.Items) != 3 {
 		t.Fatalf("valid date items=%d err=%v", len(page.Items), err)
 	}
+	page, err = service.List(ctx, audit.ListQuery{Limit: 100, CreatedFrom: "2025-01T03:04:05Z"})
+	if err != nil || len(page.Items) != 3 {
+		t.Fatalf("year-month date items=%d err=%v", len(page.Items), err)
+	}
 }

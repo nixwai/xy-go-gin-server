@@ -9,6 +9,7 @@ import (
 
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/module/article"
+	"github.com/nixwai/xy-go-gin-server/app/module/articlecategory"
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
 	"github.com/nixwai/xy-go-gin-server/app/module/user"
 )
@@ -16,6 +17,7 @@ import (
 func TestISO8601ValidationAndRangeMatchNest(t *testing.T) {
 	for _, value := range []string{
 		"2025-01-02",
+		"2025-01T03:04:05Z",
 		"2025-01-02T03:04",
 		"2025-01-02 03:04:05",
 		"2025-01-02T03:04:05.123Z",
@@ -282,6 +284,10 @@ func TestISO8601RareNormalizationMatchesV8Date(t *testing.T) {
 		value string
 		want  string
 	}{
+		{"2025-01T03:04:05Z", "2025-01-01T03:04:05.000Z"},
+		{"2025-01T24:00Z", "2025-01-02T00:00:00.000Z"},
+		{"2025-01T03:04:05.123456Z", "2025-01-01T03:04:05.123Z"},
+		{"2025-01T03:04:05+0800", "2024-12-31T19:04:05.000Z"},
 		{"2025-02-29", "2025-03-01T00:00:00.000Z"},
 		{"2025-02-30", "2025-03-02T00:00:00.000Z"},
 		{"2025-01-02T24:00Z", "2025-01-03T00:00:00.000Z"},
@@ -293,6 +299,39 @@ func TestISO8601RareNormalizationMatchesV8Date(t *testing.T) {
 		parsed, ok := ginext.ParseISO8601Lenient(test.value)
 		if !ok || ginext.Time(parsed) != test.want {
 			t.Fatalf("ParseISO8601Lenient(%q)=%v, ok=%v; want %s", test.value, parsed, ok, test.want)
+		}
+	}
+}
+
+func TestISO8601YearMonthDateTimeRangeMatchesV8Date(t *testing.T) {
+	from := "2025-01T03:04:05Z"
+	to := "2024-12-31T23:59:59Z"
+	parsedFrom, err := ginext.ParseISO8601(from)
+	if err != nil || ginext.Time(parsedFrom) != "2025-01-01T03:04:05.000Z" {
+		t.Fatalf("ParseISO8601(%q)=%v, %v", from, parsedFrom, err)
+	}
+	local, err := ginext.ParseISO8601("2025-01T03:04:05")
+	wantLocal := time.Date(2025, 1, 1, 3, 4, 5, 0, time.Local).UTC()
+	if err != nil || !local.Equal(wantLocal) {
+		t.Fatalf("ParseISO8601 local year-month=%v, %v; want %v", local, err, wantLocal)
+	}
+	if err := ginext.AssertDateRange(from, to); err == nil {
+		t.Fatalf("reversed year-month range %q..%q was accepted", from, to)
+	}
+	for _, query := range []struct {
+		name string
+		err  error
+	}{
+		{"article", (article.ArticleQuery{PublishedFrom: from, PublishedTo: to}).Validate()},
+		{"category", (articlecategory.CategoryQuery{CreatedFrom: from, CreatedTo: to}).Validate()},
+	} {
+		if query.err == nil || !strings.Contains(query.err.Error(), "开始时间不能晚于结束时间") {
+			t.Fatalf("%s reversed year-month range error=%v", query.name, query.err)
+		}
+	}
+	for _, value := range []string{"2025-01T", "2025-01T03Z", "2025-01T03:04:05+08", "2025-01T24:00:01Z", "202501T03:04:05Z"} {
+		if parsed, ok := ginext.ParseISO8601Lenient(value); ok {
+			t.Fatalf("V8-invalid year-month ISO %q normalized to %v", value, parsed)
 		}
 	}
 }

@@ -181,3 +181,22 @@ func TestAuditInvalidV8DateFilterReturnsEmpty(t *testing.T) {
 		t.Fatalf("valid date items=%d err=%v", len(page.Items), err)
 	}
 }
+
+func TestAuditYearMonthDateTimeFilterMatchesV8Date(t *testing.T) {
+	repository := audit.NewMemoryRepository()
+	service := audit.NewServiceWithRepository(repository)
+	created := time.Date(2025, 1, 1, 3, 4, 5, 0, time.UTC)
+	if err := repository.Create(context.Background(), &model.AuditLog{ID: 1, Action: "x", ResourceType: "y", CreatedAt: created, UpdatedAt: created}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := service.List(context.Background(), audit.ListQuery{Limit: 20, CreatedFrom: "2025-01T03:04:05Z"})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("audit createdFrom year-month date items=%d err=%v", len(page.Items), err)
+	}
+	reversed, err := service.List(context.Background(), audit.ListQuery{
+		Limit: 20, CreatedFrom: "2025-01T04:00:00Z", CreatedTo: "2025-01T03:00:00Z",
+	})
+	if err != nil || len(reversed.Items) != 0 {
+		t.Fatalf("audit reversed year-month range items=%d err=%v", len(reversed.Items), err)
+	}
+}

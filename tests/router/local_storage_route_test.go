@@ -42,7 +42,7 @@ func newLocalStorageRouter(t *testing.T, environment string, oss config.OSSConfi
 		Auth:      config.AuthConfig{RSAPrivateKey: key},
 		Swagger:   config.SwaggerConfig{Enabled: true},
 		OSS:       oss,
-		Throttler: config.ThrottlerConfig{TTL: time.Minute, Limit: 100},
+		Throttler: config.ThrottlerConfig{TTL: time.Minute, Limit: 1000},
 		Image:     config.ImageConfig{Quality: 75, MaxWidth: 3840, MaxHeight: 2160, MaxFileSize: 30 * 1024 * 1024, MaxFiles: 50},
 	}
 	app, err := router.New(&bootstrap.Deps{Config: cfg, PasswordTransport: transport})

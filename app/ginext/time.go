@@ -27,7 +27,7 @@ var (
 	isoDatePartsPattern       = regexp.MustCompile(`(\d{4})-?(\d{0,2})-?(\d*)`)
 	isoDateOnlyPattern        = regexp.MustCompile(`^([+-]?)(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$`)
 	isoOrdinalDateOnlyPattern = regexp.MustCompile(`^(\d{4})-(\d{3})$`)
-	isoDateTimePattern        = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})[T` + isoJSWhitespace + `](.+)$`)
+	isoDateTimePattern        = regexp.MustCompile(`^(\d{4})-(\d{2})(?:-(\d{2}))?[T` + isoJSWhitespace + `](.+)$`)
 	isoTimePattern            = regexp.MustCompile(`^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([zZ]|[+-]\d{2}:?\d{2})?$`)
 )
 
@@ -115,7 +115,10 @@ func parseISO8601Date(value string) (time.Time, bool) {
 	if match := isoDateTimePattern.FindStringSubmatch(value); match != nil {
 		year, _ := strconv.Atoi(match[1])
 		month, _ := strconv.Atoi(match[2])
-		day, _ := strconv.Atoi(match[3])
+		day := 1
+		if match[3] != "" {
+			day, _ = strconv.Atoi(match[3])
+		}
 		timeMatch := isoTimePattern.FindStringSubmatch(match[4])
 		if timeMatch == nil {
 			return time.Time{}, false
@@ -154,10 +157,11 @@ func parseISO8601Date(value string) (time.Time, bool) {
 				location = time.FixedZone("", offsetSeconds)
 			}
 		}
-		parsed := time.Date(year, time.Month(month), day, hour, minute, second, millisecond*int(time.Millisecond), location)
 		if originalHour == 24 {
-			parsed = parsed.Add(24 * time.Hour)
+			parsed := time.Date(year, time.Month(month), day+1, 0, minute, second, millisecond*int(time.Millisecond), location)
+			return parsed.UTC(), true
 		}
+		parsed := time.Date(year, time.Month(month), day, hour, minute, second, millisecond*int(time.Millisecond), location)
 		return parsed.UTC(), true
 	}
 	trimmed := value

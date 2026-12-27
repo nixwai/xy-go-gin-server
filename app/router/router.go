@@ -28,6 +28,9 @@ func New(deps *bootstrap.Deps) (*bootstrap.Application, error) {
 
 func newApplication(deps *bootstrap.Deps, modules *bootstrap.Modules) (*bootstrap.Application, error) {
 	engine := gin.New()
+	engine.RedirectTrailingSlash = false
+	engine.RedirectFixedPath = false
+	engine.RemoveExtraSlash = false
 	engine.Use(middleware.Recovery(), middleware.SecurityHeaders(), middleware.RequestID(), middleware.CORS(deps.Config.CORS.Origins), ginext.JSONBodyLimit(deps.Config.App.JSONBodyLimit), middleware.RateLimit(deps.Config.Throttler.TTL, deps.Config.Throttler.Limit, time.Now))
 	development := deps.Config.App.Environment == "development"
 	if development && modules.LocalFiles != nil {
@@ -52,6 +55,10 @@ func newApplication(deps *bootstrap.Deps, modules *bootstrap.Modules) (*bootstra
 	engine.HandleMethodNotAllowed = true
 	engine.NoRoute(notFound)
 	engine.NoMethod(notFound)
-	server := &http.Server{Addr: fmt.Sprintf(":%d", deps.Config.App.Port), Handler: middleware.HeadGET(engine), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	excludedTrailingPrefixes := []string{"/" + prefix + "/docs"}
+	if swaggerPath := strings.Trim(deps.Config.Swagger.Path, "/"); swaggerPath != "" {
+		excludedTrailingPrefixes = append(excludedTrailingPrefixes, "/"+prefix+"/"+swaggerPath)
+	}
+	server := &http.Server{Addr: fmt.Sprintf(":%d", deps.Config.App.Port), Handler: middleware.HeadGET(engine, excludedTrailingPrefixes...), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	return &bootstrap.Application{Server: server, Start: modules.Start, Stop: modules.Stop}, nil
 }

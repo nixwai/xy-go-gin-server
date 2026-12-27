@@ -468,3 +468,59 @@ func TestPublicArticleDetailUsesClientLinkValidation(t *testing.T) {
 		t.Fatalf("code=%d bodyHtml=%s", envelope.Code, envelope.Data.BodyHTML)
 	}
 }
+
+func TestBusinessRoutesAcceptSingleTrailingSlashWithoutRedirect(t *testing.T) {
+	t.Chdir(t.TempDir())
+	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
+	checked := 0
+	for _, route := range engine.Routes() {
+		if !strings.HasPrefix(route.Path, "/api/") || strings.Contains(route.Path, "*") || strings.HasPrefix(route.Path, "/api/docs") {
+			continue
+		}
+		if route.Method != http.MethodGet && route.Method != http.MethodPost {
+			continue
+		}
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(route.Method, route.Path+"/", nil))
+		if rec.Code == http.StatusMovedPermanently || rec.Code == http.StatusTemporaryRedirect || rec.Header().Get("Location") != "" {
+			t.Fatalf("%s %s redirected: status=%d location=%q", route.Method, route.Path+"/", rec.Code, rec.Header().Get("Location"))
+		}
+		var envelope struct {
+			Code int `json:"code"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+			t.Fatalf("%s %s body=%s err=%v", route.Method, route.Path+"/", rec.Body.String(), err)
+		}
+		if route.Method == http.MethodGet {
+			head := httptest.NewRecorder()
+			engine.ServeHTTP(head, httptest.NewRequest(http.MethodHead, route.Path+"/", nil))
+			if head.Code != rec.Code || head.Body.Len() != 0 || head.Header().Get("Location") != "" {
+				t.Fatalf("HEAD %s status=%d bodyLen=%d location=%q", route.Path+"/", head.Code, head.Body.Len(), head.Header().Get("Location"))
+			}
+		}
+		checked++
+	}
+	if checked < 70 {
+		t.Fatalf("checked %d business routes, want at least 70", checked)
+	}
+
+	for _, path := range []string{"/api/health//", "/api//health/", "/api/nope/"} {
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || !strings.Contains(rec.Body.String(), `"code":40400`) {
+			t.Fatalf("non-canonical path %s status=%d location=%q body=%s", path, rec.Code, rec.Header().Get("Location"), rec.Body.String())
+		}
+	}
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/health", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" || !strings.Contains(rec.Body.String(), `"code":40400`) {
+		t.Fatalf("wrong method status=%d location=%q body=%s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/article/public/detail/?id=1", nil)
+	req.Header.Set("Origin", "http://allowed.test")
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || rec.Header().Get("Location") != "" || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Access-Control-Allow-Origin") != "http://allowed.test" {
+		t.Fatalf("public detail trailing slash status=%d location=%q cache=%q cors=%q", rec.Code, rec.Header().Get("Location"), rec.Header().Get("Cache-Control"), rec.Header().Get("Access-Control-Allow-Origin"))
+	}
+}

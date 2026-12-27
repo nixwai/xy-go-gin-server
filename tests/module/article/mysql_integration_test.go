@@ -40,6 +40,10 @@ func TestMySQLInvalidV8DateFiltersReturnEmptyForArticleAndCategory(t *testing.T)
 	if err != nil || total != 1 || len(items) != 1 {
 		t.Fatalf("valid article date items=%d total=%d err=%v", len(items), total, err)
 	}
+	items, total, err = articleRepo.ListArticles(ctx, article.ArticleQuery{PageQuery: article.PageQuery{Page: 1, PageSize: 20}, PublishedFrom: "2025-01T03:04:05Z"})
+	if err != nil || total != 1 || len(items) != 1 {
+		t.Fatalf("year-month article date items=%d total=%d err=%v", len(items), total, err)
+	}
 
 	categoryRepo := articlecategory.NewRepository(db)
 	for _, value := range []string{"2025-W01-7", "2025-W01", "2025-01-02T"} {
@@ -55,5 +59,9 @@ func TestMySQLInvalidV8DateFiltersReturnEmptyForArticleAndCategory(t *testing.T)
 	categoryItems, categoryTotal, categoryErr := categoryRepo.List(ctx, articlecategory.CategoryQuery{Page: 1, PageSize: 20, CreatedFrom: "2025-01-01"})
 	if categoryErr != nil || categoryTotal != 1 || len(categoryItems) != 1 {
 		t.Fatalf("valid category date items=%d total=%d err=%v", len(categoryItems), categoryTotal, categoryErr)
+	}
+	categoryItems, categoryTotal, categoryErr = categoryRepo.List(ctx, articlecategory.CategoryQuery{Page: 1, PageSize: 20, CreatedFrom: "2025-01T03:04:05Z"})
+	if categoryErr != nil || categoryTotal != 1 || len(categoryItems) != 1 {
+		t.Fatalf("year-month category date items=%d total=%d err=%v", len(categoryItems), categoryTotal, categoryErr)
 	}
 }
