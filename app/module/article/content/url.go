@@ -2,10 +2,14 @@ package content
 
 import (
 	"encoding/hex"
+	"net/netip"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
+	"unicode"
+
+	"golang.org/x/net/idna"
 )
 
 const articleImagePath = "/images/"
@@ -91,93 +95,152 @@ func localArticleImagePath(value string) (string, bool) {
 }
 
 func parseArticleURL(value string, rejectQueryFragmentUserInfo bool) (articleURL, bool) {
+	parsed, err := url.Parse(prepareArticleURLForParse(normalizeSpecialHTTPURL(value)))
+	if err != nil || parsed.Host == "" {
+		return articleURL{}, false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return articleURL{}, false
+	}
+	host, ok := canonicalArticleHost(parsed.Hostname())
+	if !ok {
+		return articleURL{}, false
+	}
+	port, ok := canonicalArticlePort(scheme, parsed.Port())
+	if !ok {
+		return articleURL{}, false
+	}
+	pathValue := restoreArticleInvalidPercents(parsed.EscapedPath())
+	if pathValue == "" {
+		pathValue = "/"
+	}
+	pathValue = normalizeWHATWGPath(pathValue)
+	query := parsed.RawQuery != ""
+	fragment := parsed.Fragment != ""
+	userInfo := userInfoPresent(parsed)
+	if rejectQueryFragmentUserInfo && (query || fragment || userInfo) {
+		return articleURL{}, false
+	}
+	return articleURL{scheme: scheme, host: host, port: port, path: pathValue, userInfo: userInfo, query: query, fragment: fragment}, true
+}
+
+func normalizeSpecialHTTPURL(value string) string {
 	value = strings.ReplaceAll(value, "\\", "/")
 	colon := strings.IndexByte(value, ':')
 	if colon <= 0 {
-		return articleURL{}, false
+		return value
 	}
 	scheme := strings.ToLower(value[:colon])
-	if scheme != "http" && scheme != "https" || !articleSchemePattern.MatchString(value[:colon]) {
-		return articleURL{}, false
+	if scheme != "http" && scheme != "https" {
+		return value
 	}
 	rest := strings.TrimLeft(value[colon+1:], "/")
 	if rest == "" {
-		return articleURL{}, false
+		return value
 	}
-	authority := rest
-	pathAndSuffix := ""
-	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
-		authority = rest[:slash]
-		pathAndSuffix = rest[slash:]
+	return scheme + "://" + rest
+}
+
+const invalidArticlePercentSentinel = "\uE000"
+
+func prepareArticleURLForParse(value string) string {
+	authorityStart := strings.Index(value, "://")
+	if authorityStart < 0 {
+		return value
 	}
-	userInfo := ""
-	hostPort := authority
-	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
-		userInfo = authority[:at]
-		hostPort = authority[at+1:]
+	authorityStart += 3
+	authorityEnd := len(value)
+	if slash := strings.IndexByte(value[authorityStart:], '/'); slash >= 0 {
+		authorityEnd = authorityStart + slash
 	}
-	if hostPort == "" {
-		return articleURL{}, false
+	if question := strings.IndexByte(value[authorityStart:], '?'); question >= 0 && authorityStart+question < authorityEnd {
+		authorityEnd = authorityStart + question
 	}
-	host := hostPort
-	port := ""
-	if strings.HasPrefix(hostPort, "[") {
-		close := strings.IndexByte(hostPort, ']')
-		if close < 0 {
-			return articleURL{}, false
+	if hash := strings.IndexByte(value[authorityStart:], '#'); hash >= 0 && authorityStart+hash < authorityEnd {
+		authorityEnd = authorityStart + hash
+	}
+	return value[:authorityEnd] + replaceInvalidPercents(value[authorityEnd:])
+}
+
+func replaceInvalidPercents(value string) string {
+	if !strings.Contains(value, "%") {
+		return value
+	}
+	var builder strings.Builder
+	builder.Grow(len(value) + 8)
+	for index := 0; index < len(value); index++ {
+		if value[index] == '%' && !(index+2 < len(value) && isHexDigit(value[index+1]) && isHexDigit(value[index+2])) {
+			builder.WriteString(invalidArticlePercentSentinel)
+			continue
 		}
-		host = hostPort[:close+1]
-		suffix := hostPort[close+1:]
-		if suffix != "" {
-			if suffix[0] != ':' || !allDigits(suffix[1:]) {
-				return articleURL{}, false
-			}
-			port = suffix[1:]
+		builder.WriteByte(value[index])
+	}
+	return builder.String()
+}
+
+func restoreArticleInvalidPercents(value string) string {
+	return strings.ReplaceAll(value, "%EE%80%80", "%")
+}
+
+func isHexDigit(value byte) bool {
+	return value >= '0' && value <= '9' || value >= 'a' && value <= 'f' || value >= 'A' && value <= 'F'
+}
+
+func canonicalArticleHost(host string) (string, bool) {
+	if host == "" || hasUnsafeURLHostRune(host) {
+		return "", false
+	}
+	if strings.Contains(host, ":") {
+		address, err := netip.ParseAddr(host)
+		if err != nil || address.Zone() != "" {
+			return "", false
 		}
-	} else if colon := strings.LastIndexByte(hostPort, ':'); colon >= 0 {
-		host = hostPort[:colon]
-		port = hostPort[colon+1:]
-		if !allDigits(port) {
-			return articleURL{}, false
+		return strings.ToLower(address.String()), true
+	}
+	ascii, err := idna.Lookup.ToASCII(host)
+	if err != nil || ascii == "" || hasUnsafeURLHostRune(ascii) {
+		return "", false
+	}
+	return strings.ToLower(ascii), true
+}
+
+func hasUnsafeURLHostRune(value string) bool {
+	for _, r := range value {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return true
+		}
+		switch r {
+		case '<', '>', '"', '\'', '`', '{', '}', '|', '^', '?', '#':
+			return true
 		}
 	}
-	host = strings.ToLower(host)
-	if host == "" || strings.ContainsAny(host, " \t\r\n<>\"'`{}|^?#") {
-		return articleURL{}, false
+	return false
+}
+
+func canonicalArticlePort(scheme, port string) (string, bool) {
+	if port == "" {
+		return "", true
 	}
-	if port != "" {
-		number, err := strconv.Atoi(port)
-		if err != nil || number > 65535 {
-			return articleURL{}, false
-		}
-		if (scheme == "http" && number == 80) || (scheme == "https" && number == 443) {
-			port = ""
-		} else {
-			port = strconv.Itoa(number)
-		}
+	number, err := strconv.Atoi(port)
+	if err != nil || number < 0 || number > 65535 {
+		return "", false
 	}
-	path := pathAndSuffix
-	query := false
-	fragment := false
-	if hash := strings.IndexByte(path, '#'); hash >= 0 {
-		fragment = path[hash+1:] != ""
-		path = path[:hash]
+	if scheme == "https" && number == 443 || scheme == "http" && number == 80 {
+		return "", true
 	}
-	if question := strings.IndexByte(path, '?'); question >= 0 {
-		query = path[question+1:] != ""
-		path = path[:question]
+	return strconv.Itoa(number), true
+}
+
+func userInfoPresent(value *url.URL) bool {
+	if value.User == nil {
+		return false
 	}
-	if path == "" {
-		path = "/"
+	if value.User.Username() != "" {
+		return true
 	}
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-	path = normalizeWHATWGPath(path)
-	if rejectQueryFragmentUserInfo && (query || fragment || userInfoNotBlank(userInfo)) {
-		return articleURL{}, false
-	}
-	return articleURL{scheme: scheme, host: host, port: port, path: path, userInfo: userInfoNotBlank(userInfo), query: query, fragment: fragment}, true
+	password, hasPassword := value.User.Password()
+	return hasPassword && password != ""
 }
 
 func userInfoNotBlank(value string) bool {
@@ -252,35 +315,24 @@ func allDigits(value string) bool {
 }
 
 func validClientHTTPURL(value string) bool {
-	lower := strings.ToLower(value)
-	if !strings.HasPrefix(lower, "http:") && !strings.HasPrefix(lower, "https:") {
+	parsed, err := url.Parse(prepareArticleURLForParse(normalizeSpecialHTTPURL(value)))
+	if err != nil || parsed.Host == "" {
 		return false
 	}
-	rest := strings.ReplaceAll(value[strings.IndexByte(value, ':')+1:], "\\", "/")
-	rest = strings.TrimLeft(rest, "/")
-	if rest == "" {
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
 		return false
 	}
-	authority := rest
-	if slash := strings.IndexByte(rest, '/'); slash >= 0 {
-		authority = rest[:slash]
-	}
-	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
-		authority = authority[at+1:]
-	}
-	if authority == "" || strings.ContainsAny(authority, " \t\r\n<>\"'`{}|^?#") {
+	host := parsed.Hostname()
+	if host == "" || hasUnsafeURLHostRune(host) {
 		return false
 	}
-	if strings.HasPrefix(authority, "[") {
-		close := strings.IndexByte(authority, ']')
-		return close > 1
-	}
-	host := authority
-	if colon := strings.LastIndexByte(authority, ':'); colon >= 0 {
-		host = authority[:colon]
-		if !allDigits(authority[colon+1:]) {
+	if strings.Contains(host, ":") {
+		address, addressErr := netip.ParseAddr(host)
+		if addressErr != nil || address.Zone() != "" {
 			return false
 		}
 	}
-	return host != ""
+	_, portOK := canonicalArticlePort(scheme, parsed.Port())
+	return portOK
 }

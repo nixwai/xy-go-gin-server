@@ -4,6 +4,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -34,7 +35,6 @@ var (
 	absoluteArticleURI       = regexp.MustCompile(`(?i)^(?:(?:https?|mailto|tel):)`)
 	storedArticleURI         = regexp.MustCompile(`(?i)^(?:(?:https?|mailto|tel):|/images/)`)
 	articleNumericAttr       = regexp.MustCompile(`^[1-9][0-9]{0,4}$`)
-	articleTextAlign         = regexp.MustCompile(`(?i)^\s*text-align\s*:\s*(left|center|right|justify)\s*;?\s*$`)
 	articleSchemePattern     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`)
 	articleUnsafeAttrValue   = regexp.MustCompile(`(?i)(?:(?:--!?|])>|</(?:style|script|title|xmp|textarea|noscript|iframe|noembed|noframes))`)
 )
@@ -251,14 +251,12 @@ func isDOMPurifyAttributeWhitespace(r rune) bool {
 func cleanPresentation(node *html.Node) {
 	alignment := ""
 	if style, ok := attrValue(node, "style"); ok {
-		if match := articleTextAlign.FindStringSubmatch(style); len(match) == 2 {
-			alignment = "text-align: " + strings.ToLower(match[1]) + ";"
-		}
+		alignment = normalizeArticleTextAlign(style)
 	}
 	classes := make([]string, 0)
 	seen := map[string]struct{}{}
 	if classValue, ok := attrValue(node, "class"); ok {
-		for _, className := range strings.Fields(classValue) {
+		for _, className := range splitHTMLClassTokens(classValue) {
 			if _, duplicate := seen[className]; duplicate {
 				continue
 			}
@@ -291,14 +289,83 @@ func cleanPresentation(node *html.Node) {
 	}
 }
 
+func normalizeArticleTextAlign(value string) string {
+	runes := []rune(ginext.JSTrim(value))
+	index := 0
+	skipWhitespace := func() {
+		for index < len(runes) && ginext.IsJSWhitespaceRune(runes[index]) {
+			index++
+		}
+	}
+	skipWhitespace()
+	const prefix = "text-align"
+	if len(runes)-index < len(prefix) {
+		return ""
+	}
+	for _, expected := range prefix {
+		if unicode.ToLower(runes[index]) != expected {
+			return ""
+		}
+		index++
+	}
+	skipWhitespace()
+	if index >= len(runes) || runes[index] != ':' {
+		return ""
+	}
+	index++
+	skipWhitespace()
+	start := index
+	for index < len(runes) {
+		r := runes[index]
+		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z') {
+			break
+		}
+		index++
+	}
+	if start == index {
+		return ""
+	}
+	keyword := strings.ToLower(string(runes[start:index]))
+	switch keyword {
+	case "left", "center", "right", "justify":
+	default:
+		return ""
+	}
+	skipWhitespace()
+	if index < len(runes) && runes[index] == ';' {
+		index++
+		skipWhitespace()
+	}
+	if index != len(runes) {
+		return ""
+	}
+	return "text-align: " + keyword + ";"
+}
+
+func splitHTMLClassTokens(value string) []string {
+	return strings.FieldsFunc(value, func(r rune) bool {
+		switch r {
+		case '\t', '\n', '\f', '\r', ' ':
+			return true
+		default:
+			return false
+		}
+	})
+}
+
 func appendClass(node *html.Node, className string) {
 	if existing, ok := attrValue(node, "class"); ok {
-		for _, current := range strings.Fields(existing) {
+		for _, current := range splitHTMLClassTokens(existing) {
 			if current == className {
 				return
 			}
 		}
-		replaceAttrValue(node, "class", strings.TrimSpace(existing+" "+className))
+		existing = strings.Trim(existing, "\t\n\f\r ")
+		if existing == "" {
+			replaceAttrValue(node, "class", className)
+			return
+		}
+		replaceAttrValue(node, "class", existing+" "+className)
 		return
 	}
 	setAttr(node, "class", className)

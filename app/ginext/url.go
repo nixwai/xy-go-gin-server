@@ -14,6 +14,9 @@ var (
 	encodedPartPattern = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
 )
 
+// IsJSWhitespaceRune reports whether r is JavaScript String.prototype.trim whitespace.
+func IsJSWhitespaceRune(r rune) bool { return isJSWhitespaceRune(r) }
+
 func isJSWhitespaceRune(r rune) bool {
 	switch r {
 	case '\t', '\n', '\v', '\f', '\r', ' ', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u2028', '\u2029', '\u202F', '\u205F', '\u3000', '\uFEFF':

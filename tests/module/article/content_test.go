@@ -307,3 +307,88 @@ func TestLocalStorageRelativeImagePrefixRoundTrips(t *testing.T) {
 }
 
 func uint64Pointer(value uint64) *uint64 { return &value }
+
+func TestClientHTMLLinkValidationMatchesNestForQueryFragmentAndPort(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	body := `<p><a href="https://example.com?x=1">q</a><a href="https://example.com#f">f</a><a href="https://example.com:99999/p">bad</a><a href="https://example.com/p?x=1#f">all</a><a href="mailto:reader@example.org">mail</a><a href="tel:123">tel</a></p><img src="https://cdn.test/images/a.png">`
+	content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", BodyHTML: body}, prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStored := `<p><a href="https://example.com?x=1" rel="noopener noreferrer">q</a><a href="https://example.com#f" rel="noopener noreferrer">f</a><a href="https://example.com:99999/p" rel="noopener noreferrer">bad</a><a href="https://example.com/p?x=1#f" rel="noopener noreferrer">all</a><a href="mailto:reader@example.org" rel="noopener noreferrer">mail</a><a href="tel:123" rel="noopener noreferrer">tel</a></p><img src="/images/a.png">`
+	if content.BodyHTML != wantStored {
+		t.Fatalf("stored HTML mismatch:\n got: %s\nwant: %s", content.BodyHTML, wantStored)
+	}
+	wantClient := `<p><a href="https://example.com?x=1" rel="noopener noreferrer" target="_blank">q</a><a href="https://example.com#f" rel="noopener noreferrer" target="_blank">f</a><a rel="noopener noreferrer">bad</a><a href="https://example.com/p?x=1#f" rel="noopener noreferrer" target="_blank">all</a><a href="mailto:reader@example.org" rel="noopener noreferrer">mail</a><a href="tel:123" rel="noopener noreferrer">tel</a></p><img src="https://cdn.test/images/a.png">`
+	if got := article.ClientHTML(content.BodyHTML, prefix); got != wantClient {
+		t.Fatalf("client HTML mismatch:\n got: %s\nwant: %s", got, wantClient)
+	}
+}
+
+func TestArticleHTMLPreservesTextAlignAcrossNBSPAndUsesASCIIClassWhitespace(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	body := "<p style=\"text-align:\u00a0center\">x</p><figure class=\"image\u00a0image-style-side\"><img src=\"https://cdn.test/images/a.png\"></figure>"
+	content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", BodyHTML: body}, prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStored := `<p style="text-align: center;">x</p><figure><img src="/images/a.png"></figure>`
+	if content.BodyHTML != wantStored {
+		t.Fatalf("stored HTML mismatch:\n got: %s\nwant: %s", content.BodyHTML, wantStored)
+	}
+	wantPublic := `<p style="text-align: center;">x</p><figure><img src="https://cdn.test/images/a.png"></figure>`
+	if got := article.PublicHTML(content.BodyHTML, prefix); got != wantPublic {
+		t.Fatalf("public HTML mismatch:\n got: %s\nwant: %s", got, wantPublic)
+	}
+	wantClient := `<p style="text-align: center;">x</p><div><img src="https://cdn.test/images/a.png"></div>`
+	if got := article.ClientHTML(content.BodyHTML, prefix); got != wantClient {
+		t.Fatalf("client HTML mismatch:\n got: %s\nwant: %s", got, wantClient)
+	}
+}
+
+func TestArticleImageOriginCanonicalizesIDNAAndIPv6(t *testing.T) {
+	cases := []struct {
+		name      string
+		prefix    string
+		cover     string
+		body      string
+		wantCover string
+		wantBody  string
+	}{
+		{
+			name:      "unicode-body-to-punycode-prefix",
+			prefix:    "https://xn--bcher-kva.example/images/",
+			cover:     "https://xn--bcher-kva.example/images/cover.png",
+			body:      "<p><img src=\"https://b\u00fccher.example/images/a.png\"></p>",
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "punycode-body-to-unicode-prefix",
+			prefix:    "https://b\u00fccher.example/images/",
+			cover:     "https://xn--bcher-kva.example/images/cover.png",
+			body:      `<p><img src="https://xn--bcher-kva.example/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "expanded-ipv6-to-compressed-prefix",
+			prefix:    "http://[0:0:0:0:0:0:0:1]:8080/images/",
+			cover:     "http://[::1]:8080/images/cover.png",
+			body:      "<p><img src=\"http://[0:0:0:0:0:0:0:1]:8080/images/a.png\"></p>",
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", CoverURL: stringPtr(test.cover), BodyHTML: test.body}, test.prefix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if content.CoverURL == nil || *content.CoverURL != test.wantCover || content.BodyHTML != test.wantBody {
+				t.Fatalf("content mismatch: cover=%v body=%s", content.CoverURL, content.BodyHTML)
+			}
+		})
+	}
+}

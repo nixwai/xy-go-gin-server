@@ -17,6 +17,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/config"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
+	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/article"
 	"github.com/nixwai/xy-go-gin-server/app/module/asset"
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
@@ -418,5 +419,52 @@ func TestUnknownRoutesAndWrongMethodsUseNestEnvelope(t *testing.T) {
 	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/api/nope", nil))
 	if rec.Code != http.StatusOK || rec.Body.Len() != 0 || rec.Header().Get("Content-Type") != "application/json; charset=utf-8" || rec.Header().Get("Content-Length") == "" {
 		t.Fatalf("HEAD unknown status=%d bodyLen=%d headers=%v", rec.Code, rec.Body.Len(), rec.Header())
+	}
+}
+
+func TestPublicArticleDetailUsesClientLinkValidation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	module := article.NewModule(article.Dependencies{})
+	ctx := context.Background()
+	versionID := uint64(1)
+	if err := module.Store.CreateArticle(ctx, &model.Article{
+		ID: 1, Title: "article", CategoryID: 1, CoverURL: "/images/a.png", CurrentVersionID: &versionID,
+		Version: 1, IsOnline: true, CreatedBy: 1, CreatedByName: "admin",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body := `<p><a href="https://example.com?x=1">q</a><a href="https://example.com:99999/p">bad</a></p>`
+	if err := module.Store.CreateVersion(ctx, &model.ArticleVersion{
+		ID: 1, ArticleID: 1, Version: 1, Title: "article", Summary: "s", CategoryID: 1,
+		BodyHTML: body, Status: model.ArticleVersionPublished, SubmittedBy: 1, SubmittedByName: "admin",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	authenticate := func(context.Context, string) (middleware.Actor, error) {
+		return middleware.Actor{ID: "1", Role: middleware.Admin, IsRoot: true}, nil
+	}
+	allow := func(context.Context, string, string) (bool, error) { return true, nil }
+	engine := gin.New()
+	api := engine.Group("/api")
+	module.RegisterRoutes(api, middleware.NewGuard(authenticate, allow))
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/article/public/detail?id=1", nil)
+	engine.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("status=%d cache=%q body=%s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
+	}
+	var envelope struct {
+		Code int `json:"code"`
+		Data struct {
+			BodyHTML string `json:"bodyHtml"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	want := `<p><a href="https://example.com?x=1" rel="noopener noreferrer" target="_blank">q</a><a rel="noopener noreferrer">bad</a></p>`
+	if envelope.Code != 0 || envelope.Data.BodyHTML != want {
+		t.Fatalf("code=%d bodyHtml=%s", envelope.Code, envelope.Data.BodyHTML)
 	}
 }
