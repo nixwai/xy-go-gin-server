@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -523,4 +524,41 @@ func TestBusinessRoutesAcceptSingleTrailingSlashWithoutRedirect(t *testing.T) {
 	if rec.Code != http.StatusNotFound || rec.Header().Get("Location") != "" || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Access-Control-Allow-Origin") != "http://allowed.test" {
 		t.Fatalf("public detail trailing slash status=%d location=%q cache=%q cors=%q", rec.Code, rec.Header().Get("Location"), rec.Header().Get("Cache-Control"), rec.Header().Get("Access-Control-Allow-Origin"))
 	}
+}
+
+func TestTrailingSlashHTTPClientDoesNotFollowRedirects(t *testing.T) {
+	t.Chdir(t.TempDir())
+	handler := newLocalStorageRouter(t, "development", config.OSSConfig{})
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	assertResponse := func(method, path, contentType, body, wantCode string) {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Location") != "" || (wantCode != "" && !strings.Contains(string(data), `"code":`+wantCode)) {
+			t.Fatalf("%s %s status=%d location=%q body=%s", method, path, resp.StatusCode, resp.Header.Get("Location"), string(data))
+		}
+		if method == http.MethodHead && len(data) != 0 {
+			t.Fatalf("HEAD %s returned %d body bytes", path, len(data))
+		}
+	}
+	assertResponse(http.MethodGet, "/api/health/", "", "", "0")
+	assertResponse(http.MethodHead, "/api/health/", "", "", "")
+	assertResponse(http.MethodPost, "/api/auth/refresh/", "application/json", "{}", "40001")
+	assertResponse(http.MethodGet, "/api/health//", "", "", "40400")
 }
