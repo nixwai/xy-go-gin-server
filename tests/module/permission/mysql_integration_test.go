@@ -81,7 +81,7 @@ func TestMySQLPermissionSingleIDsUseBaselineTrimAndLeadingZeroParsing(t *testing
 	if err := db.Where("resource_type = ?", "permission").Order("id ASC").Find(&logs).Error; err != nil {
 		t.Fatal(err)
 	}
-	if len(logs) != 1 || logs[0].Action != "permission.disable" || logs[0].TargetID == nil || *logs[0].TargetID != " 19" {
+	if len(logs) != 1 || logs[0].Action != "permission.disable" || logs[0].TargetID == nil || *logs[0].TargetID != "19" {
 		t.Fatalf("disable audits=%+v", logs)
 	}
 	status, code, message, body = post(router, "/permission/enable", `{"id":"019"}`)

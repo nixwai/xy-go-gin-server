@@ -71,7 +71,7 @@ func TestMySQLRoleSingleIDsAndBindMessagesRestoreBaseline(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantActions := []string{"role.update", "role.soft-delete", "role.permission-bind", "role.permission-unbind"}
-	wantTargets := []string{" 1", "02", " 1", "01"}
+	wantTargets := []string{"1", "02", "1", "01"}
 	if len(logs) != len(wantActions) {
 		t.Fatalf("audit count=%d, want %d: %+v", len(logs), len(wantActions), logs)
 	}
