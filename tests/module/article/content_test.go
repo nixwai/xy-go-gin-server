@@ -308,6 +308,238 @@ func TestLocalStorageRelativeImagePrefixRoundTrips(t *testing.T) {
 
 func uint64Pointer(value uint64) *uint64 { return &value }
 
+func TestClientHTMLLinksAcceptWHATWGHostFormsAndASCIIWhitespace(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	cases := []struct {
+		name       string
+		href       string
+		storedHref string
+		wantTarget bool
+	}{
+		{"percent_m_d_host", "https://exa%6dple.com/p?x=1#f", "https://exa%6dple.com/p?x=1#f", true},
+		{"percent_dot_host", "https://example%2ecom/p", "https://example%2ecom/p", true},
+		{"tab_in_path", "http://example.com/a\tb", "http://example.com/a\tb", true},
+		{"lf_in_path", "http://example.com/a\nb", "http://example.com/a\nb", true},
+		{"cr_in_path", "http://example.com/a\rb", "http://example.com/a\nb", true},
+		{"tab_in_host", "http://exa\tmple.com/p", "http://exa\tmple.com/p", true},
+		{"invalid_port", "https://example.com:99999/p", "https://example.com:99999/p", false},
+		{"encoded_slash_in_host", "https://example%2Fcom/p", "https://example%2Fcom/p", false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", BodyHTML: "<a href=\"" + test.href + "\">x</a>"}, prefix)
+			if err != nil {
+				t.Fatalf("normalize: %v", err)
+			}
+			wantStored := `<a href="` + test.storedHref + `" rel="noopener noreferrer">x</a>`
+			if content.BodyHTML != wantStored {
+				t.Fatalf("stored HTML mismatch:\n got: %s\nwant: %s", content.BodyHTML, wantStored)
+			}
+			if got := article.PublicHTML(content.BodyHTML, prefix); got != wantStored {
+				t.Fatalf("public HTML mismatch:\n got: %s\nwant: %s", got, wantStored)
+			}
+			wantClient := `<a rel="noopener noreferrer">x</a>`
+			if test.wantTarget {
+				wantClient = `<a href="` + test.storedHref + `" rel="noopener noreferrer" target="_blank">x</a>`
+			}
+			if got := article.ClientHTML(content.BodyHTML, prefix); got != wantClient {
+				t.Fatalf("client HTML mismatch:\n got: %s\nwant: %s", got, wantClient)
+			}
+		})
+	}
+}
+
+func TestArticleImageHostNormalizationMatchesNest(t *testing.T) {
+	accepted := []struct {
+		name      string
+		prefix    string
+		cover     string
+		body      string
+		wantCover string
+		wantBody  string
+	}{
+		{
+			name:      "percent_hosts_both_sides",
+			prefix:    "https://exa%6dple.com/images/",
+			cover:     "https://example%2ecom/images/cover.png",
+			body:      `<p><img src="https://example.com/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "underscore_host",
+			prefix:    "https://cdn_test.local/images/",
+			cover:     "https://cdn_test.local/images/cover.png",
+			body:      `<p><img src="https://cdn_test.local/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "leading_hyphen_host",
+			prefix:    "https://-bad.example/images/",
+			cover:     "https://-bad.example/images/cover.png",
+			body:      `<p><img src="https://-bad.example/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "trailing_hyphen_host",
+			prefix:    "https://bad-.example/images/",
+			cover:     "https://bad-.example/images/cover.png",
+			body:      `<p><img src="https://bad-.example/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "tilde_host",
+			prefix:    "https://a~b.example/images/",
+			cover:     "https://a~b.example/images/cover.png",
+			body:      `<p><img src="https://a~b.example/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "plus_host",
+			prefix:    "https://a+b.example/images/",
+			cover:     "https://a+b.example/images/cover.png",
+			body:      `<p><img src="https://a+b.example/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "bang_host",
+			prefix:    "https://a!b.example/images/",
+			cover:     "https://a!b.example/images/cover.png",
+			body:      `<p><img src="https://a!b.example/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "percent_encoded_unicode_host",
+			prefix:    "https://b%C3%BCcher.example/images/",
+			cover:     "https://xn--bcher-kva.example/images/cover.png",
+			body:      `<p><img src="https://xn--bcher-kva.example/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "tab_host_and_default_port",
+			prefix:    "https://example.com/images/",
+			cover:     "https://exa\tmple.com:443/images/cover.png",
+			body:      `<p><img src="https://example%2ecom:443/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+		{
+			name:      "nondefault_port_and_percent_path",
+			prefix:    "https://example.com:8443/images/",
+			cover:     "https://exa%6dple.com:8443/images/cover%20a.png",
+			body:      `<p><img src="https://example%2ecom:8443/images/a%2Fb.png"></p>`,
+			wantCover: "/images/cover%20a.png",
+			wantBody:  `<p><img src="/images/a%2Fb.png"></p>`,
+		},
+		{
+			name:      "punycode_prefix_fallback_ascii",
+			prefix:    "https://xn--/images/",
+			cover:     "https://xn--/images/cover.png",
+			body:      `<p><img src="https://xn--/images/a.png"></p>`,
+			wantCover: "/images/cover.png",
+			wantBody:  `<p><img src="/images/a.png"></p>`,
+		},
+	}
+	for _, test := range accepted {
+		t.Run(test.name, func(t *testing.T) {
+			content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", CoverURL: stringPtr(test.cover), BodyHTML: test.body}, test.prefix)
+			if err != nil {
+				t.Fatalf("normalize: %v", err)
+			}
+			if content.CoverURL == nil || *content.CoverURL != test.wantCover || content.BodyHTML != test.wantBody {
+				t.Fatalf("content mismatch: cover=%v body=%s, want cover=%s body=%s", content.CoverURL, content.BodyHTML, test.wantCover, test.wantBody)
+			}
+		})
+	}
+	invalidImages := []struct {
+		name   string
+		prefix string
+		body   string
+	}{
+		{"encoded_slash_in_host", "https://example.com/images/", `<p><img src="https://example.com%2F/images/a.png"></p>`},
+		{"encoded_colon_in_host", "https://example.com/images/", `<p><img src="https://example.com%3A443/images/a.png"></p>`},
+		{"encoded_at_in_host", "https://example.com/images/", `<p><img src="https://example.com%40evil.example/images/a.png"></p>`},
+		{"cross_origin", "https://example.com/images/", `<p><img src="https://evil.example/images/a.png"></p>`},
+		{"port_mismatch", "https://example.com:8443/images/", `<p><img src="https://example%2ecom:9443/images/a.png"></p>`},
+		{"query", "https://example.com/images/", `<p><img src="https://exa%6dple.com/images/a.png?x=1"></p>`},
+		{"fragment", "https://example.com/images/", `<p><img src="https://exa%6dple.com/images/a.png#x"></p>`},
+		{"userinfo", "https://example.com/images/", `<p><img src="https://user:pass@exa%6dple.com/images/a.png"></p>`},
+	}
+	for _, test := range invalidImages {
+		t.Run(test.name, func(t *testing.T) {
+			content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", BodyHTML: test.body}, test.prefix)
+			if err != nil {
+				t.Fatalf("normalize: %v", err)
+			}
+			if content.BodyHTML != `<p></p>` {
+				t.Fatalf("invalid image survived: %s", content.BodyHTML)
+			}
+		})
+	}
+	invalidCovers := []struct {
+		name   string
+		prefix string
+		cover  string
+	}{
+		{"encoded_slash_in_host", "https://example.com/images/", "https://example.com%2F/images/cover.png"},
+		{"encoded_colon_in_host", "https://example.com/images/", "https://example.com%3A443/images/cover.png"},
+		{"encoded_at_in_host", "https://example.com/images/", "https://example.com%40evil.example/images/cover.png"},
+		{"cross_origin", "https://example.com/images/", "https://evil.example/images/cover.png"},
+		{"port_mismatch", "https://example.com:8443/images/", "https://exa%6dple.com:9443/images/cover.png"},
+		{"query", "https://example.com/images/", "https://exa%6dple.com/images/cover.png?x=1"},
+		{"fragment", "https://example.com/images/", "https://exa%6dple.com/images/cover.png#x"},
+		{"userinfo", "https://example.com/images/", "https://user:pass@exa%6dple.com/images/cover.png"},
+	}
+	for _, test := range invalidCovers {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", CoverURL: stringPtr(test.cover)}, test.prefix)
+			if err == nil || !strings.Contains(err.Error(), "封面必须使用文章上传的图片") {
+				t.Fatalf("invalid cover error = %v", err)
+			}
+		})
+	}
+}
+
+func TestArticleTextAlignUsesASCIICaseFolding(t *testing.T) {
+	prefix := "https://cdn.test/images/"
+	body := "<p style=\"text-al\u0130gn: center\">bad</p>" +
+		"<p style=\"TeXt-AlIgN:\u00a0RIGHT;\">good</p>" +
+		"<figure class=\"image\u00a0image-style-side\"><img src=\"https://cdn.test/images/a.png\"></figure>"
+	content, err := article.NormalizeContent(article.ArticleContent{Title: "t", Summary: "s", BodyHTML: body}, prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStored := `<p>bad</p><p style="text-align: right;">good</p><figure><img src="/images/a.png"></figure>`
+	if content.BodyHTML != wantStored {
+		t.Fatalf("stored HTML mismatch:\n got: %s\nwant: %s", content.BodyHTML, wantStored)
+	}
+	wantPublic := `<p>bad</p><p style="text-align: right;">good</p><figure><img src="https://cdn.test/images/a.png"></figure>`
+	if got := article.PublicHTML(content.BodyHTML, prefix); got != wantPublic {
+		t.Fatalf("public HTML mismatch:\n got: %s\nwant: %s", got, wantPublic)
+	}
+	wantClient := `<p>bad</p><p style="text-align: right;">good</p><div><img src="https://cdn.test/images/a.png"></div>`
+	if got := article.ClientHTML(content.BodyHTML, prefix); got != wantClient {
+		t.Fatalf("client HTML mismatch:\n got: %s\nwant: %s", got, wantClient)
+	}
+	nonCanonical := "<p style=\"text-al\u0130gn: center\">x</p><img src=\"/images/a.png\">"
+	for name, got := range map[string]string{
+		"public": article.PublicHTML(nonCanonical, prefix),
+		"client": article.ClientHTML(nonCanonical, prefix),
+	} {
+		want := `<p>x</p><img src="https://cdn.test/images/a.png">`
+		if got != want {
+			t.Fatalf("%s stage kept non-ASCII style key: %s", name, got)
+		}
+	}
+}
+
 func TestClientHTMLLinkValidationMatchesNestForQueryFragmentAndPort(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	body := `<p><a href="https://example.com?x=1">q</a><a href="https://example.com#f">f</a><a href="https://example.com:99999/p">bad</a><a href="https://example.com/p?x=1#f">all</a><a href="mailto:reader@example.org">mail</a><a href="tel:123">tel</a></p><img src="https://cdn.test/images/a.png">`

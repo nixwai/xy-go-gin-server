@@ -4,7 +4,6 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"regexp"
 	"strings"
-	"unicode"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -289,6 +288,13 @@ func cleanPresentation(node *html.Node) {
 	}
 }
 
+func asciiLowerArticleRune(value rune) rune {
+	if value >= 'A' && value <= 'Z' {
+		return value + ('a' - 'A')
+	}
+	return value
+}
+
 func normalizeArticleTextAlign(value string) string {
 	runes := []rune(ginext.JSTrim(value))
 	index := 0
@@ -303,7 +309,7 @@ func normalizeArticleTextAlign(value string) string {
 		return ""
 	}
 	for _, expected := range prefix {
-		if unicode.ToLower(runes[index]) != expected {
+		if asciiLowerArticleRune(runes[index]) != expected {
 			return ""
 		}
 		index++

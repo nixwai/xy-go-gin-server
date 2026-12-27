@@ -434,7 +434,7 @@ func TestPublicArticleDetailUsesClientLinkValidation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := `<p><a href="https://example.com?x=1">q</a><a href="https://example.com:99999/p">bad</a></p>`
+	body := "<p><a href=\"https://example.com?x=1\">q</a><a href=\"https://exa%6dple.com/p?x=1#f\">pct</a><a href=\"http://exa\tmple.com/p\">tab</a><a href=\"https://example.com:99999/p\">bad</a><img src=\"/images/a.png\"></p>"
 	if err := module.Store.CreateVersion(ctx, &model.ArticleVersion{
 		ID: 1, ArticleID: 1, Version: 1, Title: "article", Summary: "s", CategoryID: 1,
 		BodyHTML: body, Status: model.ArticleVersionPublished, SubmittedBy: 1, SubmittedByName: "admin",
@@ -464,7 +464,7 @@ func TestPublicArticleDetailUsesClientLinkValidation(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 		t.Fatal(err)
 	}
-	want := `<p><a href="https://example.com?x=1" rel="noopener noreferrer" target="_blank">q</a><a rel="noopener noreferrer">bad</a></p>`
+	want := "<p><a href=\"https://example.com?x=1\" rel=\"noopener noreferrer\" target=\"_blank\">q</a><a href=\"https://exa%6dple.com/p?x=1#f\" rel=\"noopener noreferrer\" target=\"_blank\">pct</a><a href=\"http://exa\tmple.com/p\" rel=\"noopener noreferrer\" target=\"_blank\">tab</a><a rel=\"noopener noreferrer\">bad</a><img src=\"http://test.local/images/a.png\"></p>"
 	if envelope.Code != 0 || envelope.Data.BodyHTML != want {
 		t.Fatalf("code=%d bodyHtml=%s", envelope.Code, envelope.Data.BodyHTML)
 	}

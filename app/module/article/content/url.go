@@ -8,11 +8,21 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
 )
 
 const articleImagePath = "/images/"
+
+var articleIDNAProfile = idna.New(
+	idna.MapForLookup(),
+	idna.StrictDomainName(false),
+	idna.CheckHyphens(false),
+	idna.CheckJoiners(true),
+	idna.BidiRule(),
+	idna.VerifyDNSLength(false),
+)
 
 // PublicHTML converts stored image paths into public URLs for private readers.
 func PublicHTML(body, imagePrefix string) string {
@@ -95,7 +105,11 @@ func localArticleImagePath(value string) (string, bool) {
 }
 
 func parseArticleURL(value string, rejectQueryFragmentUserInfo bool) (articleURL, bool) {
-	parsed, err := url.Parse(prepareArticleURLForParse(normalizeSpecialHTTPURL(value)))
+	normalized, ok := normalizeArticleURLForParse(value)
+	if !ok {
+		return articleURL{}, false
+	}
+	parsed, err := url.Parse(normalized)
 	if err != nil || parsed.Host == "" {
 		return articleURL{}, false
 	}
@@ -144,23 +158,114 @@ func normalizeSpecialHTTPURL(value string) string {
 
 const invalidArticlePercentSentinel = "\uE000"
 
-func prepareArticleURLForParse(value string) string {
-	authorityStart := strings.Index(value, "://")
-	if authorityStart < 0 {
+func normalizeArticleURLForParse(value string) (string, bool) {
+	value = stripArticleURLASCIIWhitespace(value)
+	value = normalizeSpecialHTTPURL(value)
+	schemeEnd := strings.Index(value, "://")
+	if schemeEnd <= 0 {
+		return "", false
+	}
+	scheme := strings.ToLower(value[:schemeEnd])
+	if scheme != "http" && scheme != "https" {
+		return "", false
+	}
+	authorityStart := schemeEnd + 3
+	authorityEnd := len(value)
+	for index := authorityStart; index < len(value); index++ {
+		if value[index] == '/' || value[index] == '?' || value[index] == '#' {
+			authorityEnd = index
+			break
+		}
+	}
+	authority := value[authorityStart:authorityEnd]
+	if authority == "" {
+		return "", false
+	}
+	userinfo := ""
+	hostport := authority
+	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
+		userinfo = authority[:at+1]
+		hostport = authority[at+1:]
+	}
+	if hostport == "" {
+		return "", false
+	}
+	canonicalHost := ""
+	bracketed := false
+	portRaw := ""
+	if hostport[0] == '[' {
+		bracketed = true
+		closeIndex := strings.IndexByte(hostport, ']')
+		if closeIndex < 0 || closeIndex == 1 {
+			return "", false
+		}
+		rest := hostport[closeIndex+1:]
+		if rest != "" {
+			if rest[0] != ':' {
+				return "", false
+			}
+			portRaw = rest[1:]
+		}
+		host, ok := canonicalArticleHost(hostport[1:closeIndex])
+		if !ok {
+			return "", false
+		}
+		canonicalHost = host
+	} else {
+		hostRaw := hostport
+		if colon := strings.IndexByte(hostport, ':'); colon >= 0 {
+			hostRaw = hostport[:colon]
+			portRaw = hostport[colon+1:]
+		}
+		if strings.Contains(hostRaw, ":") {
+			return "", false
+		}
+		decoded, err := url.PathUnescape(hostRaw)
+		if err != nil || !utf8.ValidString(decoded) {
+			return "", false
+		}
+		host, ok := canonicalArticleHost(decoded)
+		if !ok {
+			return "", false
+		}
+		canonicalHost = host
+	}
+	port, ok := canonicalArticlePort(scheme, portRaw)
+	if !ok {
+		return "", false
+	}
+	var builder strings.Builder
+	builder.Grow(len(value) + 8)
+	builder.WriteString(scheme)
+	builder.WriteString("://")
+	builder.WriteString(userinfo)
+	if bracketed {
+		builder.WriteByte('[')
+		builder.WriteString(canonicalHost)
+		builder.WriteByte(']')
+	} else {
+		builder.WriteString(canonicalHost)
+	}
+	if port != "" {
+		builder.WriteByte(':')
+		builder.WriteString(port)
+	}
+	builder.WriteString(replaceInvalidPercents(value[authorityEnd:]))
+	return builder.String(), true
+}
+
+func stripArticleURLASCIIWhitespace(value string) string {
+	if !strings.ContainsAny(value, "\t\n\r") {
 		return value
 	}
-	authorityStart += 3
-	authorityEnd := len(value)
-	if slash := strings.IndexByte(value[authorityStart:], '/'); slash >= 0 {
-		authorityEnd = authorityStart + slash
-	}
-	if question := strings.IndexByte(value[authorityStart:], '?'); question >= 0 && authorityStart+question < authorityEnd {
-		authorityEnd = authorityStart + question
-	}
-	if hash := strings.IndexByte(value[authorityStart:], '#'); hash >= 0 && authorityStart+hash < authorityEnd {
-		authorityEnd = authorityStart + hash
-	}
-	return value[:authorityEnd] + replaceInvalidPercents(value[authorityEnd:])
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\t', '\n', '\r':
+			return -1
+		default:
+			return r
+		}
+	}, value)
 }
 
 func replaceInvalidPercents(value string) string {
@@ -188,7 +293,7 @@ func isHexDigit(value byte) bool {
 }
 
 func canonicalArticleHost(host string) (string, bool) {
-	if host == "" || hasUnsafeURLHostRune(host) {
+	if host == "" {
 		return "", false
 	}
 	if strings.Contains(host, ":") {
@@ -198,11 +303,26 @@ func canonicalArticleHost(host string) (string, bool) {
 		}
 		return strings.ToLower(address.String()), true
 	}
-	ascii, err := idna.Lookup.ToASCII(host)
+	if hasUnsafeURLHostRune(host) {
+		return "", false
+	}
+	if isASCIIHost(host) {
+		return strings.ToLower(host), true
+	}
+	ascii, err := articleIDNAProfile.ToASCII(host)
 	if err != nil || ascii == "" || hasUnsafeURLHostRune(ascii) {
 		return "", false
 	}
 	return strings.ToLower(ascii), true
+}
+
+func isASCIIHost(value string) bool {
+	for index := 0; index < len(value); index++ {
+		if value[index] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 func hasUnsafeURLHostRune(value string) bool {
@@ -211,7 +331,7 @@ func hasUnsafeURLHostRune(value string) bool {
 			return true
 		}
 		switch r {
-		case '<', '>', '"', '\'', '`', '{', '}', '|', '^', '?', '#':
+		case '<', '>', '"', '\'', '\x60', '{', '}', '|', '^', '?', '#', '/', '\\', ':', '@', '[', ']', '%':
 			return true
 		}
 	}
@@ -221,6 +341,9 @@ func hasUnsafeURLHostRune(value string) bool {
 func canonicalArticlePort(scheme, port string) (string, bool) {
 	if port == "" {
 		return "", true
+	}
+	if !allDigits(port) {
+		return "", false
 	}
 	number, err := strconv.Atoi(port)
 	if err != nil || number < 0 || number > 65535 {
@@ -315,24 +438,6 @@ func allDigits(value string) bool {
 }
 
 func validClientHTTPURL(value string) bool {
-	parsed, err := url.Parse(prepareArticleURLForParse(normalizeSpecialHTTPURL(value)))
-	if err != nil || parsed.Host == "" {
-		return false
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return false
-	}
-	host := parsed.Hostname()
-	if host == "" || hasUnsafeURLHostRune(host) {
-		return false
-	}
-	if strings.Contains(host, ":") {
-		address, addressErr := netip.ParseAddr(host)
-		if addressErr != nil || address.Zone() != "" {
-			return false
-		}
-	}
-	_, portOK := canonicalArticlePort(scheme, parsed.Port())
-	return portOK
+	_, ok := parseArticleURL(value, false)
+	return ok
 }
