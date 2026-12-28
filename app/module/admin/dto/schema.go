@@ -8,7 +8,7 @@ import (
 
 var adminUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// ValidationSchema mirrors AdminListQueryDto.
+// ValidationSchema 返回管理员列表查询参数的校验规则。
 func (ListQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("id", ginext.MaxLengthRule(64, "ID长度不能超过64个字符"), ginext.IsStringRule("ID必须是字符串")),
@@ -20,7 +20,7 @@ func (ListQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors AdminCreateRequestDto.
+// ValidationSchema 返回管理员创建请求的校验规则。
 func (CreateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("username",
@@ -45,7 +45,7 @@ func (CreateRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors AdminUpdateRequestDto.
+// ValidationSchema 返回管理员更新请求的校验规则。
 func (UpdateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("ID不能为空"), ginext.IsStringRule("ID必须是字符串")),
@@ -70,7 +70,7 @@ func (UpdateRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors AdminResetPasswordRequestDto.
+// ValidationSchema 返回管理员重置密码请求的校验规则。
 func (ResetPasswordRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("ID不能为空"), ginext.IsStringRule("ID必须是字符串")),
@@ -89,7 +89,7 @@ func (ResetPasswordRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors AdminSoftDeleteRequestDto.
+// ValidationSchema 返回管理员删除请求的校验规则。
 func (SoftDeleteRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("ID不能为空"), ginext.IsStringRule("ID必须是字符串")),
@@ -101,7 +101,7 @@ func (SoftDeleteRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors AdminRoleBindingRequestDto.
+// ValidationSchema 返回管理员角色绑定请求的校验规则。
 func (RoleBindingRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("adminId", ginext.IsNotEmptyRule("管理员 ID不能为空"), ginext.IsStringRule("管理员 ID必须是字符串")),

@@ -8,7 +8,7 @@ import (
 
 var codePattern = regexp.MustCompile(`^[a-z][a-z0-9:_-]+$`)
 
-// ValidationSchema mirrors RoleListQueryDto.
+// ValidationSchema 返回角色列表查询参数的校验规则。
 func (ListQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("code", ginext.MaxLengthRule(64, "角色编码长度不能超过64个字符"), ginext.IsStringRule("角色编码必须是字符串")),
@@ -20,7 +20,7 @@ func (ListQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors RolePermissionBindingRequestDto.
+// ValidationSchema 返回角色权限绑定请求的校验规则。
 func (BindingInput) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("roleId", ginext.IsNotEmptyRule("角色 ID不能为空"), ginext.IsStringRule("角色 ID必须是字符串")),
@@ -34,6 +34,7 @@ func (BindingInput) ValidationSchema() ginext.Schema {
 	}}
 }
 
+// ValidationSchema 返回角色创建请求的校验规则。
 func (CreateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("code",
@@ -51,6 +52,7 @@ func (CreateRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
+// ValidationSchema 返回角色更新请求的校验规则。
 func (UpdateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("ID不能为空"), ginext.IsStringRule("ID必须是字符串")),
@@ -64,6 +66,7 @@ func (UpdateRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
+// ValidationSchema 返回角色 ID 请求的校验规则。
 func (IDRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("ID不能为空"), ginext.IsStringRule("ID必须是字符串")),

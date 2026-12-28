@@ -6,17 +6,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// Module contains the menu service for one application instance.
+// Module 持有单个应用实例的菜单服务。
 type Module struct {
 	Service *Service
 }
 
-// NewModule assembles the menu module without synchronizing data.
+// NewModule 组装菜单模块，但不执行数据同步。
 func NewModule(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRecorder) *Module {
 	return &Module{Service: NewService(db, permissions, auditRecorder)}
 }
 
-// RegisterRoutes registers the menu module routes.
+// RegisterRoutes 注册菜单模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	if m == nil || m.Service == nil {
 		return

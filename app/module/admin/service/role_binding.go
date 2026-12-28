@@ -9,7 +9,7 @@ import (
 	auditcontract "github.com/nixwai/xy-go-gin-server/app/module/audit/contract"
 )
 
-// BindRole assigns an existing role to an existing administrator.
+// BindRole 为已有管理员绑定已有角色。
 func (s *Service) BindRole(ctx context.Context, actorID, adminID, roleID string) error {
 	adminValue, err := parseID(adminID)
 	if err != nil {
@@ -42,7 +42,7 @@ func (s *Service) BindRole(ctx context.Context, actorID, adminID, roleID string)
 	return s.record(ctx, actorID, "admin.role-bind", "admin", adminID, map[string]any{"roleId": roleID})
 }
 
-// UnbindRole removes an existing administrator-role assignment.
+// UnbindRole 移除已有的管理员角色关联。
 func (s *Service) UnbindRole(ctx context.Context, actorID, adminID, roleID string) error {
 	adminValue, err := parseID(adminID)
 	if err != nil {

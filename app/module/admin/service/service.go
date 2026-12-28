@@ -9,23 +9,23 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/admin/dto"
 )
 
-// Service manages administrator accounts and their role assignments.
+// Service 管理管理员账号及其角色绑定。
 type Service struct {
 	repository contract.Repository
 	deps       contract.Dependencies
 }
 
-// New creates an administrator service from an injected narrow repository.
+// New 使用注入的仓储创建管理员服务。
 func New(repository contract.Repository, deps contract.Dependencies) *Service {
 	return &Service{repository: repository, deps: deps}
 }
 
-// SetSessionRevoker completes the circular auth wiring after authentication is constructed.
+// SetSessionRevoker 设置管理员会话撤销器。
 func (s *Service) SetSessionRevoker(revoker contract.SessionRevoker) {
 	s.deps.Sessions = revoker
 }
 
-// ListActive returns active administrators used by ownership views.
+// ListActive 返回前 100 名启用管理员。
 func (s *Service) ListActive(ctx context.Context) ([]model.Admin, error) {
 	result, _, err := s.repository.List(ctx, dto.ListQuery{Page: 1, PageSize: 100})
 	if err != nil {
@@ -40,7 +40,7 @@ func (s *Service) ListActive(ctx context.Context) ([]model.Admin, error) {
 	return items, nil
 }
 
-// FindByID returns an active, non-deleted administrator or nil when absent.
+// FindByID 返回未软删除的管理员；不存在时返回 nil。
 func (s *Service) FindByID(ctx context.Context, id string) (*model.Admin, error) {
 	value, err := parseID(id)
 	if err != nil {
@@ -49,12 +49,12 @@ func (s *Service) FindByID(ctx context.Context, id string) (*model.Admin, error)
 	return s.repository.FindByID(ctx, value)
 }
 
-// FindByUsername returns an active, non-deleted administrator or nil when absent.
+// FindByUsername 返回未软删除的管理员；不存在时返回 nil。
 func (s *Service) FindByUsername(ctx context.Context, username string) (*model.Admin, error) {
 	return s.repository.FindByUsername(ctx, username)
 }
 
-// ListRoleIDs returns the role identifiers assigned to an administrator.
+// ListRoleIDs 返回管理员已绑定的角色 ID。
 func (s *Service) ListRoleIDs(ctx context.Context, id string) ([]string, error) {
 	value, err := parseID(id)
 	if err != nil {
@@ -67,7 +67,7 @@ func (s *Service) ListRoleIDs(ctx context.Context, id string) ([]string, error) 
 	return stringifyIDs(ids), nil
 }
 
-// ListNonRootIDs returns active, non-deleted administrators that are not root administrators.
+// ListNonRootIDs 返回未删除的非根管理员 ID。
 func (s *Service) ListNonRootIDs(ctx context.Context) ([]string, error) {
 	ids, err := s.repository.ListNonRootIDs(ctx)
 	if err != nil {

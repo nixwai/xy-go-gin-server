@@ -5,7 +5,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Validate checks role binding request requirements and duplicate IDs.
+// Validate 检查角色绑定请求的必填值和重复权限 ID。
 func (r BindingInput) Validate() error {
 	if r.RoleID == "" {
 		return badRequest("角色 ID 不能为空")
@@ -26,7 +26,7 @@ func (r BindingInput) Validate() error {
 	return nil
 }
 
-// Validate checks role list query lengths.
+// Validate 检查角色列表查询参数长度。
 func (q ListQuery) Validate() error {
 	if ginext.StringLength(q.Code) > 64 || ginext.StringLength(q.Name) > 128 {
 		return badRequest("角色查询参数过长")

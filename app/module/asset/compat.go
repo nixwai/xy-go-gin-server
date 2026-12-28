@@ -13,31 +13,41 @@ import (
 )
 
 const (
-	PermissionFolderRead   = contract.PermissionFolderRead
-	PermissionFolderAll    = contract.PermissionFolderAll
+	// PermissionFolderRead 是资源文件夹读取权限编码。
+	PermissionFolderRead = contract.PermissionFolderRead
+	// PermissionFolderAll 是资源文件夹全局访问权限编码。
+	PermissionFolderAll = contract.PermissionFolderAll
+	// PermissionFolderCreate 是资源文件夹创建权限编码。
 	PermissionFolderCreate = contract.PermissionFolderCreate
+	// PermissionFolderUpdate 是资源文件夹更新权限编码。
 	PermissionFolderUpdate = contract.PermissionFolderUpdate
+	// PermissionFolderDelete 是资源文件夹删除权限编码。
 	PermissionFolderDelete = contract.PermissionFolderDelete
-	PermissionImageRead    = contract.PermissionImageRead
-	PermissionImageUpload  = contract.PermissionImageUpload
-	PermissionImageUpdate  = contract.PermissionImageUpdate
-	PermissionImageDelete  = contract.PermissionImageDelete
-	PermissionImageMove    = contract.PermissionImageMove
+	// PermissionImageRead 是资源图片读取权限编码。
+	PermissionImageRead = contract.PermissionImageRead
+	// PermissionImageUpload 是资源图片上传权限编码。
+	PermissionImageUpload = contract.PermissionImageUpload
+	// PermissionImageUpdate 是资源图片更新权限编码。
+	PermissionImageUpdate = contract.PermissionImageUpdate
+	// PermissionImageDelete 是资源图片删除权限编码。
+	PermissionImageDelete = contract.PermissionImageDelete
+	// PermissionImageMove 是资源图片移动权限编码。
+	PermissionImageMove = contract.PermissionImageMove
 )
 
-// AdminConsumer exposes only administrator reads needed by asset ownership views.
+// AdminConsumer 提供资源库归属视图所需的管理员查询。
 type AdminConsumer = contract.AdminConsumer
 
-// Authorization checks administrator permissions for asset data scopes.
+// Authorization 检查管理员对资源库数据范围的权限。
 type Authorization = contract.Authorization
 
-// FolderStore persists active and soft-deleted asset folders.
+// FolderStore 持久化有效和已软删除的资源文件夹。
 type FolderStore = contract.FolderStore
 
-// ImageStore persists active and soft-deleted asset images.
+// ImageStore 持久化有效和已软删除的资源图片。
 type ImageStore = contract.ImageStore
 
-// Dependencies contains the legacy concrete upload entry and the narrow cross-module ports used by asset workflows.
+// Dependencies 保存资源库服务所需的文件夹、图片、管理员、权限和上传能力。
 type Dependencies struct {
 	Folders       FolderStore
 	Images        ImageStore
@@ -46,82 +56,82 @@ type Dependencies struct {
 	Uploads       *upload.Service
 }
 
-// Service manages folder trees, image metadata, and image object compensation.
+// Service 管理文件夹树、图片元数据及对象存储补偿。
 type Service = assetservice.Service
 
-// Handler exposes asset folder and image HTTP endpoints.
+// Handler 暴露资源库文件夹和图片 HTTP 端点。
 type Handler = transport.Handler
 
-// CreateFolderRequest creates a folder.
+// CreateFolderRequest 创建文件夹。
 type CreateFolderRequest = dto.CreateFolderRequest
 
-// FolderRequest is retained as an alias for create callers.
+// FolderRequest 是 CreateFolderRequest 的类型别名。
 type FolderRequest = dto.FolderRequest
 
-// UpdateFolderRequest renames a folder.
+// UpdateFolderRequest 重命名文件夹。
 type UpdateFolderRequest = dto.UpdateFolderRequest
 
-// IDRequest identifies one asset resource.
+// IDRequest 标识一个资源库对象。
 type IDRequest = dto.IDRequest
 
-// ImageMoveRequest moves one image to another folder.
+// ImageMoveRequest 将图片移动到另一个文件夹。
 type ImageMoveRequest = dto.ImageMoveRequest
 
-// ImageUpdateRequest renames one image.
+// ImageUpdateRequest 重命名图片。
 type ImageUpdateRequest = dto.ImageUpdateRequest
 
-// ImageUploadRequest carries the target folder form field.
+// ImageUploadRequest 携带上传目标文件夹表单字段。
 type ImageUploadRequest = dto.ImageUploadRequest
 
-// ImageListQuery describes direct-folder pagination.
+// ImageListQuery 描述直属文件夹图片分页查询。
 type ImageListQuery = dto.ImageListQuery
 
-// ImageSearchQuery describes recursive image search scope.
+// ImageSearchQuery 描述递归图片搜索范围。
 type ImageSearchQuery = dto.ImageSearchQuery
 
-// ImageSoftDeleteRequest identifies an asset image for soft deletion.
+// ImageSoftDeleteRequest 标识要软删除的资源图片。
 type ImageSoftDeleteRequest = dto.ImageSoftDeleteRequest
 
-// FolderResponse is the public folder representation.
+// FolderResponse 是公开文件夹表示。
 type FolderResponse = dto.FolderResponse
 
-// OwnerResponse identifies one tree root account.
+// OwnerResponse 标识一个文件夹树根账号。
 type OwnerResponse = dto.OwnerResponse
 
-// FolderTreeNode is a flat folder node with ownership snapshots and children.
+// FolderTreeNode 是带归属快照和子节点的扁平文件夹节点。
 type FolderTreeNode = dto.FolderTreeNode
 
-// FolderOwnerTree groups folders under one owner account.
+// FolderOwnerTree 按所有者账号组织文件夹。
 type FolderOwnerTree = dto.FolderOwnerTree
 
-// FolderTreeResponse is the public asset folder tree.
+// FolderTreeResponse 是公开资源文件夹树。
 type FolderTreeResponse = dto.FolderTreeResponse
 
-// ImageResponse is the public asset image representation.
+// ImageResponse 是公开资源图片表示。
 type ImageResponse = dto.ImageResponse
 
-// ImagePage is the public paginated image result.
+// ImagePage 是公开图片分页结果。
 type ImagePage = dto.ImagePage
 
-// ImageUploadFailure describes one failed asset file.
+// ImageUploadFailure 描述一个未能保存的资源文件。
 type ImageUploadFailure = dto.ImageUploadFailure
 
-// ImageUploadResult is the public asset batch result.
+// ImageUploadResult 是公开资源批量上传结果。
 type ImageUploadResult = dto.ImageUploadResult
 
-// GormFolderStore persists asset folders with GORM.
+// GormFolderStore 使用 GORM 持久化资源文件夹。
 type GormFolderStore = repository.GormFolderStore
 
-// GormImageStore persists asset images with GORM.
+// GormImageStore 使用 GORM 持久化资源图片。
 type GormImageStore = repository.GormImageStore
 
-// NewGormFolderStore constructs a folder store.
+// NewGormFolderStore 创建文件夹存储。
 func NewGormFolderStore(db *gorm.DB) *GormFolderStore { return repository.NewGormFolderStore(db) }
 
-// NewGormImageStore constructs an image store.
+// NewGormImageStore 创建图片存储。
 func NewGormImageStore(db *gorm.DB) *GormImageStore { return repository.NewGormImageStore(db) }
 
-// NewService constructs the asset service from the legacy concrete upload entry and narrow persistence/consumer ports.
+// NewService 使用上传服务及持久化、管理员、权限依赖创建资源库服务。
 func NewService(dependencies Dependencies) *Service {
 	var uploader contract.Uploader
 	if dependencies.Uploads != nil {
@@ -136,7 +146,7 @@ func NewService(dependencies Dependencies) *Service {
 	})
 }
 
-// NewHandler constructs an asset handler and uses the upload service as its multipart boundary when available.
+// NewHandler 创建资源库处理器，并在上传服务支持时将其用作多部分表单解析器。
 func NewHandler(svc *Service) *Handler {
 	var parser transport.MultipartParser
 	if svc != nil {
@@ -150,7 +160,7 @@ func NewHandler(svc *Service) *Handler {
 	return transport.NewHandler(svc, parser)
 }
 
-// RegisterRoutes registers the eleven asset endpoints under /asset.
+// RegisterRoutes 在 /asset 下注册十一个资源库端点。
 func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, guard middleware.Guard) {
 	transport.RegisterRoutes(rg, handler, guard)
 }

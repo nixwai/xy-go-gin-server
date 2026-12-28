@@ -99,6 +99,7 @@ func (s *objectStorage) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+// TestCreateFolderUsesActorAsDefaultOwner 验证创建文件夹默认使用操作者作为所有者。
 func TestCreateFolderUsesActorAsDefaultOwner(t *testing.T) {
 	folders := &folderStore{}
 	service := asset.NewService(asset.Dependencies{Folders: folders, Images: &imageStore{}, Admins: adminConsumer{}, Authorization: authorization{}})
@@ -111,6 +112,7 @@ func TestCreateFolderUsesActorAsDefaultOwner(t *testing.T) {
 	}
 }
 
+// TestUploadDeletesObjectWhenMetadataCreationFails 验证图片元数据创建失败时删除已上传对象。
 func TestUploadDeletesObjectWhenMetadataCreationFails(t *testing.T) {
 	objects := &objectStorage{}
 	uploader, err := upload.NewService(upload.DefaultOptions(), objects, processor{})
@@ -130,6 +132,7 @@ func TestUploadDeletesObjectWhenMetadataCreationFails(t *testing.T) {
 	}
 }
 
+// TestUploadImagesReturnsPublicDetailsWhenAllFailForNonDefaultReasons 验证非默认原因全部失败时返回公开失败详情。
 func TestUploadImagesReturnsPublicDetailsWhenAllFailForNonDefaultReasons(t *testing.T) {
 	uploader, err := upload.NewService(upload.DefaultOptions(), &objectStorage{}, processor{})
 	if err != nil {

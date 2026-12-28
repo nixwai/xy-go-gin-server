@@ -51,6 +51,7 @@ func (s *sessionStub) RevokeAllAdminSessions(_ context.Context, id string) error
 	return nil
 }
 
+// TestServiceConstructorAndAdminLifecycle 验证服务构造及管理员生命周期操作。
 func TestServiceConstructorAndAdminLifecycle(t *testing.T) {
 	sessions := &sessionStub{}
 	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}, Roles: roleStub{}, Sessions: sessions})
@@ -86,6 +87,7 @@ func TestServiceConstructorAndAdminLifecycle(t *testing.T) {
 	}
 }
 
+// TestServicePreservesTheLastActiveRoot 验证服务始终保留最后一名有效根管理员。
 func TestServicePreservesTheLastActiveRoot(t *testing.T) {
 	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}})
 	_, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1", "salt:rootPass1")
@@ -120,6 +122,7 @@ func (failingSessionStub) RevokeAllAdminSessions(context.Context, string) error 
 	return errors.New("session revoke failed")
 }
 
+// TestCreateAdminRollsBackWhenOperatorBindingFails 验证创建管理员时 operator 角色绑定失败会触发回滚。
 func TestCreateAdminRollsBackWhenOperatorBindingFails(t *testing.T) {
 	repository := &failingBindRepository{MemoryRepository: admin.NewMemoryRepository(), bindErr: errors.New("bind failed")}
 	service := admin.NewServiceWithRepository(repository, admin.Dependencies{Passwords: passwordStub{}, Roles: roleStub{}})
@@ -135,6 +138,7 @@ func TestCreateAdminRollsBackWhenOperatorBindingFails(t *testing.T) {
 	}
 }
 
+// TestSoftDeleteAdminRollsBackWhenSessionRevocationFails 验证软删除管理员时会话撤销失败会触发回滚。
 func TestSoftDeleteAdminRollsBackWhenSessionRevocationFails(t *testing.T) {
 	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}, Sessions: failingSessionStub{}})
 	if _, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1", "salt:rootPass1"); err != nil {
@@ -156,6 +160,7 @@ func TestSoftDeleteAdminRollsBackWhenSessionRevocationFails(t *testing.T) {
 	}
 }
 
+// TestAdminInvalidIDsReturnNotFound 验证管理员非法 ID 返回未找到错误。
 func TestAdminInvalidIDsReturnNotFound(t *testing.T) {
 	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}, Roles: roleStub{}})
 	if _, err := service.CreateInitialAdmin(context.Background(), "root", "hash:rootPass1", "salt:rootPass1"); err != nil {
@@ -180,6 +185,7 @@ func TestAdminInvalidIDsReturnNotFound(t *testing.T) {
 	}
 }
 
+// TestAdminRoleBindingUsesRoleServiceSingleIDParsing 验证管理员角色绑定使用角色服务的单 ID 解析规则。
 func TestAdminRoleBindingUsesRoleServiceSingleIDParsing(t *testing.T) {
 	ctx := context.Background()
 	roles := role.NewService(nil, nil, nil)
@@ -225,6 +231,7 @@ func (passwordTransportStub) DecryptPassword(value string) (string, error) {
 	return "ValidPass123", nil
 }
 
+// TestAdminOptionalPasswordNullAndEmptyValidation 验证管理员可选密码对 null 和空值的校验。
 func TestAdminOptionalPasswordNullAndEmptyValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	bind := func(body string, dst any) error {
@@ -256,6 +263,7 @@ func (a *adminAuditStub) Record(_ context.Context, input auditcontract.RecordInp
 	return nil
 }
 
+// TestAdminOptionalPasswordPresenceAndBusinessOrder 验证管理员可选密码的字段存在性与业务校验顺序。
 func TestAdminOptionalPasswordPresenceAndBusinessOrder(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ctx := context.Background()
@@ -361,7 +369,7 @@ func TestAdminOptionalPasswordPresenceAndBusinessOrder(t *testing.T) {
 		})
 	}
 
-	// Valid ciphertext presence continues through the existing business flow after decrypting.
+	// 有效密文在解密后继续进入现有业务流程。
 	status, code, message := doRequest("/admin/create", `{"username":"valid-cipher","password":"Y2lwaGVy","currentPassword":"Y2lwaGVy"}`)
 	if status != http.StatusOK || code != response.CodeSuccess {
 		t.Fatalf("valid create ciphertext status=%d code=%d message=%q", status, code, message)
@@ -404,6 +412,7 @@ func (r *rootTransactionSpy) RootTransaction(ctx context.Context, work func(cont
 	})
 }
 
+// TestConcurrentRootDisableUsesAtomicRootTransaction 验证并发停用根管理员使用原子根事务。
 func TestConcurrentRootDisableUsesAtomicRootTransaction(t *testing.T) {
 	repository := &rootTransactionSpy{MemoryRepository: admin.NewMemoryRepository()}
 	service := admin.NewServiceWithRepository(repository, admin.Dependencies{Passwords: passwordStub{}, Roles: roleStub{}})
@@ -455,6 +464,7 @@ func TestConcurrentRootDisableUsesAtomicRootTransaction(t *testing.T) {
 	}
 }
 
+// TestAdminPasswordValidationUsesUTF16LengthForEveryBoundary 验证管理员密码校验在所有边界上使用 UTF-16 长度。
 func TestAdminPasswordValidationUsesUTF16LengthForEveryBoundary(t *testing.T) {
 	ctx := context.Background()
 	hasher := admin.PasswordHasherFuncs{HashFunc: security.HashPassword, VerifyFunc: security.VerifyPassword}

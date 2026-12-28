@@ -14,7 +14,7 @@ import (
 	"golang.org/x/net/html/atom"
 )
 
-// NormalizeContent validates editable fields, migrates image URLs, and sanitizes HTML.
+// NormalizeContent 校验可编辑字段、规范化图片 URL 并清洗 HTML。
 func NormalizeContent(input contract.ArticleContent, imagePrefix string) (contract.ArticleContent, error) {
 	if utf8.RuneCountInString(input.Title) > dto.ArticleTitleLimit {
 		return contract.ArticleContent{}, response.New(response.CodeBadRequest, "标题不能超过40个字符")
@@ -52,7 +52,7 @@ func NormalizeContent(input contract.ArticleContent, imagePrefix string) (contra
 	}, nil
 }
 
-// AssertPublishableContent rejects a draft that cannot become a published version.
+// AssertPublishableContent 拒绝无法发布为文章版本的内容。
 func AssertPublishableContent(content contract.ArticleContent) error {
 	text := visibleText(content.BodyHTML)
 	if strings.TrimSpace(removeInvisible(content.Title)) == "" || strings.TrimSpace(removeInvisible(text)) == "" {

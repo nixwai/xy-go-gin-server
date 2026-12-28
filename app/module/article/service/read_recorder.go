@@ -19,16 +19,21 @@ const (
 	defaultReadRecorderDropLogEvery  = time.Second
 )
 
-// ReadRecorderOptions configures the bounded asynchronous article read counter.
+// ReadRecorderOptions 配置有界异步文章阅读计数任务。
 type ReadRecorderOptions struct {
-	Workers         int
-	QueueCapacity   int
-	Timeout         time.Duration
-	StopTimeout     time.Duration
+	// Workers 是并发处理阅读计数的固定工作协程数。
+	Workers int
+	// QueueCapacity 是待处理计数的有界队列容量。
+	QueueCapacity int
+	// Timeout 是单次阅读计数写入的超时时间。
+	Timeout time.Duration
+	// StopTimeout 是停止任务时等待工作协程退出的最长时间。
+	StopTimeout time.Duration
+	// DropLogInterval 是队列满时汇总日志的最小输出间隔。
 	DropLogInterval time.Duration
 }
 
-// DefaultReadRecorderOptions returns conservative production recording limits.
+// DefaultReadRecorderOptions 返回保守的生产阅读计数限制。
 func DefaultReadRecorderOptions() ReadRecorderOptions {
 	return ReadRecorderOptions{
 		Workers:         defaultReadRecorderWorkers,

@@ -2,17 +2,19 @@ package contract
 
 import "strings"
 
-// RecordInput describes an audit event supplied by a domain consumer.
+// RecordInput 描述业务领域提交的审计事件。
 type RecordInput struct {
 	ActorAdminID *string
 	Action       string
 	ResourceType string
 	TargetID     *string
-	Details      map[string]any
-	Succeeded    *bool
+	// Details 是写入前会移除敏感字段的审计详情。
+	Details map[string]any
+	// Succeeded 为 nil 时按成功记录。
+	Succeeded *bool
 }
 
-// Redact removes sensitive fields from audit details before persistence.
+// Redact 删除名称包含 password、secret、token 或 privatekey 的字段，并返回新的详情副本。
 func Redact(value map[string]any) map[string]any {
 	if value == nil {
 		return nil
@@ -31,7 +33,7 @@ func Redact(value map[string]any) map[string]any {
 	return result
 }
 
-// RedactValue recursively removes sensitive nested fields from an audit value.
+// RedactValue 递归清理嵌套对象和数组中的敏感字段；清理后为空的对象返回 nil。
 func RedactValue(value any) any {
 	switch item := value.(type) {
 	case map[string]any:

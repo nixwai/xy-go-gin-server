@@ -14,6 +14,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 )
 
+// TestLocalStoragePutServeDeleteAndRejectTraversal 验证本地存储写入、提供、删除并拒绝路径穿越。
 func TestLocalStoragePutServeDeleteAndRejectTraversal(t *testing.T) {
 	dir := t.TempDir()
 	store, err := upload.NewLocalStorage(dir)
@@ -135,6 +136,7 @@ func TestLocalStoragePutServeDeleteAndRejectTraversal(t *testing.T) {
 	}
 }
 
+// TestLocalStorageRejectsSymlinkOutsideRoot 验证本地存储拒绝指向根目录外的符号链接。
 func TestLocalStorageRejectsSymlinkOutsideRoot(t *testing.T) {
 	root := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "secret.txt")
@@ -159,6 +161,7 @@ func TestLocalStorageRejectsSymlinkOutsideRoot(t *testing.T) {
 	}
 }
 
+// TestLocalStorageConstructionAndErrorBranches 验证本地存储构造和错误分支。
 func TestLocalStorageConstructionAndErrorBranches(t *testing.T) {
 	t.Run("default directory", func(t *testing.T) {
 		t.Chdir(t.TempDir())
@@ -255,6 +258,7 @@ func TestLocalStorageConstructionAndErrorBranches(t *testing.T) {
 	})
 }
 
+// TestLocalStorageProvidesRelativePublicURLAndFileHandler 验证本地存储提供相对公开 URL 和文件处理器。
 func TestLocalStorageProvidesRelativePublicURLAndFileHandler(t *testing.T) {
 	store, err := upload.NewLocalStorage(t.TempDir())
 	if err != nil {
@@ -283,6 +287,7 @@ func TestLocalStorageProvidesRelativePublicURLAndFileHandler(t *testing.T) {
 	}
 }
 
+// TestCleanFilenameUsesJavaScriptUTF16Slice 验证 CleanFilename 使用 JavaScript UTF-16 截断。
 func TestCleanFilenameUsesJavaScriptUTF16Slice(t *testing.T) {
 	emoji := "\U0001F600"
 	exact := strings.Repeat(emoji, 127) + "a"

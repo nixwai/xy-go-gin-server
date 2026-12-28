@@ -9,6 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/articlecategory"
 )
 
+// TestNormalizeContentMigratesOwnedImagesAndRemovesExternalImages 验证内容规范化迁移自有图片并移除外部图片。
 func TestNormalizeContentMigratesOwnedImagesAndRemovesExternalImages(t *testing.T) {
 	content, err := article.NormalizeContent(article.ArticleContent{
 		Title: " 标题 ", Summary: " 摘要 ", BodyHTML: `<p style="text-align:center" onclick="x()">正文</p><script>secret()</script><img src="https://test.local/images/body.png"><img src="https://evil.example/x.png"><a href="javascript:alert(1)">坏链接</a>`,
@@ -31,6 +32,7 @@ func TestNormalizeContentMigratesOwnedImagesAndRemovesExternalImages(t *testing.
 	}
 }
 
+// TestClientHTMLAdaptsFigureAndExternalLinks 验证客户端 HTML 会适配 figure 和外部链接。
 func TestClientHTMLAdaptsFigureAndExternalLinks(t *testing.T) {
 	got := article.ClientHTML(`<figure class="image"><img src="/images/a.png"><figcaption>说明</figcaption></figure><a href="https://example.com">链接</a>`, "https://test.local/images/")
 	if !strings.Contains(got, `<div class="image">`) {
@@ -47,6 +49,7 @@ func TestClientHTMLAdaptsFigureAndExternalLinks(t *testing.T) {
 	}
 }
 
+// TestNormalizeContentRejectsTraversalImages 验证内容规范化拒绝路径穿越图片。
 func TestNormalizeContentRejectsTraversalImages(t *testing.T) {
 	content, err := article.NormalizeContent(article.ArticleContent{
 		Title:    "标题",
@@ -60,6 +63,7 @@ func TestNormalizeContentRejectsTraversalImages(t *testing.T) {
 	}
 }
 
+// TestNormalizeContentAllowsConfiguredImagePrefix 验证内容规范化允许配置的图片 URL 前缀。
 func TestNormalizeContentAllowsConfiguredImagePrefix(t *testing.T) {
 	content, err := article.NormalizeContent(article.ArticleContent{
 		Title:    "标题",
@@ -73,6 +77,7 @@ func TestNormalizeContentAllowsConfiguredImagePrefix(t *testing.T) {
 	}
 }
 
+// TestNormalizeContentRejectsGIFCover 验证内容规范化拒绝 GIF 封面。
 func TestNormalizeContentRejectsGIFCover(t *testing.T) {
 	_, err := article.NormalizeContent(article.ArticleContent{Title: "标题", BodyHTML: "正文", CoverURL: stringPtr("https://test.local/images/cover.gif")}, "https://test.local/images/")
 	if err == nil {
@@ -85,6 +90,7 @@ func stringPtr(value string) *string { return &value }
 var _ = context.Background
 var _ = articlecategory.CategoryOption{}
 
+// TestNormalizeAndClientHTMLMatchNestExactStringsAndHash 验证内容规范化与客户端 HTML 的精确字符串及内容哈希。
 func TestNormalizeAndClientHTMLMatchNestExactStringsAndHash(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	body := `<p title="a<b>c&d&nbsp;e">x &amp; y</p>` +
@@ -121,6 +127,7 @@ func TestNormalizeAndClientHTMLMatchNestExactStringsAndHash(t *testing.T) {
 	}
 }
 
+// TestArticleContentHashMatchesNest 验证文章内容哈希符合预期。
 func TestArticleContentHashMatchesNest(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	content, err := article.NormalizeContent(article.ArticleContent{
@@ -134,6 +141,7 @@ func TestArticleContentHashMatchesNest(t *testing.T) {
 	}
 }
 
+// TestArticleCoverURLNormalizationMatchesWHATWG 验证文章封面 URL 按 WHATWG 规则规范化。
 func TestArticleCoverURLNormalizationMatchesWHATWG(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	cases := []struct {
@@ -183,6 +191,7 @@ func TestArticleCoverURLNormalizationMatchesWHATWG(t *testing.T) {
 	}
 }
 
+// TestArticleHTMLSanitizationMatchesDOMPurifyEdgeCases 验证文章 HTML 清洗覆盖各类边界情况。
 func TestArticleHTMLSanitizationMatchesDOMPurifyEdgeCases(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	cases := []struct {
@@ -276,6 +285,8 @@ func TestArticleHTMLSanitizationMatchesDOMPurifyEdgeCases(t *testing.T) {
 		t.Fatalf("stored image src whitespace not trimmed: %s", got)
 	}
 }
+
+// TestLocalStorageRelativeImagePrefixRoundTrips 验证本地存储相对图片前缀往返转换。
 func TestLocalStorageRelativeImagePrefixRoundTrips(t *testing.T) {
 	prefix := "/images/"
 	content, err := article.NormalizeContent(article.ArticleContent{
@@ -308,6 +319,7 @@ func TestLocalStorageRelativeImagePrefixRoundTrips(t *testing.T) {
 
 func uint64Pointer(value uint64) *uint64 { return &value }
 
+// TestClientHTMLLinksAcceptWHATWGHostFormsAndASCIIWhitespace 验证客户端 HTML 链接接受 WHATWG 主机形式与 ASCII 空白。
 func TestClientHTMLLinksAcceptWHATWGHostFormsAndASCIIWhitespace(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	cases := []struct {
@@ -349,6 +361,7 @@ func TestClientHTMLLinksAcceptWHATWGHostFormsAndASCIIWhitespace(t *testing.T) {
 	}
 }
 
+// TestArticleImageHostNormalizationMatchesNest 验证文章图片主机按既有规则规范化。
 func TestArticleImageHostNormalizationMatchesNest(t *testing.T) {
 	accepted := []struct {
 		name      string
@@ -507,6 +520,7 @@ func TestArticleImageHostNormalizationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestArticleTextAlignUsesASCIICaseFolding 验证文章文本对齐属性使用 ASCII 大小写折叠。
 func TestArticleTextAlignUsesASCIICaseFolding(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	body := "<p style=\"text-al\u0130gn: center\">bad</p>" +
@@ -540,6 +554,7 @@ func TestArticleTextAlignUsesASCIICaseFolding(t *testing.T) {
 	}
 }
 
+// TestClientHTMLLinkValidationMatchesNestForQueryFragmentAndPort 验证客户端 HTML 链接对查询、片段和端口的校验。
 func TestClientHTMLLinkValidationMatchesNestForQueryFragmentAndPort(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	body := `<p><a href="https://example.com?x=1">q</a><a href="https://example.com#f">f</a><a href="https://example.com:99999/p">bad</a><a href="https://example.com/p?x=1#f">all</a><a href="mailto:reader@example.org">mail</a><a href="tel:123">tel</a></p><img src="https://cdn.test/images/a.png">`
@@ -557,6 +572,7 @@ func TestClientHTMLLinkValidationMatchesNestForQueryFragmentAndPort(t *testing.T
 	}
 }
 
+// TestArticleHTMLPreservesTextAlignAcrossNBSPAndUsesASCIIClassWhitespace 验证文章 HTML 在 NBSP 下保留文本对齐并使用 ASCII 类空白。
 func TestArticleHTMLPreservesTextAlignAcrossNBSPAndUsesASCIIClassWhitespace(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	body := "<p style=\"text-align:\u00a0center\">x</p><figure class=\"image\u00a0image-style-side\"><img src=\"https://cdn.test/images/a.png\"></figure>"
@@ -578,6 +594,7 @@ func TestArticleHTMLPreservesTextAlignAcrossNBSPAndUsesASCIIClassWhitespace(t *t
 	}
 }
 
+// TestArticleImageOriginCanonicalizesIDNAAndIPv6 验证文章图片源地址规范化 IDNA 与 IPv6 主机。
 func TestArticleImageOriginCanonicalizesIDNAAndIPv6(t *testing.T) {
 	cases := []struct {
 		name      string

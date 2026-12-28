@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
-// Status changes an article online state without creating a version.
+// Status 修改文章上下线状态，不创建新版本。
 func (s *Service) Status(ctx context.Context, actorID string, input dto.StatusRequest) (dto.ArticleSummaryResponse, error) {
 	if err := input.Validate(); err != nil {
 		return dto.ArticleSummaryResponse{}, err

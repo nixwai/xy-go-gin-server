@@ -7,7 +7,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/auth/contract"
 )
 
-// Options configures the authentication service and its injected boundaries.
+// Options 配置认证服务及其注入依赖。
 type Options struct {
 	JWTSecret         string
 	JWTIssuer         string
@@ -21,7 +21,7 @@ type Options struct {
 	PasswordTransport contract.PasswordTransport
 }
 
-// Service implements administrator and user authentication flows.
+// Service 实现管理员和用户认证流程。
 type Service struct {
 	jwtSecret         []byte
 	jwtIssuer         string
@@ -35,7 +35,7 @@ type Service struct {
 	passwordTransport contract.PasswordTransport
 }
 
-// PublicKey returns the configured RSA public key or an empty string when password transport is unavailable.
+// PublicKey 返回配置的 RSA 公钥；密码传输不可用时返回空字符串。
 func (s *Service) PublicKey() string {
 	if s == nil || s.passwordTransport == nil {
 		return ""
@@ -43,7 +43,7 @@ func (s *Service) PublicKey() string {
 	return s.passwordTransport.PublicKey()
 }
 
-// New constructs an authentication service from injected narrow dependencies.
+// New 使用注入的依赖创建认证服务。
 func New(options Options) (*Service, error) {
 	if len(options.JWTSecret) < 32 {
 		return nil, errors.New("JWT 密钥长度不足")

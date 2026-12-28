@@ -7,7 +7,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/role/dto"
 )
 
-// RegisterRoutes installs role list and mutation endpoints.
+// RegisterRoutes 注册角色列表和变更端点。
 func RegisterRoutes(router gin.IRouter, service *Service, guard middleware.Guard) {
 	root := middleware.Access{Role: middleware.Admin, Root: true}
 	router.GET("/role/list", guard(root), ginext.Wrap(func(c *gin.Context) (dto.Page, error) {

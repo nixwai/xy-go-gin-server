@@ -15,7 +15,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// MemoryRepository stores administrator data for DB-disabled execution.
+// MemoryRepository 为无数据库运行和测试保存管理员数据。
 type MemoryRepository struct {
 	mu          sync.RWMutex
 	rootMu      sync.Mutex
@@ -24,12 +24,12 @@ type MemoryRepository struct {
 	assignments map[uint64]map[uint64]struct{}
 }
 
-// NewMemoryRepository creates an empty administrator repository.
+// NewMemoryRepository 创建空的内存管理员仓储。
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{nextID: 1, admins: make(map[uint64]model.Admin), assignments: make(map[uint64]map[uint64]struct{})}
 }
 
-// FindByID returns a copy of an active administrator.
+// FindByID 返回未删除管理员的副本。
 func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Admin, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -41,7 +41,7 @@ func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Admin,
 	return &copyItem, nil
 }
 
-// FindByUsername returns a copy of an active administrator.
+// FindByUsername 返回未删除管理员的副本。
 func (r *MemoryRepository) FindByUsername(_ context.Context, username string) (*model.Admin, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -54,7 +54,7 @@ func (r *MemoryRepository) FindByUsername(_ context.Context, username string) (*
 	return nil, nil
 }
 
-// FindByUsernameIncludingDeleted finds a username even when it is soft deleted.
+// FindByUsernameIncludingDeleted 按用户名查询管理员，包含已软删除账号。
 func (r *MemoryRepository) FindByUsernameIncludingDeleted(_ context.Context, username string) (*model.Admin, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -67,7 +67,7 @@ func (r *MemoryRepository) FindByUsernameIncludingDeleted(_ context.Context, use
 	return nil, nil
 }
 
-// List returns filtered administrators and a total count.
+// List 返回筛选后的管理员及总数。
 func (r *MemoryRepository) List(_ context.Context, query dto.ListQuery) ([]model.Admin, int64, error) {
 	r.mu.RLock()
 	items := make([]model.Admin, 0, len(r.admins))
@@ -90,7 +90,7 @@ func (r *MemoryRepository) List(_ context.Context, query dto.ListQuery) ([]model
 	return items[start:end], total, nil
 }
 
-// Create stores a new administrator.
+// Create 保存新管理员。
 func (r *MemoryRepository) Create(_ context.Context, item *model.Admin) (*model.Admin, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -118,7 +118,7 @@ func (r *MemoryRepository) Create(_ context.Context, item *model.Admin) (*model.
 	return &result, nil
 }
 
-// Update applies a patch to an active administrator.
+// Update 对未删除管理员应用字段补丁。
 func (r *MemoryRepository) Update(_ context.Context, id uint64, patch contract.AdminPatch) (*model.Admin, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -157,7 +157,7 @@ func (r *MemoryRepository) Update(_ context.Context, id uint64, patch contract.A
 	return &result, nil
 }
 
-// Restore clears soft deletion and applies initialization fields.
+// Restore 清除软删除状态并应用初始化字段。
 func (r *MemoryRepository) Restore(_ context.Context, id uint64, patch contract.AdminPatch) (*model.Admin, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -187,7 +187,7 @@ func (r *MemoryRepository) Restore(_ context.Context, id uint64, patch contract.
 	return &result, nil
 }
 
-// SoftDelete marks an administrator deleted and removes its role assignments.
+// SoftDelete 将管理员标记为已删除、停用账号并移除其角色关联。
 func (r *MemoryRepository) SoftDelete(_ context.Context, id uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -204,7 +204,7 @@ func (r *MemoryRepository) SoftDelete(_ context.Context, id uint64) error {
 	return nil
 }
 
-// CountActiveRoots counts active, non-deleted root administrators.
+// CountActiveRoots 统计启用且未删除的根管理员数量。
 func (r *MemoryRepository) CountActiveRoots(_ context.Context) (int64, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -217,14 +217,14 @@ func (r *MemoryRepository) CountActiveRoots(_ context.Context) (int64, error) {
 	return count, nil
 }
 
-// ListRoleIDs returns sorted role identifiers assigned to an administrator.
+// ListRoleIDs 返回管理员已绑定角色的升序 ID 列表。
 func (r *MemoryRepository) ListRoleIDs(_ context.Context, adminID uint64) ([]uint64, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return sortedRoleIDs(r.assignments[adminID]), nil
 }
 
-// ListRoleIDsByAdminIDs returns role identifiers grouped by administrator.
+// ListRoleIDsByAdminIDs 按管理员 ID 归组返回角色 ID。
 func (r *MemoryRepository) ListRoleIDsByAdminIDs(_ context.Context, adminIDs []uint64) (map[uint64][]uint64, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -235,7 +235,7 @@ func (r *MemoryRepository) ListRoleIDsByAdminIDs(_ context.Context, adminIDs []u
 	return result, nil
 }
 
-// ListNonRootIDs returns active, non-deleted non-root administrator IDs.
+// ListNonRootIDs 返回未删除的非根管理员 ID。
 func (r *MemoryRepository) ListNonRootIDs(_ context.Context) ([]uint64, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -249,7 +249,7 @@ func (r *MemoryRepository) ListNonRootIDs(_ context.Context) ([]uint64, error) {
 	return ids, nil
 }
 
-// BindRole creates an administrator-role assignment.
+// BindRole 创建管理员角色关联。
 func (r *MemoryRepository) BindRole(_ context.Context, adminID, roleID uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -267,7 +267,7 @@ func (r *MemoryRepository) BindRole(_ context.Context, adminID, roleID uint64) e
 	return nil
 }
 
-// UnbindRole removes an administrator-role assignment.
+// UnbindRole 移除管理员角色关联。
 func (r *MemoryRepository) UnbindRole(_ context.Context, adminID, roleID uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -281,14 +281,14 @@ func (r *MemoryRepository) UnbindRole(_ context.Context, adminID, roleID uint64)
 	return nil
 }
 
-// Transaction rolls back in-memory administrator changes when work fails.
-// RootTransaction serializes in-memory root mutations for DB-disabled execution.
+// RootTransaction 通过独立互斥锁串行化内存根管理员变更，并在工作失败时回滚数据。
 func (r *MemoryRepository) RootTransaction(ctx context.Context, work func(context.Context, contract.Repository) error) error {
 	r.rootMu.Lock()
 	defer r.rootMu.Unlock()
 	return r.Transaction(ctx, work)
 }
 
+// Transaction 在内存仓储中执行工作；失败时回滚管理员、角色关联及 ID 计数器变更。
 func (r *MemoryRepository) Transaction(ctx context.Context, work func(context.Context, contract.Repository) error) error {
 	r.mu.RLock()
 	admins := make(map[uint64]model.Admin, len(r.admins))

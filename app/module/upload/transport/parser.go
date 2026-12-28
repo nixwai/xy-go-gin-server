@@ -13,19 +13,19 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Parser reads bounded multipart requests without depending on image processing or storage.
+// Parser 读取有界多部分请求，不依赖图片处理或存储。
 type Parser struct {
 	memoryBudget int64
 	maxFileSize  int64
 	maxFiles     int
 }
 
-// NewParser constructs a multipart parser with explicit request limits.
+// NewParser 使用显式请求限制创建多部分表单解析器。
 func NewParser(memoryBudget, maxFileSize int64, maxFiles int) *Parser {
 	return &Parser{memoryBudget: memoryBudget, maxFileSize: maxFileSize, maxFiles: maxFiles}
 }
 
-// ParseMultipart reads one file field and whitelisted text fields into memory.
+// ParseMultipart 将一个文件字段和白名单文本字段读入内存。
 func (s *Parser) ParseMultipart(c *gin.Context, field string, maxFiles int, allowedFields ...string) ([]contract.File, map[string]string, error) {
 	files, entries, err := s.parseMultipartValues(c, field, maxFiles, true, allowedFields...)
 	if err != nil {
@@ -43,17 +43,17 @@ func (s *Parser) ParseMultipart(c *gin.Context, field string, maxFiles int, allo
 	return files, values, nil
 }
 
-// ParseMultipartValues reads multipart values while preserving duplicate text fields for DTO validation.
+// ParseMultipartValues 读取多部分表单值，并保留重复文本字段供 DTO 校验。
 func (s *Parser) ParseMultipartValues(c *gin.Context, field string, maxFiles int, allowedFields ...string) ([]contract.File, map[string][]string, error) {
 	return s.parseMultipartValues(c, field, maxFiles, false, allowedFields...)
 }
 
-// ParseMultipartPartial reads an asset batch using the configured file-count and size limits.
+// ParseMultipartPartial 按配置的文件数和大小限制读取资源库批量上传。
 func (s *Parser) ParseMultipartPartial(c *gin.Context, field string, allowedFields ...string) ([]contract.File, map[string]string, error) {
 	return s.ParseMultipart(c, field, s.maxFiles, allowedFields...)
 }
 
-// ParseMultipartPartialValues reads an asset batch while preserving duplicate text fields for DTO validation.
+// ParseMultipartPartialValues 按配置限制读取资源库批量上传，并保留重复文本字段供 DTO 校验。
 func (s *Parser) ParseMultipartPartialValues(c *gin.Context, field string, allowedFields ...string) ([]contract.File, map[string][]string, error) {
 	return s.ParseMultipartValues(c, field, s.maxFiles, allowedFields...)
 }
@@ -158,7 +158,7 @@ func (s *Parser) parseMultipartValues(c *gin.Context, field string, maxFiles int
 	return files, values, nil
 }
 
-// MultipartBodyLimit returns a middleware limit suitable for the configured file boundary.
+// MultipartBodyLimit 返回适用于已配置文件边界的中间件请求体限制。
 func (s *Parser) MultipartBodyLimit() int64 {
 	return s.maxFileSize*int64(s.maxFiles) + 1024*1024
 }

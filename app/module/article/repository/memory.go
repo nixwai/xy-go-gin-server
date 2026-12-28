@@ -10,7 +10,7 @@ import (
 
 type memoryTransactionKey struct{}
 
-// MemoryRepository stores article data in memory for DB-disabled tests.
+// MemoryRepository 为无数据库测试保存文章数据。
 type MemoryRepository struct {
 	mu          sync.RWMutex
 	articles    map[uint64]model.Article
@@ -21,7 +21,7 @@ type MemoryRepository struct {
 	nextDraft   uint64
 }
 
-// NewMemoryRepository creates an empty in-memory article repository.
+// NewMemoryRepository 创建空的内存文章仓储。
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{articles: map[uint64]model.Article{}, versions: map[uint64]model.ArticleVersion{}, drafts: map[uint64]model.ArticleDraft{}, nextArticle: 1, nextVersion: 1, nextDraft: 1}
 }
@@ -41,7 +41,7 @@ func (r *MemoryRepository) lockWrite(ctx context.Context) func() {
 	return func() {}
 }
 
-// Run executes an in-memory transaction with rollback on failure.
+// Run 在内存仓储中执行事务，并在失败时回滚。
 func (r *MemoryRepository) Run(ctx context.Context, work func(context.Context, contract.Store) error) error {
 	if ctx.Value(memoryTransactionKey{}) == true {
 		return work(ctx, r)
@@ -85,5 +85,3 @@ func (r *MemoryRepository) restore(snapshot memorySnapshot) {
 	r.nextVersion = snapshot.nextVersion
 	r.nextDraft = snapshot.nextDraft
 }
-
-// ListArticles returns current article projections.

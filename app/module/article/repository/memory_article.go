@@ -9,6 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
+// ListArticles 按筛选条件分页返回当前文章投影及总数。
 func (r *MemoryRepository) ListArticles(ctx context.Context, q dto.ArticleQuery) ([]model.Article, int64, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -25,7 +26,7 @@ func (r *MemoryRepository) ListArticles(ctx context.Context, q dto.ArticleQuery)
 	return pageArticles(items, q.Page, q.PageSize)
 }
 
-// ListPublicArticles returns online article projections.
+// ListPublicArticles 返回已上线文章投影。
 func (r *MemoryRepository) ListPublicArticles(ctx context.Context, q dto.PageQuery) ([]model.Article, int64, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -41,8 +42,7 @@ func (r *MemoryRepository) ListPublicArticles(ctx context.Context, q dto.PageQue
 	return pageArticles(items, q.Page, q.PageSize)
 }
 
-// ListVersions returns article versions.
-
+// HasCategoryReferences 检查当前文章、草稿和待审核版本是否引用分类。
 func (r *MemoryRepository) HasCategoryReferences(ctx context.Context, id uint64) (bool, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -64,7 +64,7 @@ func (r *MemoryRepository) HasCategoryReferences(ctx context.Context, id uint64)
 	return false, nil
 }
 
-// FindArticle reads an article.
+// FindArticle 读取文章。
 func (r *MemoryRepository) FindArticle(ctx context.Context, id uint64, _ bool) (*model.Article, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -76,7 +76,7 @@ func (r *MemoryRepository) FindArticle(ctx context.Context, id uint64, _ bool) (
 	return &copy, nil
 }
 
-// CreateArticle inserts an article.
+// CreateArticle 插入文章。
 func (r *MemoryRepository) CreateArticle(ctx context.Context, item *model.Article) error {
 	unlock := r.lockWrite(ctx)
 	defer unlock()
@@ -91,7 +91,7 @@ func (r *MemoryRepository) CreateArticle(ctx context.Context, item *model.Articl
 	return nil
 }
 
-// UpdateArticle updates an article projection.
+// UpdateArticle 更新文章投影。
 func (r *MemoryRepository) UpdateArticle(ctx context.Context, id uint64, changes map[string]any) error {
 	unlock := r.lockWrite(ctx)
 	defer unlock()
@@ -104,7 +104,7 @@ func (r *MemoryRepository) UpdateArticle(ctx context.Context, id uint64, changes
 	return nil
 }
 
-// IncrementReadCount increments an online article.
+// IncrementReadCount 增加已上线且存在当前版本文章的阅读计数。
 func (r *MemoryRepository) IncrementReadCount(ctx context.Context, id uint64) (bool, error) {
 	unlock := r.lockWrite(ctx)
 	defer unlock()
@@ -116,5 +116,3 @@ func (r *MemoryRepository) IncrementReadCount(ctx context.Context, id uint64) (b
 	r.articles[id] = item
 	return true, nil
 }
-
-// FindVersion reads a version belonging to an article.

@@ -11,13 +11,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// Service manages user profiles, WeChat identities, and administrator user operations.
+// Service 管理用户资料、微信身份及管理员用户操作。
 type Service struct {
 	repository Repository
 	auditor    Auditor
 }
 
-// NewService creates a GORM-backed service or an in-memory service when db is nil.
+// NewService 创建 GORM 服务；db 为 nil 时创建内存服务。
 func NewService(db *gorm.DB, auditor Auditor) *Service {
 	if db == nil {
 		return NewServiceWithRepository(NewMemoryRepository(), auditor)
@@ -25,27 +25,27 @@ func NewService(db *gorm.DB, auditor Auditor) *Service {
 	return NewServiceWithRepository(NewGormRepository(db), auditor)
 }
 
-// NewServiceWithRepository creates a service with an explicit repository.
+// NewServiceWithRepository 使用显式仓储创建服务。
 func NewServiceWithRepository(repository Repository, auditor Auditor) *Service {
 	return &Service{repository: repository, auditor: auditor}
 }
 
-// FindByID implements the narrow user lookup contract used by authentication.
+// FindByID 提供认证所需的用户查询能力。
 func (s *Service) FindByID(ctx context.Context, id string) (*model.User, error) {
 	return s.repository.FindByID(ctx, id)
 }
 
-// FindByOpenID implements the narrow WeChat lookup contract used by authentication.
+// FindByOpenID 提供认证所需的微信用户查询能力。
 func (s *Service) FindByOpenID(ctx context.Context, openID string) (*model.User, error) {
 	return s.repository.FindByOpenID(ctx, openID)
 }
 
-// Create implements development user creation for authentication.
+// Create 提供认证所需的开发用户创建能力。
 func (s *Service) Create(ctx context.Context, input CreateInput) (*model.User, error) {
 	return s.repository.Create(ctx, input)
 }
 
-// UpsertWechat implements idempotent WeChat identity persistence.
+// UpsertWechat 提供幂等的微信身份持久化能力。
 func (s *Service) UpsertWechat(ctx context.Context, input WechatIdentityInput) (*model.User, error) {
 	existing, err := s.repository.FindByOpenID(ctx, input.OpenID)
 	if err != nil {
@@ -57,7 +57,7 @@ func (s *Service) UpsertWechat(ctx context.Context, input WechatIdentityInput) (
 	return s.repository.UpsertWechat(ctx, input)
 }
 
-// FindActiveUser returns an active user or an authentication error.
+// FindActiveUser 返回启用用户；不存在或停用时返回认证错误。
 func (s *Service) FindActiveUser(ctx context.Context, id string) (*model.User, error) {
 	value, err := s.FindByID(ctx, id)
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *Service) FindActiveUser(ctx context.Context, id string) (*model.User, e
 	return value, nil
 }
 
-// GetProfile returns the public profile for one user.
+// GetProfile 返回指定用户的公开资料。
 func (s *Service) GetProfile(ctx context.Context, id string) (ProfileResponse, error) {
 	value, err := s.FindByID(ctx, id)
 	if err != nil {
@@ -81,7 +81,7 @@ func (s *Service) GetProfile(ctx context.Context, id string) (ProfileResponse, e
 	return toProfile(*value), nil
 }
 
-// ListUsers returns administrator user-management records.
+// ListUsers 返回管理员用户管理记录。
 func (s *Service) ListUsers(ctx context.Context, query ListQuery) (Page, error) {
 	query, err := normalizeQuery(query)
 	if err != nil {
@@ -102,7 +102,7 @@ func (s *Service) ListUsers(ctx context.Context, query ListQuery) (Page, error) 
 	return Page{Items: result, Total: total, Page: query.Page, PageSize: query.PageSize, TotalPages: pages, HasNextPage: query.Page < pages, HasPreviousPage: query.Page > 1 && total > 0}, nil
 }
 
-// UpdateUser applies administrator-selected profile or status changes and records an audit event.
+// UpdateUser 应用管理员选择的资料或状态变更并记录审计事件。
 func (s *Service) UpdateUser(ctx context.Context, actorID string, input UpdateRequest) (UserResponse, error) {
 	if _, err := strconv.ParseUint(strings.TrimSpace(input.ID), 10, 64); err != nil {
 		return UserResponse{}, response.New(response.CodeNotFound, "用户不存在")

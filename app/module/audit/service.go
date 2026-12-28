@@ -22,13 +22,13 @@ import (
 
 var idPattern = regexp.MustCompile(`^[0-9]+$`)
 
-// Service records and queries administrator audit events.
+// Service 记录并查询管理员审计事件。
 type Service struct {
 	repository Repository
 	now        func() time.Time
 }
 
-// NewService creates an audit service backed by GORM or memory when db is nil.
+// NewService 创建审计服务；db 为 nil 时使用内存仓储，否则使用 GORM 仓储。
 func NewService(db *gorm.DB) *Service {
 	if db == nil {
 		return NewServiceWithRepository(repository.NewMemoryRepository())
@@ -36,12 +36,12 @@ func NewService(db *gorm.DB) *Service {
 	return NewServiceWithRepository(repository.NewGormRepository(db))
 }
 
-// NewServiceWithRepository creates an audit service with an explicit repository.
+// NewServiceWithRepository 使用显式仓储创建审计服务。
 func NewServiceWithRepository(repo Repository) *Service {
 	return &Service{repository: repo, now: time.Now}
 }
 
-// Record stores a redacted audit event.
+// Record 保存脱敏后的审计事件。
 func (s *Service) Record(ctx context.Context, input contract.RecordInput) error {
 	if strings.TrimSpace(input.Action) == "" || strings.TrimSpace(input.ResourceType) == "" {
 		return response.New(response.CodeBadRequest, "审计动作和资源类型不能为空")
@@ -72,7 +72,7 @@ func (s *Service) Record(ctx context.Context, input contract.RecordInput) error 
 	})
 }
 
-// GetOptions returns audit action, resource, and result filters.
+// GetOptions 返回审计操作、资源类型和结果筛选项。
 func (s *Service) GetOptions() dto.Options {
 	return dto.Options{
 		Actions: []dto.Option{
@@ -103,7 +103,7 @@ func (s *Service) GetOptions() dto.Options {
 	}
 }
 
-// List returns audit records in descending creation order.
+// List 按创建时间降序返回审计记录。
 func (s *Service) List(ctx context.Context, query dto.ListQuery) (dto.Page, error) {
 	if err := query.Validate(); err != nil {
 		return dto.Page{}, err

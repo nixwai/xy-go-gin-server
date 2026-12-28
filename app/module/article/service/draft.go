@@ -11,7 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
-// DraftList returns private draft metadata for one administrator.
+// DraftList 返回单个管理员的私有草稿元数据。
 func (s *Service) DraftList(ctx context.Context, actorID string, query dto.DraftQuery) (dto.Page[dto.DraftSummaryResponse], error) {
 	if err := query.Validate(); err != nil {
 		return dto.Page[dto.DraftSummaryResponse]{}, err
@@ -43,7 +43,7 @@ func (s *Service) DraftList(ctx context.Context, actorID string, query dto.Draft
 	return makePage(result, total, query.Page, query.PageSize), nil
 }
 
-// DraftDetail returns one private draft and hides ownership details.
+// DraftDetail 返回单个私有草稿并隐藏所有权细节。
 func (s *Service) DraftDetail(ctx context.Context, actorID, idValue string) (dto.DraftResponse, error) {
 	owner, err := parseID(actorID)
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *Service) DraftDetail(ctx context.Context, actorID, idValue string) (dto
 	return s.publicDraft(ctx, *item), nil
 }
 
-// DraftCreate reuses a blank new-article draft or creates one atomically.
+// DraftCreate 复用空白新文章草稿，或原子创建新草稿。
 func (s *Service) DraftCreate(ctx context.Context, actorID string) (dto.DraftResponse, error) {
 	owner, err := parseID(actorID)
 	if err != nil {
@@ -100,7 +100,7 @@ func (s *Service) DraftCreate(ctx context.Context, actorID string) (dto.DraftRes
 	return result, err
 }
 
-// DraftOpen opens an existing draft or creates one from an article version.
+// DraftOpen 打开已有草稿，或从文章版本创建草稿。
 func (s *Service) DraftOpen(ctx context.Context, actorID string, input dto.DraftOpenRequest) (struct {
 	Draft dto.DraftResponse `json:"draft"`
 }, error) {
@@ -193,7 +193,7 @@ func (s *Service) DraftOpen(ctx context.Context, actorID string, input dto.Draft
 	return result, err
 }
 
-// DraftReset replaces a draft with an article version snapshot.
+// DraftReset 用文章版本快照替换草稿内容。
 func (s *Service) DraftReset(ctx context.Context, actorID string, input dto.DraftResetRequest) (dto.DraftResponse, error) {
 	if err := input.Validate(); err != nil {
 		return dto.DraftResponse{}, err
@@ -272,7 +272,7 @@ func (s *Service) DraftReset(ctx context.Context, actorID string, input dto.Draf
 	return result, err
 }
 
-// DraftSave validates and saves a private draft with optimistic revision control.
+// DraftSave 使用乐观锁保存私有草稿。
 func (s *Service) DraftSave(ctx context.Context, actorID string, input dto.DraftSaveRequest) (dto.DraftResponse, error) {
 	if err := input.Validate(); err != nil {
 		return dto.DraftResponse{}, err
@@ -347,7 +347,7 @@ func (s *Service) DraftSave(ctx context.Context, actorID string, input dto.Draft
 	return result, err
 }
 
-// DraftDelete removes a private draft after a revision check.
+// DraftDelete 在检查修订号后删除私有草稿。
 func (s *Service) DraftDelete(ctx context.Context, actorID string, input dto.DraftRevisionRequest) error {
 	if err := input.Validate(); err != nil {
 		return err

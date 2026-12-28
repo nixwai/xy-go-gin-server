@@ -6,14 +6,15 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 )
 
+// AssetDTOIDPattern 校验资源库 DTO 中正整数字符串 ID 的格式。
 var AssetDTOIDPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// ImageSoftDeleteRequest identifies an asset image for soft deletion.
+// ImageSoftDeleteRequest 标识要软删除的资源图片。
 type ImageSoftDeleteRequest struct {
 	ID string `json:"id"`
 }
 
-// ValidationSchema mirrors CreateAssetFolderDto.
+// ValidationSchema 返回创建文件夹请求的校验规则。
 func (CreateFolderRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("name",
@@ -26,7 +27,7 @@ func (CreateFolderRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors UpdateAssetFolderDto.
+// ValidationSchema 返回更新文件夹请求的校验规则。
 func (UpdateFolderRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.MatchesRule(AssetDTOIDPattern, "文件夹 ID 必须为正整数字符串"), ginext.IsStringRule("文件夹 ID 必须为字符串")),
@@ -38,21 +39,21 @@ func (UpdateFolderRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors SoftDeleteAssetFolderDto.
+// ValidationSchema 返回文件夹 ID 请求的校验规则。
 func (IDRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.MatchesRule(AssetDTOIDPattern, "文件夹 ID 必须为正整数字符串"), ginext.IsStringRule("文件夹 ID 必须为字符串")),
 	}}
 }
 
-// ValidationSchema mirrors AssetImageSoftDeleteDto.
+// ValidationSchema 返回图片软删除请求的校验规则。
 func (ImageSoftDeleteRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.MatchesRule(AssetDTOIDPattern, "图片 ID 必须为正整数字符串"), ginext.IsStringRule("图片 ID 必须为字符串")),
 	}}
 }
 
-// ValidationSchema mirrors AssetImageMoveDto.
+// ValidationSchema 返回图片移动请求的校验规则。
 func (ImageMoveRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.MatchesRule(AssetDTOIDPattern, "图片 ID 必须为正整数字符串"), ginext.IsStringRule("图片 ID 必须为字符串")),
@@ -60,7 +61,7 @@ func (ImageMoveRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors AssetImageUpdateDto.
+// ValidationSchema 返回图片更新请求的校验规则。
 func (ImageUpdateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.MatchesRule(AssetDTOIDPattern, "图片 ID 必须为正整数字符串"), ginext.IsStringRule("图片 ID 必须为字符串")),
@@ -72,7 +73,7 @@ func (ImageUpdateRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors AssetImageListQueryDto.
+// ValidationSchema 返回图片列表查询的校验规则。
 func (ImageListQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.RequiredField("folderId", ginext.MatchesRule(AssetDTOIDPattern, "文件夹 ID 必须为正整数字符串"), ginext.IsStringRule("文件夹 ID 必须为字符串")),
@@ -81,7 +82,7 @@ func (ImageListQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors AssetImageSearchQueryDto.
+// ValidationSchema 返回图片搜索查询的校验规则。
 func (ImageSearchQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.RequiredField("keyword",

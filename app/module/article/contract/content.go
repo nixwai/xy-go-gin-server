@@ -1,6 +1,6 @@
 package contract
 
-// ArticleContent is the editable content shared by drafts and versions.
+// ArticleContent 是草稿和版本共用的可编辑文章内容。
 type ArticleContent struct {
 	Title      string
 	Summary    string

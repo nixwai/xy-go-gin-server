@@ -1,4 +1,4 @@
-// Package testdb opens and migrates an isolated MySQL database for integration tests.
+// Package testdb 为集成测试打开并迁移隔离的 MySQL 数据库。
 package testdb
 
 import (
@@ -19,8 +19,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// Open resets the schema of the MySQL database named by XY_TEST_MYSQL_DSN.
-// Tests are skipped when the environment variable is absent.
+// Open 重置 XY_TEST_MYSQL_DSN 指定数据库的 schema。
+// 环境变量缺失时跳过测试。
 func Open(t *testing.T) *gorm.DB {
 	t.Helper()
 	dsn := os.Getenv("XY_TEST_MYSQL_DSN")
@@ -49,7 +49,7 @@ func Open(t *testing.T) *gorm.DB {
 	if err := migrator.Drop(); err != nil && !errors.Is(err, migrate.ErrNilVersion) && !errors.Is(err, migrate.ErrNoChange) {
 		t.Fatalf("drop MySQL schema: %v", err)
 	}
-	// Drop removes every table including schema_migrations; reopen so the driver recreates it before Up.
+	// Drop 会删除包含 schema_migrations 在内的所有表；需重新打开迁移器，使其在 Up 前重建版本表。
 	if _, err := migrator.Close(); err != nil {
 		t.Fatalf("close dropped migrator: %v", err)
 	}

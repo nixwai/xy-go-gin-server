@@ -10,19 +10,18 @@ import (
 
 type originalMethodKey struct{}
 
-// HeadHandler dispatches HEAD requests to matching GET handlers while exposing Gin route metadata.
+// HeadHandler 将 HEAD 请求分派到匹配的 GET 处理器，并暴露 Gin 路由元数据。
 type HeadHandler struct {
 	next                    *gin.Engine
 	trailingRoutes          map[string]struct{}
 	excludeTrailingPrefixes []string
 }
 
-// Routes returns the underlying Gin routes for contract tests and diagnostics.
+// Routes 返回底层 Gin 路由信息，供契约测试和诊断使用。
 func (h *HeadHandler) Routes() gin.RoutesInfo { return h.next.Routes() }
 
-// HeadGET dispatches HEAD requests to the matching GET handler without writing a response body.
-// It also normalizes a single trailing slash only when the normalized path is an exact
-// registered GET/HEAD/POST business route, avoiding Gin redirects and path.Clean aliases.
+// HeadGET 将 HEAD 请求分派到匹配的 GET 处理器，且不写出响应体。
+// 只有当去掉单个尾斜杠后的路径精确匹配已注册的 GET/HEAD/POST 业务路由时，才会规范化路径，避免触发 Gin 重定向或 path.Clean 别名。
 func HeadGET(next *gin.Engine, excludeTrailingPrefixes ...string) *HeadHandler {
 	h := &HeadHandler{
 		next:                    next,
@@ -41,7 +40,7 @@ func HeadGET(next *gin.Engine, excludeTrailingPrefixes ...string) *HeadHandler {
 	return h
 }
 
-// ServeHTTP implements http.Handler.
+// ServeHTTP 处理请求，并执行 HEAD 兼容分派及单尾斜杠规范化。
 func (h *HeadHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	next := h.next
 	if normalized, changed := h.normalizeSingleTrailingSlash(r); changed {
@@ -107,7 +106,7 @@ func prefixMatchesPath(pathValue, prefix string) bool {
 	return pathValue == trimmed || strings.HasPrefix(pathValue, trimmed+"/")
 }
 
-// IsHead reports whether the current Gin request originally arrived as HEAD.
+// IsHead 判断当前 Gin 请求最初是否为 HEAD 请求。
 func IsHead(c *gin.Context) bool {
 	return c.Request.Context().Value(originalMethodKey{}) == http.MethodHead
 }

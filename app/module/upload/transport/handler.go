@@ -11,16 +11,21 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Service is the narrow upload capability consumed by HTTP routes.
+// Service 提供 HTTP 路由所需的上传能力。
 type Service interface {
+	// ParseMultipartValues 读取上传文件并保留重复文本字段。
 	ParseMultipartValues(*gin.Context, string, int, ...string) ([]contract.File, map[string][]string, error)
+	// MaxFiles 返回单批允许的最大文件数。
 	MaxFiles() int
+	// UploadImage 处理并存储单张图片。
 	UploadImage(context.Context, contract.File, string, string, bool) (contract.Image, error)
+	// BatchUploadImages 处理并存储一批图片。
 	BatchUploadImages(context.Context, []contract.File, string) (contract.BatchUploadResult, error)
+	// PublicURL 返回存储键对应的公开 URL。
 	PublicURL(string) string
 }
 
-// RegisterRoutes registers the two administrator upload endpoints.
+// RegisterRoutes 注册两个管理员上传端点。
 func RegisterRoutes(router gin.IRouter, service Service, guard middleware.Guard) {
 	access := middleware.Access{Role: middleware.Admin}
 	router.POST("/upload/image", guard(access), func(c *gin.Context) {

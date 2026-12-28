@@ -44,6 +44,7 @@ func (r driftRepo) Update(_ context.Context, _ uint64, _ map[string]any) (*model
 	return &r.item, nil
 }
 
+// TestMenuSyncSeedsRegistryAndAuditsUpdates 验证菜单同步补齐注册表并审计更新。
 func TestMenuSyncSeedsRegistryAndAuditsUpdates(t *testing.T) {
 	permissions := permission.NewService(nil, nil)
 	if err := permissions.Sync(context.Background()); err != nil {
@@ -89,6 +90,7 @@ func TestMenuSyncSeedsRegistryAndAuditsUpdates(t *testing.T) {
 	}
 }
 
+// TestMenuInvalidIDReturnsNotFound 验证菜单非法 ID 返回未找到错误。
 func TestMenuInvalidIDReturnsNotFound(t *testing.T) {
 	permissions := permission.NewService(nil, nil)
 	if err := permissions.Sync(context.Background()); err != nil {
@@ -117,6 +119,7 @@ func TestMenuInvalidIDReturnsNotFound(t *testing.T) {
 	}
 }
 
+// TestMenuSyncRejectsPersistedStructuralDrift 验证菜单同步拒绝持久化结构漂移。
 func TestMenuSyncRejectsPersistedStructuralDrift(t *testing.T) {
 	permissions := permission.NewService(nil, nil)
 	if err := permissions.Sync(context.Background()); err != nil {
@@ -130,6 +133,7 @@ func TestMenuSyncRejectsPersistedStructuralDrift(t *testing.T) {
 	}
 }
 
+// TestMenuTitleValidationUsesValidatorJSLength 验证菜单标题长度按 validator.js 规则校验。
 func TestMenuTitleValidationUsesValidatorJSLength(t *testing.T) {
 	permissions := permission.NewService(nil, nil)
 	if err := permissions.Sync(context.Background()); err != nil {
@@ -197,6 +201,7 @@ func menuCurrentOrder(t *testing.T, service *menu.Service, id string) int {
 	return 0
 }
 
+// TestNullableIntPreservesPublicLayoutEncodingAndBaselineJSONBehavior 验证 NullableInt 保留公开结构、编码和基线 JSON 行为。
 func TestNullableIntPreservesPublicLayoutEncodingAndBaselineJSONBehavior(t *testing.T) {
 	value := 7
 	typed := ginext.NullableInt{Set: true, Value: &value}
@@ -230,6 +235,7 @@ func TestNullableIntPreservesPublicLayoutEncodingAndBaselineJSONBehavior(t *test
 	}
 }
 
+// TestMenuUpdateIntegerRangeAndErrorPriority 验证菜单更新整数范围及错误优先级。
 func TestMenuUpdateIntegerRangeAndErrorPriority(t *testing.T) {
 	ctx := context.Background()
 	permissions := permission.NewService(nil, nil)

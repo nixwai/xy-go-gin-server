@@ -15,13 +15,17 @@ const (
 	articleSummaryLimit = 100
 	articleBodyLimit    = 1024 * 1024
 	rejectReasonLimit   = 500
-	ArticleTitleLimit   = articleTitleLimit
+	// ArticleTitleLimit 是文章标题允许的最大字符数。
+	ArticleTitleLimit = articleTitleLimit
+	// ArticleSummaryLimit 是文章摘要允许的最大字符数。
 	ArticleSummaryLimit = articleSummaryLimit
-	ArticleBodyLimit    = articleBodyLimit
-	RejectReasonLimit   = rejectReasonLimit
+	// ArticleBodyLimit 是文章正文 HTML 允许的最大字节数。
+	ArticleBodyLimit = articleBodyLimit
+	// RejectReasonLimit 是文章驳回原因允许的最大字符数。
+	RejectReasonLimit = rejectReasonLimit
 )
 
-// ValidID reports whether value matches the public positive integer ID format.
+// ValidID 判断 value 是否符合公开的正整数 ID 格式。
 func ValidID(value string) bool { return idPattern.MatchString(value) }
 
 func parseID(value string) (uint64, error) {
@@ -56,12 +60,12 @@ func articleDraftFilterFields() []ginext.Field {
 	}
 }
 
-// ValidationSchema mirrors PageQueryDto.
+// ValidationSchema 返回通用分页查询的校验规则。
 func (PageQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: ginext.PageFields()}
 }
 
-// ValidationSchema mirrors ArticleCategoryQueryDto used by category-options.
+// ValidationSchema 返回分类选择器查询的校验规则。
 func (CategoryOptionsQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("name", ginext.MaxLengthRule(128, "名称过长"), ginext.IsStringRule("名称必须为字符串")),
@@ -73,7 +77,7 @@ func (CategoryOptionsQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors ArticleQueryDto.
+// ValidationSchema 返回文章列表查询的校验规则。
 func (ArticleQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("createdByName", ginext.MaxLengthRule(128, "首次发布人过长"), ginext.IsStringRule("首次发布人必须为字符串")),
@@ -87,14 +91,14 @@ func (ArticleQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors ArticleDraftQueryDto.
+// ValidationSchema 返回草稿列表查询的校验规则。
 func (DraftQuery) ValidationSchema() ginext.Schema {
 	fields := articleDraftFilterFields()
 	fields = append(fields, ginext.PageFields()...)
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors ArticleReviewQueryDto.
+// ValidationSchema 返回审核列表查询的校验规则。
 func (ReviewQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("submittedByName", ginext.MaxLengthRule(128, "提交人过长"), ginext.IsStringRule("提交人必须为字符串")),
@@ -106,12 +110,12 @@ func (ReviewQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors ArticleIdDto.
+// ValidationSchema 返回文章 ID 查询的校验规则。
 func (ArticleIDQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{articleIDField("id", "记录 ID 必须为正整数字符串")}}
 }
 
-// ValidationSchema mirrors ArticleContentQueryDto.
+// ValidationSchema 返回文章内容查询的校验规则。
 func (ContentQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.IfPresentField("versionId", ginext.MatchesRule(idPattern, "版本 ID 必须为正整数字符串"), ginext.IsStringRule("版本 ID 必须为字符串")),
@@ -119,7 +123,7 @@ func (ContentQuery) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleVersionQueryDto.
+// ValidationSchema 返回版本历史查询的校验规则。
 func (VersionQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.RequiredField("articleId", ginext.MatchesRule(idPattern, "文章 ID 必须为正整数字符串"), ginext.IsStringRule("文章 ID 必须为字符串")),
@@ -128,14 +132,14 @@ func (VersionQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors ArticleReviewDetailQueryDto.
+// ValidationSchema 返回审核详情查询的校验规则。
 func (ReviewDetailQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("versionId", ginext.MatchesRule(idPattern, "版本 ID 必须为正整数字符串"), ginext.IsStringRule("版本 ID 必须为字符串")),
 	}}
 }
 
-// ValidationSchema mirrors ArticleDraftOpenDto.
+// ValidationSchema 返回打开草稿请求的校验规则。
 func (DraftOpenRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("articleId", ginext.MatchesRule(idPattern, "文章 ID 必须为正整数字符串"), ginext.IsStringRule("文章 ID 必须为字符串")),
@@ -143,7 +147,7 @@ func (DraftOpenRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleDraftRevisionDto.
+// ValidationSchema 返回草稿修订请求的校验规则。
 func (DraftRevisionRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		articleRevisionField(),
@@ -151,7 +155,7 @@ func (DraftRevisionRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleDraftResetDto.
+// ValidationSchema 返回重置草稿请求的校验规则。
 func (DraftResetRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("sourceVersionId", ginext.MatchesRule(idPattern, "版本 ID 必须为正整数字符串"), ginext.IsStringRule("版本 ID 必须为字符串")),
@@ -160,7 +164,7 @@ func (DraftResetRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleDraftSaveDto.
+// ValidationSchema 返回保存草稿请求的校验规则。
 func (DraftSaveRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("title", ginext.MaxLengthRule(articleTitleLimit, "标题不能超过40个字符"), ginext.IsStringRule("标题必须为字符串")),
@@ -173,7 +177,7 @@ func (DraftSaveRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleReviewSubmitDto.
+// ValidationSchema 返回提交审核请求的校验规则。
 func (ReviewSubmitRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.IfNotNullField("expectedCurrentVersionId", ginext.MatchesRule(idPattern, "当前版本 ID 必须为正整数字符串"), ginext.IsStringRule("当前版本 ID 必须为字符串或null")),
@@ -182,7 +186,7 @@ func (ReviewSubmitRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleReviewActionDto.
+// ValidationSchema 返回审核操作请求的校验规则。
 func (ReviewActionRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("versionId", ginext.MatchesRule(idPattern, "版本 ID 必须为正整数字符串"), ginext.IsStringRule("版本 ID 必须为字符串")),
@@ -190,7 +194,7 @@ func (ReviewActionRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleReviewRejectDto.
+// ValidationSchema 返回审核驳回请求的校验规则。
 func (ReviewRejectRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.OptionalField("reason", ginext.MaxLengthRule(rejectReasonLimit, "驳回原因不能超过500个字符"), ginext.IsStringRule("驳回原因必须为字符串")).Trim(),
@@ -199,7 +203,7 @@ func (ReviewRejectRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleStatusDto.
+// ValidationSchema 返回文章状态请求的校验规则。
 func (StatusRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("isOnline", ginext.IsBooleanRule("上下架状态必须为布尔值")),

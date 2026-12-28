@@ -2,7 +2,7 @@ package dto
 
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
 
-// ListQuery contains role filters and page settings.
+// ListQuery 保存角色筛选条件和分页参数。
 type ListQuery struct {
 	Page     int    `form:"page" json:"page"`
 	PageSize int    `form:"pageSize" json:"pageSize"`
@@ -12,14 +12,14 @@ type ListQuery struct {
 	IsSystem *bool  `form:"isSystem" json:"isSystem"`
 }
 
-// CreateInput contains role creation fields.
+// CreateInput 保存角色创建字段。
 type CreateInput struct {
 	Code        string
 	Name        string
 	Description *string
 }
 
-// UpdateInput contains mutable role fields.
+// UpdateInput 保存可修改的角色字段。
 type UpdateInput struct {
 	ID          string
 	Name        ginext.NullableString
@@ -27,13 +27,13 @@ type UpdateInput struct {
 	IsActive    ginext.NullableBool
 }
 
-// BindingInput contains a role and permission ID list.
+// BindingInput 保存角色 ID 和权限 ID 列表。
 type BindingInput struct {
 	RoleID        string   `json:"roleId"`
 	PermissionIDs []string `json:"permissionIds"`
 }
 
-// Response is the public role representation.
+// Response 是公开的角色表示。
 type Response struct {
 	ID            string   `json:"id"`
 	Code          string   `json:"code"`
@@ -46,7 +46,7 @@ type Response struct {
 	PermissionIDs []string `json:"permissionIds"`
 }
 
-// Page is a page of public roles.
+// Page 是公开角色的分页结果。
 type Page struct {
 	Items           []Response `json:"items"`
 	Total           int64      `json:"total"`
@@ -57,14 +57,14 @@ type Page struct {
 	HasPreviousPage bool       `json:"hasPreviousPage"`
 }
 
-// CreateRequest is the transport request for role creation.
+// CreateRequest 是角色创建接口的请求结构。
 type CreateRequest struct {
 	Code        string  `json:"code" binding:"required"`
 	Name        string  `json:"name" binding:"required"`
 	Description *string `json:"description"`
 }
 
-// UpdateRequest is the transport request for role updates.
+// UpdateRequest 是角色更新接口的请求结构。
 type UpdateRequest struct {
 	ID          string                `json:"id" binding:"required"`
 	Name        ginext.NullableString `json:"name"`
@@ -72,7 +72,7 @@ type UpdateRequest struct {
 	IsActive    ginext.NullableBool   `json:"isActive"`
 }
 
-// IDRequest identifies a role.
+// IDRequest 标识一个角色。
 type IDRequest struct {
 	ID string `json:"id" binding:"required"`
 }

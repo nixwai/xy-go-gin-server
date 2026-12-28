@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// ListDrafts 仅返回当前管理员的草稿元数据。
 func (r *Repository) ListDrafts(ctx context.Context, ownerID uint64, query dto.DraftQuery) ([]model.ArticleDraft, int64, error) {
 	if err := query.Validate(); err != nil {
 		return nil, 0, err
@@ -35,8 +36,7 @@ func (r *Repository) ListDrafts(ctx context.Context, ownerID uint64, query dto.D
 	return items, total, err
 }
 
-// HasCategoryReferences checks current article, draft, and pending-version references.
-
+// FindDraft 仅读取指定管理员拥有的草稿。
 func (r *Repository) FindDraft(ctx context.Context, id, ownerID uint64, lock bool) (*model.ArticleDraft, error) {
 	var item model.ArticleDraft
 	db := r.query(ctx)
@@ -50,7 +50,7 @@ func (r *Repository) FindDraft(ctx context.Context, id, ownerID uint64, lock boo
 	return &item, err
 }
 
-// FindArticleDraft finds one draft per owner and article.
+// FindArticleDraft 按所有者与文章查找唯一草稿。
 func (r *Repository) FindArticleDraft(ctx context.Context, articleID, ownerID uint64) (*model.ArticleDraft, error) {
 	var item model.ArticleDraft
 	err := r.query(ctx).Where("article_id = ? AND owner_id = ?", articleID, ownerID).First(&item).Error
@@ -60,7 +60,7 @@ func (r *Repository) FindArticleDraft(ctx context.Context, articleID, ownerID ui
 	return &item, err
 }
 
-// FindBlankNewDraft finds the unique reusable blank new-article draft.
+// FindBlankNewDraft 查找唯一可复用的空白新文章草稿。
 func (r *Repository) FindBlankNewDraft(ctx context.Context, ownerID uint64) (*model.ArticleDraft, error) {
 	var item model.ArticleDraft
 	err := r.query(ctx).Where("owner_id = ? AND article_id IS NULL AND title = '' AND summary = '' AND body_html = '' AND category_id IS NULL AND cover_url IS NULL", ownerID).First(&item).Error
@@ -70,12 +70,12 @@ func (r *Repository) FindBlankNewDraft(ctx context.Context, ownerID uint64) (*mo
 	return &item, err
 }
 
-// CreateDraft inserts a private draft.
+// CreateDraft 插入私有草稿。
 func (r *Repository) CreateDraft(ctx context.Context, item *model.ArticleDraft) error {
 	return r.query(ctx).Create(item).Error
 }
 
-// UpdateDraft performs an optimistic revision compare-and-set.
+// UpdateDraft 使用修订号执行乐观锁比较并更新草稿。
 func (r *Repository) UpdateDraft(ctx context.Context, id, ownerID uint64, revision int, changes map[string]any) error {
 	result := r.query(ctx).Model(&model.ArticleDraft{}).Where("id = ? AND owner_id = ? AND revision = ?", id, ownerID, revision).Updates(changes)
 	if result.Error != nil {
@@ -90,7 +90,7 @@ func (r *Repository) UpdateDraft(ctx context.Context, id, ownerID uint64, revisi
 	return nil
 }
 
-// DeleteDraft physically removes a private draft.
+// DeleteDraft 物理删除私有草稿。
 func (r *Repository) DeleteDraft(ctx context.Context, id uint64) error {
 	return r.query(ctx).Delete(&model.ArticleDraft{}, id).Error
 }

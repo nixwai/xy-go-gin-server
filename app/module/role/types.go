@@ -6,47 +6,47 @@ import (
 	"gorm.io/gorm"
 )
 
-// ListQuery contains role filters and page settings.
+// ListQuery 保存角色筛选条件和分页参数。
 type ListQuery = dto.ListQuery
 
-// CreateInput contains role creation fields.
+// CreateInput 保存角色创建字段。
 type CreateInput = dto.CreateInput
 
-// UpdateInput contains mutable role fields.
+// UpdateInput 保存可修改的角色字段。
 type UpdateInput = dto.UpdateInput
 
-// BindingInput contains a role and permission ID list.
+// BindingInput 保存角色 ID 和权限 ID 列表。
 type BindingInput = dto.BindingInput
 
-// Response is the public role representation.
+// Response 是公开的角色表示。
 type Response = dto.Response
 
-// Page is a page of public roles.
+// Page 是公开角色的分页结果。
 type Page = dto.Page
 
-// CreateRequest is the transport request for role creation.
+// CreateRequest 是角色创建接口的请求结构。
 type CreateRequest = dto.CreateRequest
 
-// UpdateRequest is the transport request for role updates.
+// UpdateRequest 是角色更新接口的请求结构。
 type UpdateRequest = dto.UpdateRequest
 
-// IDRequest identifies a role.
+// IDRequest 标识一个角色。
 type IDRequest = dto.IDRequest
 
-// Repository persists roles and role-permission assignments.
+// Repository 持久化角色及角色权限关联。
 type Repository = repository.Repository
 
-// GormRepository persists roles and permissions with GORM.
+// GormRepository 使用 GORM 持久化角色和权限。
 type GormRepository = repository.GormRepository
 
-// MemoryRepository stores roles for DB-disabled execution.
+// MemoryRepository 为无数据库运行保存角色。
 type MemoryRepository = repository.MemoryRepository
 
-// MemoryRepositoryLocal preserves the pre-refactor exported memory repository name.
+// MemoryRepositoryLocal 是 MemoryRepository 的类型别名。
 type MemoryRepositoryLocal = MemoryRepository
 
-// NewGormRepository creates a GORM-backed role repository.
+// NewGormRepository 创建基于 GORM 的角色仓储。
 func NewGormRepository(db *gorm.DB) *GormRepository { return repository.NewGormRepository(db) }
 
-// NewMemoryRepository creates an empty role repository.
+// NewMemoryRepository 创建空的角色仓储。
 func NewMemoryRepository() *MemoryRepositoryLocal { return repository.NewMemoryRepository() }

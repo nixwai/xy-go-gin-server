@@ -15,6 +15,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/security"
 )
 
+// TestRefreshAndLogoutIsolateAdministratorAndUserSessions 验证刷新与注销隔离管理员和用户会话。
 func TestRefreshAndLogoutIsolateAdministratorAndUserSessions(t *testing.T) {
 	hash, salt, err := security.HashPassword("Password123")
 	if err != nil {
@@ -63,6 +64,7 @@ func assertRefreshCode(t *testing.T, err error) {
 	}
 }
 
+// TestCleanupServiceRemovesExpiredSessionFamiliesOnStart 验证清理服务启动时删除过期会话族。
 func TestCleanupServiceRemovesExpiredSessionFamiliesOnStart(t *testing.T) {
 	store := auth.NewMemorySessionStore()
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, Admins: &adminStore{items: map[uint64]*model.Admin{}}, Users: &userStore{items: map[uint64]*model.User{}}, Sessions: store})
@@ -93,6 +95,7 @@ func TestCleanupServiceRemovesExpiredSessionFamiliesOnStart(t *testing.T) {
 	t.Fatal("expired session was not removed by cleanup worker")
 }
 
+// TestHTTPWechatProviderMatchesNestResponseClassification 验证 HTTP 微信提供者按响应状态分类结果。
 func TestHTTPWechatProviderMatchesNestResponseClassification(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -151,6 +154,7 @@ func (s *failingCleanupStore) DeleteExpiredFamilies(context.Context, time.Time, 
 	return 0, s.err
 }
 
+// TestCleanupServiceReportsErrors 验证清理服务会报告错误。
 func TestCleanupServiceReportsErrors(t *testing.T) {
 	store := &failingCleanupStore{MemorySessionStore: auth.NewMemorySessionStore(), err: errors.New("cleanup failed")}
 	service, err := auth.NewService(auth.Options{

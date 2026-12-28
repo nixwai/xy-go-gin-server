@@ -9,13 +9,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// GormFolderStore persists asset folders with GORM.
+// GormFolderStore 使用 GORM 持久化资源文件夹。
 type GormFolderStore struct{ db *gorm.DB }
 
-// NewGormFolderStore constructs a folder store.
+// NewGormFolderStore 创建文件夹存储。
 func NewGormFolderStore(db *gorm.DB) *GormFolderStore { return &GormFolderStore{db: db} }
 
-// List returns active folders in one owner scope or across all owners.
+// List 返回指定所有者范围内或全部所有者的有效文件夹。
 func (r *GormFolderStore) List(ctx context.Context, ownerID *uint64) ([]model.AssetFolder, error) {
 	var items []model.AssetFolder
 	query := withContext(ctx, r.db).Where("deleted_at IS NULL")
@@ -26,7 +26,7 @@ func (r *GormFolderStore) List(ctx context.Context, ownerID *uint64) ([]model.As
 	return items, err
 }
 
-// FindByID returns one active folder or nil when it does not exist.
+// FindByID 返回单个有效文件夹；不存在时返回 nil。
 func (r *GormFolderStore) FindByID(ctx context.Context, id uint64) (*model.AssetFolder, error) {
 	var item model.AssetFolder
 	err := withContext(ctx, r.db).Where("id = ? AND deleted_at IS NULL", id).First(&item).Error
@@ -36,7 +36,7 @@ func (r *GormFolderStore) FindByID(ctx context.Context, id uint64) (*model.Asset
 	return &item, err
 }
 
-// FindByName returns an active sibling with the same name.
+// FindByName 返回同级的同名有效文件夹。
 func (r *GormFolderStore) FindByName(ctx context.Context, ownerID uint64, parentID *uint64, name string, excludeID *uint64) (*model.AssetFolder, error) {
 	query := withContext(ctx, r.db).Where("owner_admin_id = ? AND name = ? AND deleted_at IS NULL", ownerID, name)
 	if parentID == nil {
@@ -55,24 +55,24 @@ func (r *GormFolderStore) FindByName(ctx context.Context, ownerID uint64, parent
 	return &item, err
 }
 
-// ListChildren returns active direct children.
+// ListChildren 返回有效的直接子文件夹。
 func (r *GormFolderStore) ListChildren(ctx context.Context, parentID uint64) ([]model.AssetFolder, error) {
 	var items []model.AssetFolder
 	err := withContext(ctx, r.db).Where("parent_id = ? AND deleted_at IS NULL", parentID).Order("name ASC, id ASC").Find(&items).Error
 	return items, err
 }
 
-// Create inserts one folder.
+// Create 插入一个文件夹。
 func (r *GormFolderStore) Create(ctx context.Context, item *model.AssetFolder) error {
 	return withContext(ctx, r.db).Create(item).Error
 }
 
-// UpdateName changes one active folder name.
+// UpdateName 修改一个有效文件夹的名称。
 func (r *GormFolderStore) UpdateName(ctx context.Context, id uint64, name string) error {
 	return withContext(ctx, r.db).Model(&model.AssetFolder{}).Where("id = ? AND deleted_at IS NULL", id).Update("name", name).Error
 }
 
-// SoftDelete marks one active folder deleted.
+// SoftDelete 将单个有效文件夹标记为已删除。
 func (r *GormFolderStore) SoftDelete(ctx context.Context, id uint64, deletedAt time.Time) error {
 	return withContext(ctx, r.db).Model(&model.AssetFolder{}).Where("id = ? AND deleted_at IS NULL", id).Update("deleted_at", deletedAt).Error
 }

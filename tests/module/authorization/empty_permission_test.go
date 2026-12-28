@@ -8,6 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/authorization"
 )
 
+// TestEmptyRolePermissionsDoNotFallBackToFullCatalog 验证角色权限为空时不会回退为完整权限目录。
 func TestEmptyRolePermissionsDoNotFallBackToFullCatalog(t *testing.T) {
 	operator := &model.Admin{ID: 9, IsActive: true, IsRoot: false}
 	permissions := permissionReader{items: []model.Permission{

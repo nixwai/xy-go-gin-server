@@ -15,13 +15,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Repository persists categories with GORM.
+// Repository 使用 GORM 持久化分类。
 type Repository struct{ db *gorm.DB }
 
-// NewRepository creates a GORM category repository.
+// NewRepository 创建基于 GORM 的分类仓储。
 func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
 
-// List returns active categories matching the supplied filters.
+// List 返回符合筛选条件的有效分类。
 func (r *Repository) List(ctx context.Context, query dto.CategoryQuery) ([]model.ArticleCategory, int64, error) {
 	query, err := query.Normalized()
 	if err != nil {
@@ -64,7 +64,7 @@ func filterContains(db *gorm.DB, column, value string) *gorm.DB {
 	return db.Where(fmt.Sprintf("LOCATE(CAST(LOWER(?) AS BINARY), CAST(LOWER(%s) AS BINARY)) > 0", column), value)
 }
 
-// FindByID returns an active category, optionally locked for a write transaction.
+// FindByID 返回有效分类，并可在写事务中获取行锁。
 func (r *Repository) FindByID(ctx context.Context, id uint64, lock bool) (*model.ArticleCategory, error) {
 	var item model.ArticleCategory
 	db := database.Handle(ctx, r.db).Where("id = ? AND deleted_at IS NULL", id)
@@ -78,7 +78,7 @@ func (r *Repository) FindByID(ctx context.Context, id uint64, lock bool) (*model
 	return &item, err
 }
 
-// FindMany returns active categories by id.
+// FindMany 按 ID 返回有效分类。
 func (r *Repository) FindMany(ctx context.Context, ids []uint64) ([]model.ArticleCategory, error) {
 	if len(ids) == 0 {
 		return []model.ArticleCategory{}, nil
@@ -88,23 +88,23 @@ func (r *Repository) FindMany(ctx context.Context, ids []uint64) ([]model.Articl
 	return items, err
 }
 
-// Create inserts a category.
+// Create 插入分类。
 func (r *Repository) Create(ctx context.Context, item *model.ArticleCategory) error {
 	return database.Handle(ctx, r.db).Create(item).Error
 }
 
-// Update changes an active category.
+// Update 修改有效分类。
 func (r *Repository) Update(ctx context.Context, id uint64, changes map[string]any) error {
 	return database.Handle(ctx, r.db).Model(&model.ArticleCategory{}).Where("id = ? AND deleted_at IS NULL", id).Updates(changes).Error
 }
 
-// SoftDelete marks a category deleted without touching historical snapshots.
+// SoftDelete 标记分类已删除，不修改历史文章快照。
 func (r *Repository) SoftDelete(ctx context.Context, id uint64) error {
 	now := time.Now().UTC()
 	return database.Handle(ctx, r.db).Model(&model.ArticleCategory{}).Where("id = ? AND deleted_at IS NULL", id).Update("deleted_at", now).Error
 }
 
-// Run executes a category mutation in one transaction.
+// Run 在单个事务中执行分类变更。
 func (r *Repository) Run(ctx context.Context, work func(context.Context, Store) error) error {
 	return database.Transaction(ctx, r.db, func(txctx context.Context) error { return work(txctx, &Repository{db: database.Handle(txctx, r.db)}) })
 }

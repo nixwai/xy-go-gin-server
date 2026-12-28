@@ -10,19 +10,24 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/health"
 )
 
-// RouteRegistrar registers one module's routes on the application router group.
+// RouteRegistrar 将单个模块的路由注册到应用路由组。
 type RouteRegistrar func(*gin.RouterGroup, middleware.Guard)
 
-// Modules contains the ordered module routes and process lifecycle hooks.
+// Modules 保存有序的模块路由、静态文件处理器和进程生命周期钩子。
 type Modules struct {
-	Guard      middleware.Guard
-	Routes     []RouteRegistrar
+	// Guard 为模块路由提供统一的访问守卫。
+	Guard middleware.Guard
+	// Routes 保存按注册顺序执行的模块路由。
+	Routes []RouteRegistrar
+	// LocalFiles 提供本地图片与静态资源处理器。
 	LocalFiles http.Handler
-	Start      func(context.Context)
-	Stop       func()
+	// Start 在 HTTP 服务启动时启动后台任务。
+	Start func(context.Context)
+	// Stop 在服务停止时关闭后台任务。
+	Stop func()
 }
 
-// BuildModules constructs all application modules in dependency order.
+// BuildModules 按依赖顺序构造所有应用模块。
 func BuildModules(deps *Deps) (*Modules, error) {
 	if deps == nil {
 		return nil, errors.New("dependencies are nil")

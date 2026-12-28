@@ -10,6 +10,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
+// ListDrafts 返回当前管理员的草稿。
 func (r *MemoryRepository) ListDrafts(ctx context.Context, owner uint64, q dto.DraftQuery) ([]model.ArticleDraft, int64, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -23,8 +24,7 @@ func (r *MemoryRepository) ListDrafts(ctx context.Context, owner uint64, q dto.D
 	return pageDrafts(items, q.Page, q.PageSize)
 }
 
-// HasCategoryReferences checks current article, draft, and pending version references.
-
+// FindDraft 读取指定管理员拥有的草稿。
 func (r *MemoryRepository) FindDraft(ctx context.Context, id, owner uint64, _ bool) (*model.ArticleDraft, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -36,7 +36,7 @@ func (r *MemoryRepository) FindDraft(ctx context.Context, id, owner uint64, _ bo
 	return &copy, nil
 }
 
-// FindArticleDraft finds an owner's article draft.
+// FindArticleDraft 按文章和所有者查找草稿。
 func (r *MemoryRepository) FindArticleDraft(ctx context.Context, articleID, owner uint64) (*model.ArticleDraft, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -49,7 +49,7 @@ func (r *MemoryRepository) FindArticleDraft(ctx context.Context, articleID, owne
 	return nil, nil
 }
 
-// FindBlankNewDraft finds a reusable blank draft.
+// FindBlankNewDraft 查找可复用的空白新文章草稿。
 func (r *MemoryRepository) FindBlankNewDraft(ctx context.Context, owner uint64) (*model.ArticleDraft, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -62,7 +62,7 @@ func (r *MemoryRepository) FindBlankNewDraft(ctx context.Context, owner uint64) 
 	return nil, nil
 }
 
-// CreateDraft inserts a draft with owner uniqueness checks.
+// CreateDraft 在检查所有者唯一约束后插入草稿。
 func (r *MemoryRepository) CreateDraft(ctx context.Context, item *model.ArticleDraft) error {
 	unlock := r.lockWrite(ctx)
 	defer unlock()
@@ -87,7 +87,7 @@ func (r *MemoryRepository) CreateDraft(ctx context.Context, item *model.ArticleD
 	return nil
 }
 
-// UpdateDraft performs an optimistic revision compare-and-set.
+// UpdateDraft 使用修订号执行乐观锁比较并更新草稿。
 func (r *MemoryRepository) UpdateDraft(ctx context.Context, id, owner uint64, revision int, changes map[string]any) error {
 	unlock := r.lockWrite(ctx)
 	defer unlock()
@@ -113,7 +113,7 @@ func (r *MemoryRepository) UpdateDraft(ctx context.Context, id, owner uint64, re
 	return nil
 }
 
-// DeleteDraft removes a draft.
+// DeleteDraft 删除草稿。
 func (r *MemoryRepository) DeleteDraft(ctx context.Context, id uint64) error {
 	unlock := r.lockWrite(ctx)
 	defer unlock()

@@ -20,6 +20,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLRoleSingleIDsAndBindMessagesRestoreBaseline 验证 MySQL 角色单 ID 与绑定消息恢复基线。
 func TestMySQLRoleSingleIDsAndBindMessagesRestoreBaseline(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()
@@ -111,6 +112,7 @@ func TestMySQLRoleSingleIDsAndBindMessagesRestoreBaseline(t *testing.T) {
 	}
 }
 
+// TestMySQLExplicitNullRoleUpdateReturnsInternalEnvelope 验证 MySQL 角色显式 null 更新返回内部错误信封。
 func TestMySQLExplicitNullRoleUpdateReturnsInternalEnvelope(t *testing.T) {
 	db := testdb.Open(t)
 	description := "desc"
@@ -164,6 +166,7 @@ func TestMySQLExplicitNullRoleUpdateReturnsInternalEnvelope(t *testing.T) {
 	}
 }
 
+// TestMySQLRolePermissionBindAndUnbindPreserveRawIDBoundaries 验证 MySQL 角色权限绑定与解绑保留原始 ID 边界。
 func TestMySQLRolePermissionBindAndUnbindPreserveRawIDBoundaries(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()

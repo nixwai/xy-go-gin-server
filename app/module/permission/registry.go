@@ -1,6 +1,6 @@
 package permission
 
-// RegisteredDefinitions returns the complete code-owned permission catalog.
+// RegisteredDefinitions 返回完整的代码权限目录。
 func RegisteredDefinitions() []Definition {
 	return []Definition{
 		{Code: "system.user.read", Name: "查看用户", Description: "查看微信用户列表和公开资料", Category: "system.user", IsAssignable: true},

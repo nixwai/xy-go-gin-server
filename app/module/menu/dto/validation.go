@@ -7,7 +7,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Validate checks menu update input.
+// Validate 检查菜单更新输入。
 func (r Request) Validate() error {
 	if r.ID == "" {
 		return response.New(response.CodeBadRequest, "菜单 ID 不能为空")
@@ -30,7 +30,7 @@ func (r Request) Validate() error {
 	return nil
 }
 
-// Validate checks menu update input for the HTTP-only numeric adapter.
+// Validate 检查支持大整数排序值的菜单更新输入。
 func (r UpdateRequest) Validate() error {
 	if r.ID == "" {
 		return response.New(response.CodeBadRequest, "菜单 ID 不能为空")

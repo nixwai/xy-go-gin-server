@@ -54,23 +54,31 @@ func (o *orderedObject) set(name string, item value) {
 	o.values[name] = item
 }
 
-// OptionalMode describes whether a DTO field may be absent or null.
+// OptionalMode 描述 DTO 字段是否允许省略或为 null。
 type OptionalMode uint8
 
 const (
+	// RequiredValue 表示字段必须存在且不能为 null。
 	RequiredValue OptionalMode = iota
+	// OptionalValue 表示字段缺失或为 null 时跳过校验。
 	OptionalValue
+	// SkipIfMissingValue 表示仅当字段缺失时跳过校验。
 	SkipIfMissingValue
+	// SkipIfNullValue 表示仅当字段为 null 时跳过校验。
 	SkipIfNullValue
 )
 
-// TransformKind describes a Nest class-transformer boundary transform.
+// TransformKind 描述字段在进入校验前的类型转换方式。
 type TransformKind uint8
 
 const (
+	// TransformNone 表示不进行字段值转换。
 	TransformNone TransformKind = iota
+	// TransformTrim 表示裁剪字符串首尾空白。
 	TransformTrim
+	// TransformNumber 表示按 JavaScript 数值规则转换字段值。
 	TransformNumber
+	// TransformBooleanString 表示将 "true" 或 "false" 字符串转换为布尔值。
 	TransformBooleanString
 )
 
@@ -97,7 +105,7 @@ const (
 	ruleIsNotEmptyEach
 )
 
-// Rule is one class-validator equivalent constraint.
+// Rule 描述单条校验约束及其错误消息。
 type Rule struct {
 	kind    ruleKind
 	message string
@@ -109,129 +117,136 @@ type Rule struct {
 	strict  bool
 }
 
-// Field describes one DTO property and its validation order.
+// Field 描述一个 DTO 字段、可选性、类型转换和校验规则。
 type Field struct {
-	Name      string
-	Optional  OptionalMode
+	// Name 是字段在请求中的键名。
+	Name string
+	// Optional 指定字段缺失或为 null 时的处理方式。
+	Optional OptionalMode
+	// Transform 指定校验前的类型转换方式。
 	Transform TransformKind
-	Default   *float64
-	Rules     []Rule
+	// Default 是字段缺失时使用的数值默认值。
+	Default *float64
+	// Rules 是按顺序执行的校验规则。
+	Rules []Rule
 }
 
-// Schema is an ordered Nest-compatible DTO validation schema.
+// Schema 按顺序保存 DTO 字段校验定义。
 type Schema struct {
+	// Fields 按校验顺序保存字段定义。
 	Fields []Field
 }
 
-// SchemaProvider marks a request DTO with a Nest-compatible validation schema.
+// SchemaProvider 表示可提供 DTO 字段校验定义的请求类型。
 type SchemaProvider interface {
+	// ValidationSchema 返回请求 DTO 的字段校验定义。
 	ValidationSchema() Schema
 }
 
-// RequiredField creates a field that validates missing and null values.
+// RequiredField 创建要求字段存在且非 null 的字段规则。
 func RequiredField(name string, rules ...Rule) Field {
 	return Field{Name: name, Optional: RequiredValue, Rules: rules}
 }
 
-// OptionalField creates a field that skips missing and null values (IsOptional).
+// OptionalField 创建允许字段缺失或为 null 并跳过校验的字段规则。
 func OptionalField(name string, rules ...Rule) Field {
 	return Field{Name: name, Optional: OptionalValue, Rules: rules}
 }
 
-// IfPresentField creates a field that skips only missing values (ValidateIf value !== undefined).
+// IfPresentField 创建仅在字段缺失时跳过校验的字段规则。
 func IfPresentField(name string, rules ...Rule) Field {
 	return Field{Name: name, Optional: SkipIfMissingValue, Rules: rules}
 }
 
-// IfNotNullField creates a field that skips only null values (ValidateIf value !== null).
+// IfNotNullField 创建仅在字段为 null 时跳过校验的字段规则。
 func IfNotNullField(name string, rules ...Rule) Field {
 	return Field{Name: name, Optional: SkipIfNullValue, Rules: rules}
 }
 
-// Trim applies the class-transformer string trim transform.
+// Trim 为字段启用字符串首尾空白裁剪。
 func (f Field) Trim() Field { f.Transform = TransformTrim; return f }
 
-// AsNumber applies the @Type(() => Number) query transform.
+// AsNumber 按 JavaScript 数值规则转换字段值后再校验。
 func (f Field) AsNumber() Field { f.Transform = TransformNumber; return f }
 
-// AsBooleanString applies the query string true/false transform.
+// AsBooleanString 将字符串 "true" 或 "false" 转换为布尔值。
 func (f Field) AsBooleanString() Field { f.Transform = TransformBooleanString; return f }
 
-// WithDefaultNumber assigns the Nest DTO property default for an absent field.
+// WithDefaultNumber 为缺失字段设置数值默认值。
 func (f Field) WithDefaultNumber(value float64) Field {
 	f.Default = &value
 	return f
 }
 
-// IsStringRule mirrors @IsString.
+// IsStringRule 创建字符串类型校验规则。
 func IsStringRule(message string) Rule { return Rule{kind: ruleIsString, message: message} }
 
-// IsNotEmptyRule mirrors @IsNotEmpty.
+// IsNotEmptyRule 创建非空字符串校验规则。
 func IsNotEmptyRule(message string) Rule { return Rule{kind: ruleIsNotEmpty, message: message} }
 
-// IsBooleanRule mirrors @IsBoolean.
+// IsBooleanRule 创建布尔类型校验规则。
 func IsBooleanRule(message string) Rule { return Rule{kind: ruleIsBoolean, message: message} }
 
-// IsIntRule mirrors @IsInt.
+// IsIntRule 创建整数校验规则。
 func IsIntRule(message string) Rule { return Rule{kind: ruleIsInt, message: message} }
 
-// MinRule mirrors @Min.
+// MinRule 创建不小于 value 的数值校验规则。
 func MinRule(value float64, message string) Rule {
 	return Rule{kind: ruleMin, min: value, message: message}
 }
 
-// MaxRule mirrors @Max.
+// MaxRule 创建不大于 value 的数值校验规则。
 func MaxRule(value float64, message string) Rule {
 	return Rule{kind: ruleMax, max: value, message: message}
 }
 
-// MinLengthRule mirrors @MinLength.
+// MinLengthRule 创建最小长度校验规则。
 func MinLengthRule(value int, message string) Rule {
 	return Rule{kind: ruleMinLength, minInt: value, message: message}
 }
 
-// MaxLengthRule mirrors @MaxLength.
+// MaxLengthRule 创建最大长度校验规则。
 func MaxLengthRule(value int, message string) Rule {
 	return Rule{kind: ruleMaxLength, maxInt: value, message: message}
 }
 
-// LengthRule mirrors @Length.
+// LengthRule 创建闭区间长度校验规则。
 func LengthRule(min, max int, message string) Rule {
 	return Rule{kind: ruleLength, minInt: min, maxInt: max, message: message}
 }
 
-// MatchesRule mirrors @Matches.
+// MatchesRule 创建必须匹配正则表达式的校验规则。
 func MatchesRule(pattern *regexp.Regexp, message string) Rule {
 	return Rule{kind: ruleMatches, pattern: pattern, message: message}
 }
 
-// IsBase64Rule mirrors @IsBase64.
+// IsBase64Rule 创建 Base64 格式校验规则。
 func IsBase64Rule(message string) Rule { return Rule{kind: ruleIsBase64, message: message} }
 
-// IsURLRule mirrors @IsUrl with the HTTP(S) protocol options used by the Nest DTOs.
+// IsURLRule 创建仅接受 HTTP(S) 绝对 URL 的校验规则。
 func IsURLRule(message string) Rule { return Rule{kind: ruleIsURL, message: message} }
 
-// IsISO8601Rule mirrors @IsISO8601.
+// IsISO8601Rule 创建 ISO 8601 日期时间校验规则；strict 控制是否校验日历日期。
 func IsISO8601Rule(strict bool, message string) Rule {
 	return Rule{kind: ruleIsISO8601, strict: strict, message: message}
 }
 
-// IsArrayRule mirrors @IsArray.
+// IsArrayRule 创建数组类型校验规则。
 func IsArrayRule(message string) Rule { return Rule{kind: ruleIsArray, message: message} }
 
-// ArrayNotEmptyRule mirrors @ArrayNotEmpty.
+// ArrayNotEmptyRule 创建非空数组校验规则。
 func ArrayNotEmptyRule(message string) Rule { return Rule{kind: ruleArrayNotEmpty, message: message} }
 
-// ArrayUniqueRule mirrors @ArrayUnique.
+// ArrayUniqueRule 创建数组元素唯一校验规则。
 func ArrayUniqueRule(message string) Rule { return Rule{kind: ruleArrayUnique, message: message} }
 
-// IsStringEachRule mirrors @IsString({ each: true }).
+// IsStringEachRule 创建要求数组每个元素均为字符串的校验规则。
 func IsStringEachRule(message string) Rule { return Rule{kind: ruleIsStringEach, message: message} }
 
-// IsNotEmptyEachRule mirrors @IsNotEmpty({ each: true }).
+// IsNotEmptyEachRule 创建要求数组每个元素均非空的校验规则。
 func IsNotEmptyEachRule(message string) Rule { return Rule{kind: ruleIsNotEmptyEach, message: message} }
 
-// PageFields returns the common PageQueryDto fields in class-validator order.
+// PageFields 返回分页查询字段及其默认值和校验规则。
 func PageFields() []Field {
 	return []Field{
 		OptionalField("page", MinRule(1, "页码不能小于1"), IsIntRule("页码必须是整数")).AsNumber().WithDefaultNumber(1),
@@ -239,7 +254,7 @@ func PageFields() []Field {
 	}
 }
 
-// CursorFields returns the common CursorPageQueryDto fields in class-validator order.
+// CursorFields 返回游标分页查询字段及其默认值和校验规则。
 func CursorFields() []Field {
 	return []Field{
 		OptionalField("limit", MaxRule(100, "每页条数不能大于100"), MinRule(1, "每页条数不能小于1"), IsIntRule("每页条数必须是整数")).AsNumber().WithDefaultNumber(20),
@@ -588,7 +603,7 @@ func jsTrim(value string) string {
 	return strings.TrimFunc(value, isJSWhitespaceRune)
 }
 
-// JSTrim trims the same Unicode whitespace set as JavaScript String.prototype.trim.
+// JSTrim 按 JavaScript String.prototype.trim 的 Unicode 空白集合裁剪字符串。
 func JSTrim(value string) string { return jsTrim(value) }
 
 var jsDecimalPattern = regexp.MustCompile(`^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$`)
@@ -649,7 +664,7 @@ func jsNumberString(value string) float64 {
 	return number
 }
 
-// StringLength returns the validator.js isLength-compatible string length.
+// StringLength 返回与 validator.js isLength 兼容的字符串长度。
 func StringLength(value string) int { return jsStringLength(value) }
 
 func jsStringLength(value string) int {
@@ -954,7 +969,7 @@ func (v value) generic() any {
 	}
 }
 
-// UTF16Length returns JavaScript String.length for a valid UTF-8 string.
+// UTF16Length 返回字符串按 JavaScript String.length 计算的 UTF-16 码元数量。
 func UTF16Length(value string) int {
 	length := 0
 	for _, r := range value {
@@ -967,7 +982,7 @@ func UTF16Length(value string) int {
 	return length
 }
 
-// TruncateUTF16 truncates a string to at most max JavaScript UTF-16 code units.
+// TruncateUTF16 将字符串截断到至多 max 个 UTF-16 码元；若边界落在补充平面字符上，则写入 U+FFFD。
 func TruncateUTF16(value string, max int) string {
 	if max <= 0 {
 		return ""

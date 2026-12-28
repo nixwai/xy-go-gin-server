@@ -11,6 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/security"
 )
 
+// TestPasswordTransportUsesRSAOAEPWithSHA256 验证密码传输使用 RSA-OAEP-SHA256。
 func TestPasswordTransportUsesRSAOAEPWithSHA256(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

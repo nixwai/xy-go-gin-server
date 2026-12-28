@@ -5,13 +5,15 @@ import (
 	"encoding/json"
 )
 
-// NullableString preserves the distinction between an omitted JSON field and an explicit null.
+// NullableString 保留 JSON 字段省略与显式 null 之间的区别。
 type NullableString struct {
-	Set   bool
+	// Set 表示该字段在 JSON 中出现过。
+	Set bool
+	// Value 为 nil 表示显式 null，否则保存字符串值。
 	Value *string
 }
 
-// UnmarshalJSON records field presence and accepts either a JSON string or null.
+// UnmarshalJSON 记录字段是否出现，并接受 JSON 字符串或 null。
 func (v *NullableString) UnmarshalJSON(data []byte) error {
 	v.Set = true
 	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
@@ -26,7 +28,7 @@ func (v *NullableString) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// StringValue returns the underlying string, or an empty string when null.
+// StringValue 返回底层字符串；值为 null 时返回空字符串。
 func (v NullableString) StringValue() string {
 	if v.Value == nil {
 		return ""
@@ -34,13 +36,15 @@ func (v NullableString) StringValue() string {
 	return *v.Value
 }
 
-// NullableBool preserves the distinction between an omitted JSON field and an explicit null.
+// NullableBool 保留 JSON 字段省略与显式 null 之间的区别。
 type NullableBool struct {
-	Set   bool
+	// Set 表示该字段在 JSON 中出现过。
+	Set bool
+	// Value 为 nil 表示显式 null，否则保存布尔值。
 	Value *bool
 }
 
-// UnmarshalJSON records field presence and accepts either a JSON boolean or null.
+// UnmarshalJSON 记录字段是否出现，并接受 JSON 布尔值或 null。
 func (v *NullableBool) UnmarshalJSON(data []byte) error {
 	v.Set = true
 	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
@@ -55,13 +59,15 @@ func (v *NullableBool) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// NullableInt preserves the distinction between an omitted JSON field and an explicit null.
+// NullableInt 保留 JSON 字段省略与显式 null 之间的区别。
 type NullableInt struct {
-	Set   bool
+	// Set 表示该字段在 JSON 中出现过。
+	Set bool
+	// Value 为 nil 表示显式 null，否则保存整数值。
 	Value *int
 }
 
-// UnmarshalJSON records field presence and accepts either a JSON integer or null.
+// UnmarshalJSON 记录字段是否出现，并接受 JSON 整数或 null。
 func (v *NullableInt) UnmarshalJSON(data []byte) error {
 	v.Set = true
 	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {

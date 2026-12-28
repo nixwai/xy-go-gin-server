@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// Session is the internal refresh-token representation shared by administrator and user auth flows.
+// Session 是管理员和用户认证流程共用的内部刷新令牌会话表示。
 type Session struct {
 	ID                  uint64
 	SubjectID           uint64
@@ -17,7 +17,7 @@ type Session struct {
 	LastUsedAt          *time.Time
 }
 
-// AdminSession persists one administrator refresh-token session.
+// AdminSession 保存一条管理员刷新令牌会话。
 type AdminSession struct {
 	ID                  uint64     `gorm:"primaryKey;autoIncrement;type:bigint unsigned"`
 	AdminID             uint64     `gorm:"column:admin_id;not null;index"`
@@ -31,10 +31,10 @@ type AdminSession struct {
 	LastUsedAt          *time.Time `gorm:"column:last_used_at"`
 }
 
-// TableName returns the administrator session table name.
+// TableName 返回管理员会话表名。
 func (AdminSession) TableName() string { return "admin_session" }
 
-// UserSession persists one user refresh-token session.
+// UserSession 保存一条用户刷新令牌会话。
 type UserSession struct {
 	ID                  uint64     `gorm:"primaryKey;autoIncrement;type:bigint unsigned"`
 	UserID              uint64     `gorm:"column:user_id;not null;index"`
@@ -48,5 +48,5 @@ type UserSession struct {
 	LastUsedAt          *time.Time `gorm:"column:last_used_at"`
 }
 
-// TableName returns the user session table name.
+// TableName 返回用户会话表名。
 func (UserSession) TableName() string { return "user_session" }

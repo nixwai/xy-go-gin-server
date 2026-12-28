@@ -61,6 +61,7 @@ func queryBindingMessage(t *testing.T, rawQuery string, dst any) string {
 	return public.Message
 }
 
+// TestJSONDTOValidationMatchesNest 验证 JSON DTO 校验符合既有接口契约。
 func TestJSONDTOValidationMatchesNest(t *testing.T) {
 	cases := []struct {
 		name string
@@ -239,6 +240,7 @@ func TestJSONDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestQueryDTOValidationMatchesNest 验证查询 DTO 校验符合既有接口契约。
 func TestQueryDTOValidationMatchesNest(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -365,6 +367,7 @@ func TestQueryDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestMultipartDTOValidationMatchesNest 验证多部分 DTO 校验符合既有接口契约。
 func TestMultipartDTOValidationMatchesNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service, err := upload.NewService(upload.Options{MaxFileSize: 64, MaxFiles: 3, MemoryBudget: 128}, upload.NewMemoryStorage(), nil)
@@ -469,6 +472,7 @@ func TestMultipartDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestUnexportedRequestDTOValidationMatchesNest 验证未导出请求 DTO 校验符合既有接口契约。
 func TestUnexportedRequestDTOValidationMatchesNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -530,6 +534,7 @@ func TestUnexportedRequestDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestAdditionalDTOValidationMatchesNest 验证附加 DTO 校验符合既有接口契约。
 func TestAdditionalDTOValidationMatchesNest(t *testing.T) {
 	jsonCases := []struct {
 		name, body string
@@ -656,6 +661,7 @@ func TestAdditionalDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestJSONNumericFormsNormalizeLikeNest 验证 JSON 数值形式按既有规则规范化。
 func TestJSONNumericFormsNormalizeLikeNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cases := []struct {
@@ -669,7 +675,7 @@ func TestJSONNumericFormsNormalizeLikeNest(t *testing.T) {
 			body: `{"id":"1","revision":1.0,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
 			dst:  &article.DraftSaveRequest{},
 			check: func(t *testing.T) {
-				// The concrete value is checked by the generic wrapper below.
+				// 具体数值由下方通用包装逻辑检查。
 			},
 		},
 		{
@@ -759,6 +765,7 @@ func TestJSONNumericFormsNormalizeLikeNest(t *testing.T) {
 	}
 }
 
+// TestJSONRootValidationMatchesNest 验证 JSON 根值校验符合既有接口契约。
 func TestJSONRootValidationMatchesNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, body := range []string{`[]`, `"x"`, `123`, `true`} {
@@ -799,6 +806,7 @@ func TestJSONRootValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestURLValidatorUnicodeHostsAndIPv6ZonesMatchNest 验证 URL 校验器处理 Unicode 主机和 IPv6 zone。
 func TestURLValidatorUnicodeHostsAndIPv6ZonesMatchNest(t *testing.T) {
 	valid := []string{
 		"http://😀.com",
@@ -825,6 +833,7 @@ func TestURLValidatorUnicodeHostsAndIPv6ZonesMatchNest(t *testing.T) {
 	}
 }
 
+// TestMalformedMultipartUsesRequestParameterError 验证格式错误的多部分请求返回请求参数错误。
 func TestMalformedMultipartUsesRequestParameterError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service, err := upload.NewService(upload.Options{MaxFileSize: 4, MaxFiles: 3, MemoryBudget: 128}, upload.NewMemoryStorage(), nil)

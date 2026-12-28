@@ -9,7 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/admin/service"
 )
 
-// RegisterRoutes installs the eight administrator endpoints from the Nest contract.
+// RegisterRoutes 注册八个管理员 HTTP 端点。
 func RegisterRoutes(router gin.IRouter, service *service.Service, authorization contract.AuthorizationReader, guard middleware.Guard) {
 	adminAccess := middleware.Access{Role: middleware.Admin}
 	rootAccess := middleware.Access{Role: middleware.Admin, Root: true}

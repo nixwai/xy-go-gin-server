@@ -1,4 +1,4 @@
-// Package ginext adapts validated Gin requests to typed handlers.
+// Package ginext 将已校验的 Gin 请求绑定到类型化处理器。
 package ginext
 
 import (
@@ -20,7 +20,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Wrap invokes a handler and translates its result into the API envelope.
+// Wrap 调用处理器并将其返回值转换为 API 响应信封。
 func Wrap[O any](fn func(*gin.Context) (O, error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		out, err := fn(c)
@@ -32,7 +32,7 @@ func Wrap[O any](fn func(*gin.Context) (O, error)) gin.HandlerFunc {
 	}
 }
 
-// WrapJSON validates a JSON DTO before invoking its handler.
+// WrapJSON 校验 JSON DTO 后调用处理器。
 func WrapJSON[Req, O any](fn func(*gin.Context, Req) (O, error)) gin.HandlerFunc {
 	return Wrap(func(c *gin.Context) (O, error) {
 		var in Req
@@ -44,7 +44,7 @@ func WrapJSON[Req, O any](fn func(*gin.Context, Req) (O, error)) gin.HandlerFunc
 	})
 }
 
-// WrapQuery validates a query DTO before invoking its handler.
+// WrapQuery 校验查询参数 DTO 后调用处理器。
 func WrapQuery[Req, O any](fn func(*gin.Context, Req) (O, error)) gin.HandlerFunc {
 	return Wrap(func(c *gin.Context) (O, error) {
 		var in Req
@@ -56,10 +56,10 @@ func WrapQuery[Req, O any](fn func(*gin.Context, Req) (O, error)) gin.HandlerFun
 	})
 }
 
-// Time formats a timestamp as an ISO 8601 UTC string with millisecond precision.
+// Time 将时间戳格式化为毫秒精度的 ISO 8601 UTC 字符串。
 func Time(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
-// JSON reads a DTO from the bounded JSON body and rejects fields absent from its schema.
+// JSON 从有界 JSON 请求体读取 DTO，并拒绝 schema 未声明的字段。
 func JSON(c *gin.Context, dst any) error {
 	contentType, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if contentType != "application/json" || c.Request.Body == nil {
@@ -133,7 +133,7 @@ func bindJSON(body []byte, dst any) error {
 	return validate(dst)
 }
 
-// Query reads a DTO from the request query and rejects fields absent from its schema.
+// Query 从请求查询参数读取 DTO，并拒绝 schema 未声明的字段。
 func Query(c *gin.Context, dst any) error {
 	typ := reflect.TypeOf(dst)
 	if typ == nil || typ.Kind() != reflect.Pointer || reflect.ValueOf(dst).IsNil() {

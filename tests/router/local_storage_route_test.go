@@ -52,6 +52,7 @@ func newLocalStorageRouter(t *testing.T, environment string, oss config.OSSConfi
 	return app.Server.Handler.(*middleware.HeadHandler)
 }
 
+// TestLocalUploadRoutesUseGlobalMiddlewareAndStayPublic 验证本地上传路由使用全局中间件且保持公开。
 func TestLocalUploadRoutesUseGlobalMiddlewareAndStayPublic(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll(filepath.Join("uploads", "images"), 0o750); err != nil {
@@ -138,6 +139,7 @@ func TestLocalUploadRoutesUseGlobalMiddlewareAndStayPublic(t *testing.T) {
 	}
 }
 
+// TestOSSConfiguredDisablesLocalFileRoutes 验证配置 OSS 后禁用本地文件路由。
 func TestOSSConfiguredDisablesLocalFileRoutes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll(filepath.Join("uploads", "images"), 0o750); err != nil {

@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestMigrationsFollowNestLogicalSchema 验证迁移结构与既有逻辑 schema 一致。
 func TestMigrationsFollowNestLogicalSchema(t *testing.T) {
 	root := filepath.Join("..", "..", "migrations")
 	content := ""

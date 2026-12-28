@@ -12,11 +12,13 @@ import (
 	"gorm.io/gorm"
 )
 
+// GormRepository 使用 GORM 持久化角色及角色权限关联。
 type GormRepository struct{ db *gorm.DB }
 
-// NewGormRepository creates a GORM-backed role repository.
+// NewGormRepository 创建基于 GORM 的角色仓储。
 func NewGormRepository(db *gorm.DB) *GormRepository { return &GormRepository{db: db} }
 
+// List 按筛选条件分页查询未删除角色并填充权限投影。
 func (r *GormRepository) List(ctx context.Context, query dto.ListQuery) ([]model.Role, int64, error) {
 	db := database.Handle(ctx, r.db).Model(&model.Role{}).Where("deleted_at IS NULL")
 	if query.Code != "" {
@@ -45,6 +47,7 @@ func (r *GormRepository) List(ctx context.Context, query dto.ListQuery) ([]model
 	return items, total, nil
 }
 
+// FindByID 返回未删除角色及权限投影；不存在时返回 nil。
 func (r *GormRepository) FindByID(ctx context.Context, id uint64) (*model.Role, error) {
 	var item model.Role
 	if err := database.Handle(ctx, r.db).Where("id = ? AND deleted_at IS NULL", id).First(&item).Error; err != nil {
@@ -58,6 +61,8 @@ func (r *GormRepository) FindByID(ctx context.Context, id uint64) (*model.Role, 
 	}
 	return &item, nil
 }
+
+// FindByIDs 按输入顺序返回未删除角色及权限投影。
 func (r *GormRepository) FindByIDs(ctx context.Context, ids []uint64) ([]model.Role, error) {
 	if len(ids) == 0 {
 		return []model.Role{}, nil
@@ -81,6 +86,8 @@ func (r *GormRepository) FindByIDs(ctx context.Context, ids []uint64) ([]model.R
 	}
 	return result, nil
 }
+
+// FindByCode 按编码返回未删除角色及权限投影；不存在时返回 nil。
 func (r *GormRepository) FindByCode(ctx context.Context, code string) (*model.Role, error) {
 	var item model.Role
 	if err := database.Handle(ctx, r.db).Where("code = ? AND deleted_at IS NULL", code).First(&item).Error; err != nil {
@@ -94,6 +101,8 @@ func (r *GormRepository) FindByCode(ctx context.Context, code string) (*model.Ro
 	}
 	return &item, nil
 }
+
+// FindByCodeIncludingDeleted 按编码查询角色，包含已软删除记录。
 func (r *GormRepository) FindByCodeIncludingDeleted(ctx context.Context, code string) (*model.Role, error) {
 	var item model.Role
 	if err := database.Handle(ctx, r.db).Where("code = ?", code).First(&item).Error; err != nil {
@@ -105,12 +114,15 @@ func (r *GormRepository) FindByCodeIncludingDeleted(ctx context.Context, code st
 	return &item, nil
 }
 
+// Create 创建角色并返回写入后的记录。
 func (r *GormRepository) Create(ctx context.Context, item *model.Role) (*model.Role, error) {
 	if err := database.Handle(ctx, r.db).Create(item).Error; err != nil {
 		return nil, err
 	}
 	return item, nil
 }
+
+// Restore 清除软删除标记并应用变更字段，返回恢复后的记录。
 func (r *GormRepository) Restore(ctx context.Context, id uint64, changes map[string]any) (*model.Role, error) {
 	updates := make(map[string]any, len(changes)+1)
 	for key, value := range changes {
@@ -127,12 +139,15 @@ func (r *GormRepository) Restore(ctx context.Context, id uint64, changes map[str
 	return &item, nil
 }
 
+// Update 更新未删除角色并返回最新记录。
 func (r *GormRepository) Update(ctx context.Context, id uint64, changes map[string]any) (*model.Role, error) {
 	if err := database.Handle(ctx, r.db).Model(&model.Role{}).Where("id = ? AND deleted_at IS NULL", id).Updates(changes).Error; err != nil {
 		return nil, err
 	}
 	return r.FindByID(ctx, id)
 }
+
+// SoftDelete 标记角色已删除、停用并移除权限及管理员角色关联。
 func (r *GormRepository) SoftDelete(ctx context.Context, id uint64) error {
 	now := time.Now().UTC()
 	return database.Transaction(ctx, r.db, func(txctx context.Context) error {
@@ -146,6 +161,8 @@ func (r *GormRepository) SoftDelete(ctx context.Context, id uint64) error {
 		return db.Where("role_id = ?", id).Delete(&model.AdminRoleAssignment{}).Error
 	})
 }
+
+// BindPermissions 在事务中为角色批量写入权限关联。
 func (r *GormRepository) BindPermissions(ctx context.Context, roleID uint64, permissionIDs []uint64) error {
 	return database.Transaction(ctx, r.db, func(txctx context.Context) error {
 		db := database.Handle(txctx, r.db)
@@ -157,6 +174,8 @@ func (r *GormRepository) BindPermissions(ctx context.Context, roleID uint64, per
 		return nil
 	})
 }
+
+// UnbindPermissions 批量移除角色权限关联。
 func (r *GormRepository) UnbindPermissions(ctx context.Context, roleID uint64, permissionIDs []uint64) error {
 	return database.Handle(ctx, r.db).Where("role_id = ? AND permission_id IN ?", roleID, permissionIDs).Delete(&model.RolePermissionAssignment{}).Error
 }

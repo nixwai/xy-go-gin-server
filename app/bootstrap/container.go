@@ -1,4 +1,4 @@
-// Package bootstrap constructs shared service dependencies.
+// Package bootstrap 构造共享服务依赖。
 package bootstrap
 
 import (
@@ -9,14 +9,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// Deps contains process-wide infrastructure dependencies.
+// Deps 保存进程级基础设施依赖。
 type Deps struct {
 	Config            config.Config
 	DB                *gorm.DB
 	PasswordTransport *security.PasswordTransport
 }
 
-// NewDeps creates shared infrastructure from configuration and a database.
+// NewDeps 根据配置和数据库创建共享基础设施。
 func NewDeps(cfg config.Config, db *gorm.DB) (*Deps, error) {
 	transport, err := security.NewPasswordTransport(cfg.Auth.RSAPrivateKeyBase64)
 	if err != nil {
@@ -25,5 +25,5 @@ func NewDeps(cfg config.Config, db *gorm.DB) (*Deps, error) {
 	return &Deps{Config: cfg, DB: db, PasswordTransport: transport}, nil
 }
 
-// OpenDB opens the configured database.
+// OpenDB 打开配置指定的数据库连接。
 func OpenDB(cfg config.Config) (*gorm.DB, error) { return database.Open(cfg.Database) }

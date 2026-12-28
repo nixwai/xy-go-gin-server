@@ -11,91 +11,91 @@ import (
 	"gorm.io/gorm"
 )
 
-// RoleLookup resolves roles needed by administrator mutations.
+// RoleLookup 提供管理员变更所需的角色查询能力。
 type RoleLookup = contract.RoleLookup
 
-// PasswordHasher hashes and verifies already decrypted administrator passwords.
+// PasswordHasher 对已解密的管理员密码执行哈希和校验。
 type PasswordHasher = contract.PasswordHasher
 
-// PasswordTransport decrypts RSA password payloads at the HTTP boundary.
+// PasswordTransport 解密 RSA 密码载荷。
 type PasswordTransport = contract.PasswordTransport
 
-// PasswordHasherFuncs adapts security package functions to PasswordHasher.
+// PasswordHasherFuncs 将哈希与校验函数适配为 PasswordHasher。
 type PasswordHasherFuncs = contract.PasswordHasherFuncs
 
-// SessionRevoker invalidates all sessions owned by an administrator.
+// SessionRevoker 使指定管理员的全部会话失效。
 type SessionRevoker = contract.SessionRevoker
 
-// AuditRecorder accepts audit events from the administrator domain.
+// AuditRecorder 接收管理员领域的审计事件。
 type AuditRecorder = contract.AuditRecorder
 
-// Dependencies contains cross-domain consumers used by the administrator service.
+// Dependencies 保存管理员服务使用的外部能力依赖。
 type Dependencies = contract.Dependencies
 
-// ListQuery contains administrator list filters and page settings.
+// ListQuery 保存管理员列表筛选条件和分页参数。
 type ListQuery = dto.ListQuery
 
-// CreateInput contains administrator creation data after password transport decryption.
+// CreateInput 保存密码解密后的管理员创建数据。
 type CreateInput = dto.CreateInput
 
-// UpdateInput contains administrator fields that may be changed.
+// UpdateInput 保存管理员可更新字段。
 type UpdateInput = dto.UpdateInput
 
-// PublicAdmin is the administrator response without password material.
+// PublicAdmin 是不含口令材料的公开管理员表示。
 type PublicAdmin = dto.PublicAdmin
 
-// ListResult is a page of public administrator records.
+// ListResult 是公开管理员记录的分页结果。
 type ListResult = dto.ListResult
 
-// MenuNode is the shared response shape for an authorization menu tree.
+// MenuNode 是授权菜单树共用的节点结构。
 type MenuNode = contract.MenuNode
 
-// AuthorizationView contains dynamic permissions and visible menus for an administrator.
+// AuthorizationView 保存管理员的动态权限和可见菜单。
 type AuthorizationView = contract.AuthorizationView
 
-// MeResponse combines the administrator profile and authorization data.
+// MeResponse 合并管理员资料与授权数据。
 type MeResponse = transport.MeResponse
 
-// AdminPatch describes repository-level administrator changes.
+// AdminPatch 描述仓储层的管理员字段变更。
 type AdminPatch = contract.AdminPatch
 
-// Repository persists administrator accounts and administrator-role assignments.
+// Repository 持久化管理账号及管理员角色关联。
 type Repository = contract.Repository
 
-// Service manages administrator accounts and their role assignments.
+// Service 管理管理员账号及其角色绑定。
 type Service = adminservice.Service
 
-// AuthorizationReader supplies the dynamic data returned by admin/me.
+// AuthorizationReader 提供 admin/me 所需的动态授权数据。
 type AuthorizationReader = contract.AuthorizationReader
 
-// CreateRequest is the transport request for administrator creation.
+// CreateRequest 是管理员创建接口的请求结构。
 type CreateRequest = dto.CreateRequest
 
-// UpdateRequest is the transport request for administrator updates.
+// UpdateRequest 是管理员更新接口的请求结构。
 type UpdateRequest = dto.UpdateRequest
 
-// ResetPasswordRequest is the transport request for administrator password resets.
+// ResetPasswordRequest 是管理员重置密码接口的请求结构。
 type ResetPasswordRequest = dto.ResetPasswordRequest
 
-// SoftDeleteRequest is the transport request for administrator deletion.
+// SoftDeleteRequest 是管理员删除接口的请求结构。
 type SoftDeleteRequest = dto.SoftDeleteRequest
 
-// RoleBindingRequest is the transport request for administrator-role changes.
+// RoleBindingRequest 是管理员角色变更接口的请求结构。
 type RoleBindingRequest = dto.RoleBindingRequest
 
-// MemoryRepository stores administrator data for DB-disabled execution.
+// MemoryRepository 为无数据库运行和测试保存管理员数据。
 type MemoryRepository = repository.MemoryRepository
 
-// GormRepository persists administrator accounts with GORM.
+// GormRepository 使用 GORM 持久化管理员账号。
 type GormRepository = repository.GormRepository
 
-// NewMemoryRepository creates an empty administrator repository.
+// NewMemoryRepository 创建空的内存管理员仓储。
 func NewMemoryRepository() *MemoryRepository { return repository.NewMemoryRepository() }
 
-// NewGormRepository creates a GORM-backed administrator repository.
+// NewGormRepository 创建基于 GORM 的管理员仓储。
 func NewGormRepository(db *gorm.DB) *GormRepository { return repository.NewGormRepository(db) }
 
-// NewService creates an administrator service backed by GORM or memory when db is nil.
+// NewService 创建管理员服务；db 为 nil 时使用内存仓储，否则使用 GORM 仓储。
 func NewService(db *gorm.DB, deps Dependencies) *Service {
 	var repo Repository
 	if db == nil {
@@ -106,12 +106,12 @@ func NewService(db *gorm.DB, deps Dependencies) *Service {
 	return adminservice.New(repo, deps)
 }
 
-// NewServiceWithRepository creates an administrator service with an explicit repository.
+// NewServiceWithRepository 使用显式仓储创建管理员服务。
 func NewServiceWithRepository(repo Repository, deps Dependencies) *Service {
 	return adminservice.New(repo, deps)
 }
 
-// RegisterRoutes installs the eight administrator endpoints from the Nest contract.
+// RegisterRoutes 注册八个管理员 HTTP 端点。
 func RegisterRoutes(router gin.IRouter, svc *Service, authorization AuthorizationReader, guard middleware.Guard) {
 	transport.RegisterRoutes(router, svc, authorization, guard)
 }

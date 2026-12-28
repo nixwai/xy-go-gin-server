@@ -8,14 +8,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// AdminInitInput contains the root credentials written by admin-init.
+// AdminInitInput 保存 admin-init 写入的根管理员用户名、口令哈希和口令盐。
 type AdminInitInput struct {
 	Username     string
 	PasswordHash string
 	PasswordSalt string
 }
 
-// InitializeAdmin creates or restores the root administrator, default operator role, and non-root bindings.
+// InitializeAdmin 创建或恢复根管理员、默认 operator 角色及其非根管理员绑定关系。
 func InitializeAdmin(ctx context.Context, db *gorm.DB, input AdminInitInput) (*model.Admin, error) {
 	var current model.Admin
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

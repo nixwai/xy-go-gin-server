@@ -21,13 +21,13 @@ const (
 )
 
 var (
-	// ErrInvalidPassword indicates that a password does not satisfy the login password policy.
+	// ErrInvalidPassword 表示密码不符合登录口令要求。
 	ErrInvalidPassword = errors.New("密码不符合要求")
-	// ErrInvalidPasswordHash indicates that a stored password hash or salt is malformed.
+	// ErrInvalidPasswordHash 表示存储的密码哈希或盐格式无效。
 	ErrInvalidPasswordHash = errors.New("密码哈希格式无效")
 )
 
-// ValidatePassword checks the password length and required ASCII character classes.
+// ValidatePassword 校验密码的 UTF-16 长度以及必需的 ASCII 字符类别。
 func ValidatePassword(password string) error {
 	length := ginext.UTF16Length(password)
 	if length < passwordMinLength || length > passwordMaxLength {
@@ -48,7 +48,7 @@ func ValidatePassword(password string) error {
 	return nil
 }
 
-// HashPassword creates a scrypt password hash and a separate random salt, matching the persisted model.
+// HashPassword 生成 scrypt 密码哈希和独立随机盐，并返回对应的持久化字段。
 func HashPassword(password string) (hash string, salt string, err error) {
 	if err := ValidatePassword(password); err != nil {
 		return "", "", err
@@ -64,7 +64,7 @@ func HashPassword(password string) (hash string, salt string, err error) {
 	return hex.EncodeToString(derived), hex.EncodeToString(rawSalt), nil
 }
 
-// VerifyPassword verifies a password against a stored scrypt hash and salt.
+// VerifyPassword 校验密码是否与存储的 scrypt 哈希和盐匹配。
 func VerifyPassword(password, encodedHash, encodedSalt string) bool {
 	expected, err := hex.DecodeString(encodedHash)
 	if err != nil || len(expected) != scryptKeyLength {

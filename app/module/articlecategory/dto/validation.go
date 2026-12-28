@@ -10,7 +10,7 @@ import (
 
 var idPattern = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 
-// ValidID reports whether value matches the public positive integer ID format.
+// ValidID 判断 value 是否符合公开的正整数 ID 格式。
 func ValidID(value string) bool { return idPattern.MatchString(value) }
 
 func parseID(value string) (uint64, error) {
@@ -26,7 +26,7 @@ func parseID(value string) (uint64, error) {
 
 func badRequest(message string) error { return response.New(response.CodeBadRequest, message) }
 
-// ValidationSchema mirrors ArticleCategoryQueryDto.
+// ValidationSchema 返回分类列表查询参数的校验规则。
 func (CategoryQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("name", ginext.MaxLengthRule(128, "名称过长"), ginext.IsStringRule("名称必须为字符串")),
@@ -38,14 +38,14 @@ func (CategoryQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors ArticleCategoryIdDto.
+// ValidationSchema 返回分类 ID 请求的校验规则。
 func (IDRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.MatchesRule(idPattern, "分类 ID 必须为正整数字符串"), ginext.IsStringRule("分类 ID 必须为字符串")),
 	}}
 }
 
-// ValidationSchema mirrors ArticleCategoryCreateDto.
+// ValidationSchema 返回分类创建请求的校验规则。
 func (CreateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("name",
@@ -61,7 +61,7 @@ func (CreateRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors ArticleCategoryUpdateDto.
+// ValidationSchema 返回分类更新请求的校验规则。
 func (UpdateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.IfPresentField("name",

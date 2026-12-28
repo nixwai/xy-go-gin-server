@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// Admin stores an administrator account without password transport material.
+// Admin 保存管理员账号、口令哈希与盐、启用状态和根管理员标记。
 type Admin struct {
 	ID           uint64     `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
 	Username     string     `gorm:"size:64;not null;uniqueIndex:uk_admin_username" json:"username"`
@@ -15,5 +15,5 @@ type Admin struct {
 	UpdatedAt    time.Time  `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
 
-// TableName returns the administrator table name.
+// TableName 返回管理员表名。
 func (Admin) TableName() string { return "admin" }

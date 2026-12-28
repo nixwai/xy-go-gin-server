@@ -12,13 +12,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// GormRepository persists users with GORM.
+// GormRepository 使用 GORM 持久化用户。
 type GormRepository struct{ db *gorm.DB }
 
-// NewGormRepository constructs a GORM-backed user repository.
+// NewGormRepository 创建基于 GORM 的用户仓储。
 func NewGormRepository(db *gorm.DB) *GormRepository { return &GormRepository{db: db} }
 
-// FindByID returns a non-deleted user.
+// FindByID 返回未删除的用户。
 func (r *GormRepository) FindByID(ctx context.Context, id string) (*model.User, error) {
 	var value model.User
 	tx := userDB(ctx, r.db).Where("id = ? AND deleted_at IS NULL", strings.TrimSpace(id)).First(&value)
@@ -31,7 +31,7 @@ func (r *GormRepository) FindByID(ctx context.Context, id string) (*model.User, 
 	return &value, nil
 }
 
-// FindByOpenID returns a non-deleted WeChat identity.
+// FindByOpenID 返回未删除的微信身份用户。
 func (r *GormRepository) FindByOpenID(ctx context.Context, openID string) (*model.User, error) {
 	var value model.User
 	tx := userDB(ctx, r.db).Where("open_id = ? AND deleted_at IS NULL", openID).First(&value)
@@ -44,7 +44,7 @@ func (r *GormRepository) FindByOpenID(ctx context.Context, openID string) (*mode
 	return &value, nil
 }
 
-// Create inserts a user record.
+// Create 插入用户记录。
 func (r *GormRepository) Create(ctx context.Context, input dto.CreateInput) (*model.User, error) {
 	value := model.User{OpenID: input.OpenID, UnionID: input.UnionID, Nickname: input.Nickname, AvatarURL: input.AvatarURL, IsActive: input.IsActive, LastLoginAt: input.LastLoginAt}
 	if err := userDB(ctx, r.db).Create(&value).Error; err != nil {
@@ -53,7 +53,7 @@ func (r *GormRepository) Create(ctx context.Context, input dto.CreateInput) (*mo
 	return &value, nil
 }
 
-// UpsertWechat creates or updates a user by open ID.
+// UpsertWechat 按 open ID 创建或更新用户。
 func (r *GormRepository) UpsertWechat(ctx context.Context, input dto.WechatIdentityInput) (*model.User, error) {
 	loginAt := input.LastLoginAt
 	if loginAt == nil {
@@ -112,7 +112,7 @@ func (r *GormRepository) UpsertWechat(ctx context.Context, input dto.WechatIdent
 	return &result, nil
 }
 
-// List returns filtered users ordered by creation time and identifier.
+// List 返回按创建时间和标识排序的筛选后用户。
 func (r *GormRepository) List(ctx context.Context, query dto.ListQuery) ([]model.User, int64, error) {
 	db := userDB(ctx, r.db).Where("deleted_at IS NULL")
 	if value := strings.TrimSpace(query.ID); value != "" {
@@ -149,7 +149,7 @@ func (r *GormRepository) List(ctx context.Context, query dto.ListQuery) ([]model
 	return items, total, nil
 }
 
-// Update changes selected fields of a non-deleted user.
+// Update 修改未删除用户的选定字段。
 func (r *GormRepository) Update(ctx context.Context, id string, changes map[string]any) (*model.User, error) {
 	tx := userDB(ctx, r.db).Model(&model.User{}).Where("id = ? AND deleted_at IS NULL", strings.TrimSpace(id)).Updates(changes)
 	if tx.Error != nil {

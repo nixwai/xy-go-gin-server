@@ -8,14 +8,17 @@ import (
 	"strconv"
 )
 
-// OrderValue preserves JSON number presence, explicit null, and the JavaScript-number integer value for menu order.
+// OrderValue 保留菜单排序字段是否出现、是否为显式 null，以及可超出 Go int 范围的整数数值。
 type OrderValue struct {
-	Set    bool
-	Null   bool
+	// Set 表示排序字段在 JSON 中出现过。
+	Set bool
+	// Null 表示排序字段为显式 JSON null。
+	Null bool
+	// Number 保存排序字段的有限整数 JSON 数值。
 	Number float64
 }
 
-// UnmarshalJSON records field presence and accepts null or a finite integer JSON number.
+// UnmarshalJSON 记录字段是否出现，并接受 null 或有限的整数 JSON 数值。
 func (v *OrderValue) UnmarshalJSON(data []byte) error {
 	v.Set = true
 	v.Null = false

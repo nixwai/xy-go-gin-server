@@ -6,17 +6,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// Module contains the role service for one application instance.
+// Module 持有单个应用实例的角色服务。
 type Module struct {
 	Service *Service
 }
 
-// NewModule assembles the role module without synchronizing data.
+// NewModule 组装角色模块，但不执行数据同步。
 func NewModule(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRecorder) *Module {
 	return &Module{Service: NewService(db, permissions, auditRecorder)}
 }
 
-// RegisterRoutes registers the role module routes.
+// RegisterRoutes 注册角色模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	if m == nil || m.Service == nil {
 		return

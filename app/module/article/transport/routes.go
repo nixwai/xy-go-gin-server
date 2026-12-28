@@ -10,6 +10,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// RegisterRoutes 在 /article 下注册文章管理、审核和公开端点。
 func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, guard middleware.Guard) {
 	group := rg.Group("/article")
 	admin := func(permission string) gin.HandlerFunc {

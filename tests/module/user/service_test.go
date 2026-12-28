@@ -24,6 +24,7 @@ func (s *auditSpy) Record(_ context.Context, event user.AuditEvent) error {
 	return nil
 }
 
+// TestUserServiceProfileListUpdateAndAudit 验证用户服务资料、列表、更新与审计。
 func TestUserServiceProfileListUpdateAndAudit(t *testing.T) {
 	auditor := &auditSpy{}
 	service := user.NewService(nil, auditor)
@@ -65,6 +66,7 @@ func TestUserServiceProfileListUpdateAndAudit(t *testing.T) {
 	}
 }
 
+// TestUserInvalidIDReturnsNotFound 验证用户非法 ID 返回未找到错误。
 func TestUserInvalidIDReturnsNotFound(t *testing.T) {
 	service := user.NewService(nil, nil)
 	nickname := "用户"
@@ -75,6 +77,7 @@ func TestUserInvalidIDReturnsNotFound(t *testing.T) {
 	}
 }
 
+// TestUserRoutesRegisterThreeEndpoints 验证用户路由注册三个端点。
 func TestUserRoutesRegisterThreeEndpoints(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := user.NewService(nil, nil)

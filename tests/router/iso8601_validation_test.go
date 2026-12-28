@@ -14,6 +14,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/user"
 )
 
+// TestISO8601ValidationAndRangeMatchNest 验证 ISO 8601 校验与日期范围符合既有契约。
 func TestISO8601ValidationAndRangeMatchNest(t *testing.T) {
 	for _, value := range []string{
 		"2025-01-02",
@@ -111,6 +112,7 @@ func TestISO8601ValidationAndRangeMatchNest(t *testing.T) {
 	}
 }
 
+// TestISO8601ValidatorMatrixMatchesNest 验证 ISO 8601 校验矩阵符合既有契约。
 func TestISO8601ValidatorMatrixMatchesNest(t *testing.T) {
 	cases := []struct {
 		value  string
@@ -196,6 +198,7 @@ func TestISO8601ValidatorMatrixMatchesNest(t *testing.T) {
 	}
 }
 
+// TestURLValidatorMatchesNest 验证 URL 校验器行为符合既有契约。
 func TestURLValidatorMatchesNest(t *testing.T) {
 	valid := []string{
 		"http://example.com",
@@ -271,6 +274,7 @@ func TestURLValidatorMatchesNest(t *testing.T) {
 	}
 }
 
+// TestISO8601RareNormalizationMatchesV8Date 验证 ISO 8601 罕见日期规范化与 V8 Date 一致。
 func TestISO8601RareNormalizationMatchesV8Date(t *testing.T) {
 	for _, value := range []string{
 		"2025-366", "2025-W01-7", "2025-W01", "2025-01-02T", "2025-01-02T03",
@@ -303,6 +307,7 @@ func TestISO8601RareNormalizationMatchesV8Date(t *testing.T) {
 	}
 }
 
+// TestISO8601YearMonthDateTimeRangeMatchesV8Date 验证 ISO 8601 年月日期时间范围与 V8 Date 一致。
 func TestISO8601YearMonthDateTimeRangeMatchesV8Date(t *testing.T) {
 	from := "2025-01T03:04:05Z"
 	to := "2024-12-31T23:59:59Z"

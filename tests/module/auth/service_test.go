@@ -107,6 +107,7 @@ type passwordTransport struct {
 func (p passwordTransport) PublicKey() string                      { return p.publicKey }
 func (p passwordTransport) DecryptPassword(string) (string, error) { return p.password, nil }
 
+// TestServiceAdminLoginAuthenticateAndRefreshReplay 验证管理员登录、认证及刷新令牌重放处理。
 func TestServiceAdminLoginAuthenticateAndRefreshReplay(t *testing.T) {
 	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
@@ -148,6 +149,7 @@ func TestServiceAdminLoginAuthenticateAndRefreshReplay(t *testing.T) {
 	}
 }
 
+// TestServiceDevelopmentLoginAndWechatUpsert 验证开发登录与微信用户写入。
 func TestServiceDevelopmentLoginAndWechatUpsert(t *testing.T) {
 	users := &userStore{items: map[uint64]*model.User{}}
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, NodeEnv: "development", Users: users, Admins: &adminStore{items: map[uint64]*model.Admin{}}, Sessions: auth.NewMemorySessionStore(), Wechat: wechatProvider{}})
@@ -171,6 +173,7 @@ func TestServiceDevelopmentLoginAndWechatUpsert(t *testing.T) {
 	}
 }
 
+// TestDevelopmentLoginIsNotAvailableOutsideDevelopment 验证开发登录在非开发环境不可用。
 func TestDevelopmentLoginIsNotAvailableOutsideDevelopment(t *testing.T) {
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, NodeEnv: "production", Users: &userStore{items: map[uint64]*model.User{}}, Admins: &adminStore{items: map[uint64]*model.Admin{}}, Sessions: auth.NewMemorySessionStore()})
 	if err != nil {
@@ -183,6 +186,7 @@ func TestDevelopmentLoginIsNotAvailableOutsideDevelopment(t *testing.T) {
 
 func formatID(id uint64) string { return strconv.FormatUint(id, 10) }
 
+// TestAuthenticateRejectsTamperingAndInactiveAdmin 验证认证拒绝被篡改令牌和停用管理员。
 func TestAuthenticateRejectsTamperingAndInactiveAdmin(t *testing.T) {
 	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
@@ -206,6 +210,7 @@ func TestAuthenticateRejectsTamperingAndInactiveAdmin(t *testing.T) {
 	}
 }
 
+// TestRevokeAllAdminSessionsInvalidatesRefreshToken 验证撤销管理员全部会话会使刷新令牌失效。
 func TestRevokeAllAdminSessionsInvalidatesRefreshToken(t *testing.T) {
 	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
@@ -228,6 +233,7 @@ func TestRevokeAllAdminSessionsInvalidatesRefreshToken(t *testing.T) {
 	}
 }
 
+// TestMemorySessionCleanupKeepsActiveFamilies 验证内存会话清理保留有效令牌族。
 func TestMemorySessionCleanupKeepsActiveFamilies(t *testing.T) {
 	store := auth.NewMemorySessionStore()
 	now := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
@@ -265,6 +271,7 @@ func (s *revokeFaultSessionStore) RevokeByFamily(context.Context, string, string
 	return s.err
 }
 
+// TestRefreshRevocationFailuresReturnInternalErrorForEveryBranch 验证刷新撤销各分支失败均返回内部错误。
 func TestRefreshRevocationFailuresReturnInternalErrorForEveryBranch(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	injected := errors.New("injected revocation failure token=refresh-secret family-secret password=Password123")
@@ -362,6 +369,7 @@ func TestRefreshRevocationFailuresReturnInternalErrorForEveryBranch(t *testing.T
 	}
 }
 
+// TestAdminLoginPasswordPolicyUsesUTF16Length 验证管理员登录密码策略使用 UTF-16 长度。
 func TestAdminLoginPasswordPolicyUsesUTF16Length(t *testing.T) {
 	valid := "\U0001F600\U0001F600ab12"
 	hash, salt, err := security.HashPassword(valid)

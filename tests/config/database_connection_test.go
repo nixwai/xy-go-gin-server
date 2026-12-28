@@ -9,6 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/config"
 )
 
+// TestDatabaseConnectionBuildersPreserveSpecialPasswords 验证数据库连接构造器保留密码中的特殊字符。
 func TestDatabaseConnectionBuildersPreserveSpecialPasswords(t *testing.T) {
 	passwords := []string{
 		"simplePass123",
@@ -54,6 +55,7 @@ func TestDatabaseConnectionBuildersPreserveSpecialPasswords(t *testing.T) {
 	}
 }
 
+// TestConfigLoadBuildsRawAppDSN 验证配置加载生成的原始应用 DSN。
 func TestConfigLoadBuildsRawAppDSN(t *testing.T) {
 	const password = "p@ss:word/with?all#chars&eq=and%2B+space "
 	env := testEnvironment(t)
@@ -76,6 +78,7 @@ func TestConfigLoadBuildsRawAppDSN(t *testing.T) {
 	}
 }
 
+// TestMigrateURLFromEnvUsesDBConfigAndIgnoresRemovedMigrateURL 验证迁移 URL 使用 DB_* 配置并忽略已移除的迁移变量。
 func TestMigrateURLFromEnvUsesDBConfigAndIgnoresRemovedMigrateURL(t *testing.T) {
 	const password = "p+ss%word@:/?#&eq=and%2B"
 	values := map[string]string{
@@ -106,6 +109,7 @@ func TestMigrateURLFromEnvUsesDBConfigAndIgnoresRemovedMigrateURL(t *testing.T) 
 	}
 }
 
+// TestMigrateURLFromEnvRequiresDBVariables 验证构造迁移 URL 时缺少必要 DB_* 变量会返回错误。
 func TestMigrateURLFromEnvRequiresDBVariables(t *testing.T) {
 	values := map[string]string{
 		"MYSQL_MIGRATE_URL": "mysql://ignored:ignored@tcp(wrong:3306)/wrong",

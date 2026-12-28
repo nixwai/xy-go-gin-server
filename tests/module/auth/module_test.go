@@ -21,6 +21,7 @@ func (s *countingCleanupStore) DeleteExpiredFamilies(context.Context, time.Time,
 	return 0, nil
 }
 
+// TestAuthModuleStartStopRunsCleanup 验证认证模块启动和停止会运行会话清理任务。
 func TestAuthModuleStartStopRunsCleanup(t *testing.T) {
 	store := &countingCleanupStore{MemorySessionStore: auth.NewMemorySessionStore(), called: make(chan struct{}, 1)}
 	module, err := auth.NewModule(auth.Dependencies{

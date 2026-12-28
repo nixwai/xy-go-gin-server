@@ -15,6 +15,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/permission"
 )
 
+// TestPermissionCatalogReferencesStayRegistered 验证权限目录引用均指向已注册权限。
 func TestPermissionCatalogReferencesStayRegistered(t *testing.T) {
 	catalog := make(map[string]struct{})
 	for _, definition := range permission.RegisteredDefinitions() {

@@ -13,7 +13,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// WechatOptions configures the jscode2session exchange without reading process environment values.
+// WechatOptions 配置微信 jscode2session 交换参数，不读取进程环境变量。
 type WechatOptions struct {
 	AppID     string
 	AppSecret string
@@ -22,7 +22,7 @@ type WechatOptions struct {
 	Timeout   time.Duration
 }
 
-// HTTPWechatProvider exchanges a WeChat mini-program code through an injected HTTP client.
+// HTTPWechatProvider 通过注入的 HTTP 客户端交换微信小程序登录码。
 type HTTPWechatProvider struct {
 	appID     string
 	appSecret string
@@ -31,7 +31,7 @@ type HTTPWechatProvider struct {
 	timeout   time.Duration
 }
 
-// NewHTTPWechatProvider constructs a provider from explicit configuration.
+// NewHTTPWechatProvider 使用显式配置创建微信登录提供者。
 func NewHTTPWechatProvider(options WechatOptions) (*HTTPWechatProvider, error) {
 	if strings.TrimSpace(options.AppID) == "" || strings.TrimSpace(options.AppSecret) == "" {
 		return nil, errors.New("微信登录配置不完整")
@@ -48,7 +48,7 @@ func NewHTTPWechatProvider(options WechatOptions) (*HTTPWechatProvider, error) {
 	return &HTTPWechatProvider{appID: options.AppID, appSecret: options.AppSecret, endpoint: options.Endpoint, client: options.Client, timeout: options.Timeout}, nil
 }
 
-// ExchangeCode exchanges one login code and does not expose session_key to callers.
+// ExchangeCode 交换一次登录码，且不向调用方暴露 session_key。
 func (p *HTTPWechatProvider) ExchangeCode(ctx context.Context, code string) (contract.WechatIdentity, error) {
 	if p == nil || p.client == nil {
 		return contract.WechatIdentity{}, errors.New("微信登录未配置")

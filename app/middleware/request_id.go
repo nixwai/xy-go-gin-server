@@ -5,7 +5,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// RequestID preserves a caller request ID or creates one for the response.
+// RequestID 保留调用方传入的请求 ID，或在缺失时生成一个。
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.GetHeader("X-Request-ID")

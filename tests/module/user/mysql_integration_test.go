@@ -16,6 +16,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLExplicitNullUserUpdateReturnsInternalEnvelope 验证 MySQL 用户显式 null 更新返回内部错误信封。
 func TestMySQLExplicitNullUserUpdateReturnsInternalEnvelope(t *testing.T) {
 	db := testdb.Open(t)
 	if err := db.Create(&model.User{ID: 1, IsActive: true}).Error; err != nil {

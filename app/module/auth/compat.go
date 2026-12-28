@@ -13,43 +13,46 @@ import (
 	"gorm.io/gorm"
 )
 
-// AdminFinder is the narrow administrator lookup contract used by authentication.
+// AdminFinder 提供认证所需的管理员查询能力。
 type AdminFinder = contract.AdminFinder
 
-// UserCreateInput is the user creation input shared with authentication.
+// UserCreateInput 是认证共用的用户创建输入。
 type UserCreateInput = contract.UserCreateInput
 
-// WechatIdentityInput is the WeChat upsert input shared with authentication.
+// WechatIdentityInput 是认证共用的微信身份写入输入。
 type WechatIdentityInput = contract.WechatIdentityInput
 
-// UserStore is the narrow user persistence contract used by authentication.
+// UserStore 提供认证所需的用户持久化能力。
 type UserStore = contract.UserStore
 
-// WechatIdentity is the trusted identity returned by a WeChat code exchange.
+// WechatIdentity 是微信登录码交换后的可信身份。
 type WechatIdentity = contract.WechatIdentity
 
-// WechatProvider exchanges a one-time WeChat login code for an identity.
+// WechatProvider 用一次性微信登录码交换用户身份。
 type WechatProvider = contract.WechatProvider
 
-// PasswordTransport is the narrow RSA-OAEP transport contract used by admin login.
+// PasswordTransport 提供管理员登录所需的 RSA-OAEP 密码传输能力。
 type PasswordTransport = contract.PasswordTransport
 
-// RotationStatus describes the outcome of an atomic refresh-token rotation.
+// RotationStatus 描述刷新令牌原子轮换的结果。
 type RotationStatus = contract.RotationStatus
 
 const (
-	RotationRotated  = contract.RotationRotated
-	RotationMissing  = contract.RotationMissing
-	RotationExpired  = contract.RotationExpired
+	// RotationRotated 表示旧令牌已被消费并生成替代会话。
+	RotationRotated = contract.RotationRotated
+	// RotationMissing 表示未找到待轮换会话。
+	RotationMissing = contract.RotationMissing
+	// RotationExpired 表示待轮换会话已过期，未生成替代会话。
+	RotationExpired = contract.RotationExpired
+	// RotationReplayed 表示检测到已撤销会话的令牌重放。
 	RotationReplayed = contract.RotationReplayed
 )
 
-// SessionStore is the persistence contract for refresh-token sessions.
+// SessionStore 提供刷新令牌会话的持久化能力。
 type SessionStore = contract.SessionStore
 
-// Options configures the authentication service and its injected boundaries.
-// The DB field is retained for compatibility; the module root selects the
-// concrete session store before calling the internal service constructor.
+// Options 配置认证服务及其注入依赖。
+// DB 仅在未注入 Sessions 时用于选择 GORM 或内存会话存储。
 type Options struct {
 	JWTSecret         string
 	JWTIssuer         string
@@ -61,60 +64,63 @@ type Options struct {
 	Sessions          SessionStore
 	Wechat            WechatProvider
 	PasswordTransport PasswordTransport
-	DB                *gorm.DB
+	// DB 仅在未注入 Sessions 时用于选择 GORM 或内存会话存储。
+	DB *gorm.DB
 }
 
-// Service implements administrator and user authentication flows.
+// Service 实现管理员和用户认证流程。
 type Service = authservice.Service
 
-// RefreshKind identifies the account type expected by a refresh endpoint.
+// RefreshKind 标识刷新接口期望的账号类型。
 type RefreshKind = dto.RefreshKind
 
 const (
+	// RefreshKindAdmin 表示管理员刷新令牌。
 	RefreshKindAdmin = dto.RefreshKindAdmin
-	RefreshKindUser  = dto.RefreshKindUser
+	// RefreshKindUser 表示普通用户刷新令牌。
+	RefreshKindUser = dto.RefreshKindUser
 )
 
-// TokenResponse is returned by login and refresh endpoints.
+// TokenResponse 是登录和刷新接口返回的令牌响应。
 type TokenResponse = dto.TokenResponse
 
-// AdminResponse is the public administrator identity returned after authentication.
+// AdminResponse 是认证后返回的公开管理员身份。
 type AdminResponse = dto.AdminResponse
 
-// UserResponse is the public user identity returned after authentication.
+// UserResponse 是认证后返回的公开用户身份。
 type UserResponse = dto.UserResponse
 
-// PublicKeyResponse contains the RSA public key used by administrator login.
+// PublicKeyResponse 保存管理员登录使用的 RSA 公钥。
 type PublicKeyResponse = dto.PublicKeyResponse
 
-// AdminLoginRequest contains administrator credentials.
+// AdminLoginRequest 保存管理员登录凭据。
 type AdminLoginRequest = dto.AdminLoginRequest
 
-// RefreshRequest contains a refresh token.
+// RefreshRequest 保存刷新令牌。
 type RefreshRequest = dto.RefreshRequest
 
-// WechatLoginRequest contains a WeChat login code and optional profile fields.
+// WechatLoginRequest 保存微信登录码和可选资料字段。
 type WechatLoginRequest = dto.WechatLoginRequest
 
-// DevelopmentLoginRequest contains an optional development nickname.
+// DevelopmentLoginRequest 保存可选的开发登录昵称。
 type DevelopmentLoginRequest = dto.DevelopmentLoginRequest
 
-// WechatOptions configures the jscode2session exchange without reading process environment values.
+// WechatOptions 配置微信 jscode2session 交换参数，不读取进程环境变量。
 type WechatOptions = wechat.WechatOptions
 
-// HTTPWechatProvider exchanges a WeChat mini-program code through an injected HTTP client.
+// HTTPWechatProvider 通过注入的 HTTP 客户端交换微信小程序登录码。
 type HTTPWechatProvider = wechat.HTTPWechatProvider
 
-// CleanupService periodically deletes refresh-token families beyond their retention window.
+// CleanupService 定期删除超过保留期的刷新令牌族。
 type CleanupService = authservice.CleanupService
 
-// GormSessionStore persists refresh-token sessions through the shared database context.
+// GormSessionStore 通过共享数据库上下文持久化刷新令牌会话。
 type GormSessionStore = session.GormSessionStore
 
-// MemorySessionStore is a concurrency-safe refresh-token store for tests and DB-disabled mode.
+// MemorySessionStore 是用于测试和无数据库模式的并发安全刷新令牌存储。
 type MemorySessionStore = session.MemorySessionStore
 
-// NewService constructs an authentication service, selecting the legacy GORM or memory session store when none is injected.
+// NewService 创建认证服务；未注入 Sessions 时按 DB 是否为空选择 GORM 或内存会话存储。
 func NewService(options Options) (*Service, error) {
 	sessions := options.Sessions
 	if sessions == nil {
@@ -138,24 +144,24 @@ func NewService(options Options) (*Service, error) {
 	})
 }
 
-// HashRefreshToken returns the irreversible SHA-256 digest stored for a refresh token.
+// HashRefreshToken 返回刷新令牌存储所需的不可逆 SHA-256 摘要。
 func HashRefreshToken(value string) string { return authservice.HashRefreshToken(value) }
 
-// NewHTTPWechatProvider constructs a provider from explicit configuration.
+// NewHTTPWechatProvider 使用显式配置创建微信登录提供者。
 func NewHTTPWechatProvider(options WechatOptions) (*HTTPWechatProvider, error) {
 	return wechat.NewHTTPWechatProvider(options)
 }
 
-// NewCleanupService constructs a stoppable cleanup worker.
+// NewCleanupService 创建可停止的会话清理任务。
 func NewCleanupService(svc *Service, retention time.Duration, batchSize int, interval time.Duration) *CleanupService {
 	return authservice.NewCleanupService(svc, retention, batchSize, interval)
 }
 
-// NewGormSessionStore constructs a GORM-backed session store.
+// NewGormSessionStore 创建基于 GORM 的会话存储。
 func NewGormSessionStore(db *gorm.DB) *GormSessionStore { return session.NewGormSessionStore(db) }
 
-// NewMemorySessionStore constructs an empty in-memory session store.
+// NewMemorySessionStore 创建空的内存会话存储。
 func NewMemorySessionStore() *MemorySessionStore { return session.NewMemorySessionStore() }
 
-// Register adds all authentication routes under the /auth prefix.
+// Register 在 /auth 前缀下注册全部认证路由。
 func Register(router gin.IRouter, svc *Service) { transport.Register(router, svc) }

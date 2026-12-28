@@ -67,8 +67,7 @@ func sanitizeArticleHTML(source, imagePrefix string, client, storage bool) strin
 	return builder.String()
 }
 
-// promoteLeadingNoscript mirrors DOMPurify's full-document parsing: a leading <noscript>
-// is placed in <head> by the HTML parser and its children become body content.
+// promoteLeadingNoscript 将开头 noscript 元素内的 HTML 文本解析为正文节点并替换该元素。
 func promoteLeadingNoscript(fragment []*html.Node) []*html.Node {
 	for index, node := range fragment {
 		if node.Type == html.CommentNode {
@@ -128,8 +127,7 @@ func sanitizeArticleNode(parent, node *html.Node, allowedURI *regexp.Regexp) {
 					continue
 				}
 			case "target", "rel":
-				// DOMPurify treats these as URI-bearing attributes and removes them before
-				// the article post-processing step sets rel.
+				// target 和 rel 属性在清理阶段直接移除。
 				continue
 			}
 			element.Attr = append(element.Attr, html.Attribute{Key: key, Val: value})

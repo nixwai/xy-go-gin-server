@@ -17,6 +17,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLExplicitNullMenuUpdateReturnsInternalEnvelope 验证 MySQL 菜单显式 null 更新返回内部错误信封。
 func TestMySQLExplicitNullMenuUpdateReturnsInternalEnvelope(t *testing.T) {
 	db := testdb.Open(t)
 	if err := db.Create(&model.Menu{ID: 1, MenuKey: "home", Title: "工作台", Path: "/home", Order: 1, IsActive: true}).Error; err != nil {
@@ -66,6 +67,7 @@ func TestMySQLExplicitNullMenuUpdateReturnsInternalEnvelope(t *testing.T) {
 	}
 }
 
+// TestMySQLMenuOrderNumericMappingPreservesRowAndAudit 验证 MySQL 菜单排序数值映射保留记录与审计。
 func TestMySQLMenuOrderNumericMappingPreservesRowAndAudit(t *testing.T) {
 	db := testdb.Open(t)
 	if err := db.Create(&model.Menu{ID: 1, MenuKey: "home", Title: "workspace", Path: "/home", Order: 7, IsActive: true}).Error; err != nil {

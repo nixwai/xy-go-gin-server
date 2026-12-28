@@ -13,19 +13,18 @@ import (
 	"gorm.io/gorm"
 )
 
+// Repository 使用 GORM 持久化文章、版本和草稿。
 type Repository struct{ db *gorm.DB }
 
-// NewRepository creates a GORM article repository.
+// NewRepository 创建基于 GORM 的文章仓储。
 func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
 
 func (r *Repository) query(ctx context.Context) *gorm.DB { return database.Handle(ctx, r.db) }
 
-// Run executes a multi-record article mutation in one database transaction.
+// Run 在单个数据库事务中执行多记录文章变更。
 func (r *Repository) Run(ctx context.Context, work func(context.Context, contract.Store) error) error {
 	return database.Transaction(ctx, r.db, func(txctx context.Context) error { return work(txctx, &Repository{db: database.Handle(txctx, r.db)}) })
 }
-
-// ListArticles returns the current projection for published articles.
 
 func applyArticleFilters(db *gorm.DB, query dto.ArticleQuery) *gorm.DB {
 	db = filterContains(db, "title", query.Title)

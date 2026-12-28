@@ -9,6 +9,7 @@ import (
 	"testing"
 )
 
+// TestSubpackageImportDirections 验证子包之间的导入方向限制。
 func TestSubpackageImportDirections(t *testing.T) {
 	root := repositoryRoot(t)
 	err := filepath.WalkDir(filepath.Join(root, "app", "module"), func(path string, entry fs.DirEntry, walkErr error) error {

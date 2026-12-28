@@ -19,6 +19,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/authorization"
 )
 
+// TestBuildModulesRegistersModuleRoutesAndLifecycle 验证 BuildModules 注册模块路由和生命周期。
 func TestBuildModulesRegistersModuleRoutesAndLifecycle(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	deps := &bootstrap.Deps{Config: config.Config{
@@ -90,6 +91,7 @@ type emptyMenuReader struct{}
 
 func (emptyMenuReader) List(context.Context) ([]model.Menu, error) { return []model.Menu{}, nil }
 
+// TestDisabledRoleHTTPRegressionForAdminMeAndBusinessGuard 验证停用角色在 admin/me 和业务守卫中的 HTTP 回归行为。
 func TestDisabledRoleHTTPRegressionForAdminMeAndBusinessGuard(t *testing.T) {
 	ctx := context.Background()
 	adminRepo := admin.NewMemoryRepository()

@@ -10,13 +10,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// GormImageStore persists asset images with GORM.
+// GormImageStore 使用 GORM 持久化资源图片。
 type GormImageStore struct{ db *gorm.DB }
 
-// NewGormImageStore constructs an image store.
+// NewGormImageStore 创建图片存储。
 func NewGormImageStore(db *gorm.DB) *GormImageStore { return &GormImageStore{db: db} }
 
-// List returns direct active images and pagination total.
+// List 返回直属有效图片及分页总数。
 func (r *GormImageStore) List(ctx context.Context, folderID uint64, page, pageSize int) ([]model.AssetImage, int64, error) {
 	query := withContext(ctx, r.db).Model(&model.AssetImage{}).Where("folder_id = ? AND deleted_at IS NULL", folderID)
 	var total int64
@@ -28,7 +28,7 @@ func (r *GormImageStore) List(ctx context.Context, folderID uint64, page, pageSi
 	return items, total, err
 }
 
-// Search returns active images whose original name matches the keyword.
+// Search 返回原始文件名匹配关键词的有效图片。
 func (r *GormImageStore) Search(ctx context.Context, folderIDs []uint64, keyword string, page, pageSize int) ([]model.AssetImage, int64, error) {
 	if len(folderIDs) == 0 {
 		return []model.AssetImage{}, 0, nil
@@ -43,7 +43,7 @@ func (r *GormImageStore) Search(ctx context.Context, folderIDs []uint64, keyword
 	return items, total, err
 }
 
-// FindByID returns one active image or nil when it does not exist.
+// FindByID 返回单个有效图片；不存在时返回 nil。
 func (r *GormImageStore) FindByID(ctx context.Context, id uint64) (*model.AssetImage, error) {
 	var item model.AssetImage
 	err := withContext(ctx, r.db).Where("id = ? AND deleted_at IS NULL", id).First(&item).Error
@@ -53,7 +53,7 @@ func (r *GormImageStore) FindByID(ctx context.Context, id uint64) (*model.AssetI
 	return &item, err
 }
 
-// FindByName returns an active image with the same original name in one folder.
+// FindByName 返回同文件夹内同名原文件的有效图片。
 func (r *GormImageStore) FindByName(ctx context.Context, folderID uint64, name string, excludeID *uint64) (*model.AssetImage, error) {
 	query := withContext(ctx, r.db).Where("folder_id = ? AND original_name = ? AND deleted_at IS NULL", folderID, name)
 	if excludeID != nil {
@@ -67,27 +67,27 @@ func (r *GormImageStore) FindByName(ctx context.Context, folderID uint64, name s
 	return &item, err
 }
 
-// Create inserts one image metadata record.
+// Create 插入一条图片元数据记录。
 func (r *GormImageStore) Create(ctx context.Context, item *model.AssetImage) error {
 	return withContext(ctx, r.db).Create(item).Error
 }
 
-// UpdateName changes one active image name.
+// UpdateName 修改一个有效图片的名称。
 func (r *GormImageStore) UpdateName(ctx context.Context, id uint64, name string) error {
 	return withContext(ctx, r.db).Model(&model.AssetImage{}).Where("id = ? AND deleted_at IS NULL", id).Update("original_name", name).Error
 }
 
-// SoftDelete marks one active image deleted.
+// SoftDelete 将单个有效图片标记为已删除。
 func (r *GormImageStore) SoftDelete(ctx context.Context, id uint64, deletedAt time.Time) error {
 	return withContext(ctx, r.db).Model(&model.AssetImage{}).Where("id = ? AND deleted_at IS NULL", id).Update("deleted_at", deletedAt).Error
 }
 
-// Move changes the active image folder and owner.
+// Move 修改有效图片的文件夹和所有者。
 func (r *GormImageStore) Move(ctx context.Context, id, folderID, ownerID uint64) error {
 	return withContext(ctx, r.db).Model(&model.AssetImage{}).Where("id = ? AND deleted_at IS NULL", id).Updates(map[string]any{"folder_id": folderID, "owner_admin_id": ownerID}).Error
 }
 
-// SoftDeleteByFolderID marks all direct active images in one folder deleted.
+// SoftDeleteByFolderID 将所有直属有效图片标记为已删除。
 func (r *GormImageStore) SoftDeleteByFolderID(ctx context.Context, folderID uint64, deletedAt time.Time) error {
 	return withContext(ctx, r.db).Model(&model.AssetImage{}).Where("folder_id = ? AND deleted_at IS NULL", folderID).Update("deleted_at", deletedAt).Error
 }

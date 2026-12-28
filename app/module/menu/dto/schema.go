@@ -2,10 +2,10 @@ package dto
 
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
 
-// ValidationSchema mirrors MenuUpdateRequestDto.
+// ValidationSchema 返回菜单更新请求的校验规则。
 func (Request) ValidationSchema() ginext.Schema { return menuUpdateSchema() }
 
-// ValidationSchema mirrors MenuUpdateRequestDto for the menu HTTP adapter.
+// ValidationSchema 返回支持大整数排序值的菜单更新请求校验规则。
 func (UpdateRequest) ValidationSchema() ginext.Schema { return menuUpdateSchema() }
 
 func menuUpdateSchema() ginext.Schema {
@@ -21,7 +21,7 @@ func menuUpdateSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors MenuStatusRequestDto.
+// ValidationSchema 返回菜单启用或停用请求的校验规则。
 func (StatusRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("菜单 ID不能为空"), ginext.IsStringRule("菜单 ID必须是字符串")),

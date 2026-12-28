@@ -6,20 +6,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// Dependencies contains the inputs used to assemble the user module.
+// Dependencies 保存组装用户模块所需的输入。
 type Dependencies struct {
 	DB         *gorm.DB
 	Auditor    Auditor
 	Repository Repository
 }
 
-// Module contains the user service and HTTP handler for one application instance.
+// Module 持有单个应用实例的用户服务和 HTTP 处理器。
 type Module struct {
 	Service *Service
 	Handler *Handler
 }
 
-// NewModule assembles the user vertical slice from explicit dependencies.
+// NewModule 使用显式依赖组装用户模块。
 func NewModule(deps Dependencies) *Module {
 	var service *Service
 	if deps.Repository != nil {
@@ -30,7 +30,7 @@ func NewModule(deps Dependencies) *Module {
 	return &Module{Service: service, Handler: NewHandler(service)}
 }
 
-// RegisterRoutes registers the user module routes.
+// RegisterRoutes 注册用户模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	m.Handler.RegisterRoutes(router, guard)
 }

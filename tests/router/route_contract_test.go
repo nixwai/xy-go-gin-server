@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// TestRouterRegistersNestHTTPContract 验证路由注册完整 HTTP 契约。
 func TestRouterRegistersNestHTTPContract(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

@@ -21,6 +21,7 @@ import (
 
 var _ func() *role.MemoryRepositoryLocal = role.NewMemoryRepository
 
+// TestRoleInvalidIDsReturnNotFound 验证角色非法 ID 返回未找到错误。
 func TestRoleInvalidIDsReturnNotFound(t *testing.T) {
 	service := role.NewService(nil, nil, nil)
 	if _, err := service.CreateRole(context.Background(), "1", role.CreateInput{Code: "operator", Name: "运营人员"}); err != nil {
@@ -68,6 +69,7 @@ func validAssignablePermissionID(t *testing.T, permissions *permission.Service) 
 	return ""
 }
 
+// TestRolePermissionBindPreservesRawIDsAndRejectsWhitespaceWithoutSideEffects 验证角色权限绑定保留原始 ID 并拒绝空白且无副作用。
 func TestRolePermissionBindPreservesRawIDsAndRejectsWhitespaceWithoutSideEffects(t *testing.T) {
 	ctx := context.Background()
 	permissions := permission.NewService(nil, nil)
@@ -154,6 +156,7 @@ func TestRolePermissionBindPreservesRawIDsAndRejectsWhitespaceWithoutSideEffects
 	}
 }
 
+// TestRolePermissionUnbindUsesExactRawIDsAndRecordsAudit 验证角色权限解绑使用精确原始 ID 并记录审计。
 func TestRolePermissionUnbindUsesExactRawIDsAndRecordsAudit(t *testing.T) {
 	ctx := context.Background()
 	permissions := permission.NewService(nil, nil)
@@ -203,6 +206,7 @@ func TestRolePermissionUnbindUsesExactRawIDsAndRecordsAudit(t *testing.T) {
 	}
 }
 
+// TestRolePermissionBindHTTPRejectsWhitespaceRawIDs 验证角色权限绑定 HTTP 接口拒绝带空白的原始 ID。
 func TestRolePermissionBindHTTPRejectsWhitespaceRawIDs(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ctx := context.Background()
@@ -306,6 +310,7 @@ func TestRolePermissionBindHTTPRejectsWhitespaceRawIDs(t *testing.T) {
 	}
 }
 
+// TestRoleSingleResourceIDsRestoreBaselineTrimAndLeadingZeroParsing 验证角色单资源 ID 恢复空白裁剪和前导零解析。
 func TestRoleSingleResourceIDsRestoreBaselineTrimAndLeadingZeroParsing(t *testing.T) {
 	ctx := context.Background()
 	permissions := permission.NewService(nil, nil)
@@ -374,6 +379,7 @@ func TestRoleSingleResourceIDsRestoreBaselineTrimAndLeadingZeroParsing(t *testin
 	}
 }
 
+// TestRoleNameAndDescriptionLengthsFollowNestBoundaries 验证角色名称与描述长度遵守边界。
 func TestRoleNameAndDescriptionLengthsFollowNestBoundaries(t *testing.T) {
 	ctx := context.Background()
 	service := role.NewService(nil, nil, nil)

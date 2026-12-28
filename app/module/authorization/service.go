@@ -12,29 +12,35 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// AdminReader supplies administrator identity and role assignments.
+// AdminReader 提供管理员身份和角色关联。
 type AdminReader interface {
+	// FindByID 按 ID 查询管理员；不存在时返回 nil。
 	FindByID(context.Context, string) (*model.Admin, error)
+	// ListRoleIDs 返回管理员绑定的角色 ID。
 	ListRoleIDs(context.Context, string) ([]string, error)
 }
 
-// RoleReader supplies active role records with permission projections.
+// RoleReader 提供带权限投影的有效角色记录。
 type RoleReader interface {
+	// FindByIDs 按 ID 查询未删除的角色及其权限投影。
 	FindByIDs(context.Context, []string) ([]model.Role, error)
 }
 
-// PermissionReader supplies dynamic permission records.
+// PermissionReader 提供动态权限记录。
 type PermissionReader interface {
+	// List 返回全部动态权限记录。
 	List(context.Context) ([]model.Permission, error)
+	// FindByIDs 按 ID 查询动态权限记录。
 	FindByIDs(context.Context, []string) ([]model.Permission, error)
 }
 
-// MenuReader supplies menu records and their registered permission references.
+// MenuReader 提供菜单记录及其注册权限引用。
 type MenuReader interface {
+	// List 返回全部菜单记录。
 	List(context.Context) ([]model.Menu, error)
 }
 
-// Service resolves runtime administrator permissions and menus.
+// Service 解析管理员的运行时权限和菜单。
 type Service struct {
 	admins      AdminReader
 	roles       RoleReader
@@ -42,12 +48,12 @@ type Service struct {
 	menus       MenuReader
 }
 
-// NewService creates an authorization service from narrow cross-domain readers.
+// NewService 使用只读能力创建授权服务。
 func NewService(admins AdminReader, roles RoleReader, permissions PermissionReader, menus MenuReader) *Service {
 	return &Service{admins: admins, roles: roles, permissions: permissions, menus: menus}
 }
 
-// HasPermission returns whether an active administrator can use a permission code.
+// HasPermission 判断启用的管理员是否拥有指定权限编码。
 func (s *Service) HasPermission(ctx context.Context, adminID string, code string) (bool, error) {
 	item, err := s.admins.FindByID(ctx, adminID)
 	if err != nil {
@@ -71,7 +77,7 @@ func (s *Service) HasPermission(ctx context.Context, adminID string, code string
 	return false, nil
 }
 
-// GetAuthorization returns active permission codes and the visible menu tree.
+// GetAuthorization 返回有效的权限编码和可见菜单树。
 func (s *Service) GetAuthorization(ctx context.Context, adminID string) (contract.AuthorizationView, error) {
 	item, err := s.admins.FindByID(ctx, adminID)
 	if err != nil {

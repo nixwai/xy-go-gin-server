@@ -1,4 +1,4 @@
-// Package database opens MySQL and carries transaction context.
+// Package database 打开 MySQL 连接并传播事务上下文。
 package database
 
 import (
@@ -14,7 +14,7 @@ import (
 
 type transactionKey struct{}
 
-// Open opens the configured MySQL connection.
+// Open 打开配置指定的 MySQL 连接。
 func Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	if !cfg.Enabled {
 		return nil, nil
@@ -26,7 +26,7 @@ func Open(cfg config.DatabaseConfig) (*gorm.DB, error) {
 	return db, nil
 }
 
-// Handle returns the active transaction or the base database.
+// Handle 返回当前事务句柄；没有活动事务时返回基础数据库连接。
 func Handle(ctx context.Context, db *gorm.DB) *gorm.DB {
 	if ctx != nil {
 		if tx, ok := ctx.Value(transactionKey{}).(*gorm.DB); ok {
@@ -39,7 +39,7 @@ func Handle(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx)
 }
 
-// Transaction runs work in a transaction and reuses an active transaction.
+// Transaction 在事务中执行 work；若已存在活动事务则直接复用。
 func Transaction(ctx context.Context, db *gorm.DB, work func(context.Context) error) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -52,7 +52,7 @@ func Transaction(ctx context.Context, db *gorm.DB, work func(context.Context) er
 	})
 }
 
-// IsDuplicate reports a MySQL unique-key violation.
+// IsDuplicate 判断错误是否为 MySQL 唯一键冲突。
 func IsDuplicate(err error) bool {
 	var mysqlErr *mysqlDriver.MySQLError
 	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062

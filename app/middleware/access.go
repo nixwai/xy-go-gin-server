@@ -1,4 +1,4 @@
-// Package middleware handles the HTTP request policies shared by modules.
+// Package middleware 提供各模块共享的 HTTP 请求策略。
 package middleware
 
 import (
@@ -10,37 +10,43 @@ import (
 )
 
 const (
-	// Admin identifies an administrator principal.
+	// Admin 标识管理员主体。
 	Admin = "admin"
-	// User identifies an ordinary user principal.
+	// User 标识普通用户主体。
 	User     = "user"
 	actorKey = "xy.auth.actor"
 )
 
-// Actor identifies the active account executing a request.
+// Actor 标识执行请求的当前账号。
 type Actor struct {
-	ID     string
-	Role   string
+	// ID 是账号标识。
+	ID string
+	// Role 是账号角色，取值为 admin 或 user。
+	Role string
+	// IsRoot 表示管理员是否为根管理员。
 	IsRoot bool
 }
 
-// Access describes the identity and permission required by an endpoint.
+// Access 描述端点要求的身份与权限。
 type Access struct {
-	Role       string
-	Root       bool
+	// Role 限制可访问端点的账号角色。
+	Role string
+	// Root 要求调用方为根管理员。
+	Root bool
+	// Permission 要求调用方具备的权限编码。
 	Permission string
 }
 
-// Authenticate resolves the verified principal associated with an access token.
+// Authenticate 根据访问令牌解析已验证的主体。
 type Authenticate func(ctx context.Context, token string) (Actor, error)
 
-// HasPermission checks the current permissions of an administrator.
+// HasPermission 检查管理员当前是否拥有指定权限。
 type HasPermission func(ctx context.Context, adminID string, code string) (bool, error)
 
-// Guard constructs middleware for a route's access policy.
+// Guard 为路由访问策略构造中间件。
 type Guard func(Access) gin.HandlerFunc
 
-// NewGuard creates an authentication and authorization chain for protected routes.
+// NewGuard 创建保护路由的认证与授权处理链。
 func NewGuard(authenticate Authenticate, checkPermission HasPermission) Guard {
 	return func(access Access) gin.HandlerFunc {
 		return func(c *gin.Context) {
@@ -103,7 +109,7 @@ func authorize(ctx context.Context, actor Actor, access Access, checkPermission 
 
 func forbidden() error { return response.New(response.CodeForbidden, "无权访问") }
 
-// Current returns the authenticated principal stored by a route guard.
+// Current 返回路由守卫保存的已认证主体。
 func Current(c *gin.Context) Actor {
 	value, _ := c.Get(actorKey)
 	actor, _ := value.(Actor)

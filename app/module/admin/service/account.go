@@ -11,7 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// ListAdmins returns a page of public administrator records.
+// ListAdmins 返回公开管理员记录的分页结果。
 func (s *Service) ListAdmins(ctx context.Context, query dto.ListQuery) (dto.ListResult, error) {
 	if err := normalizeListQuery(&query); err != nil {
 		return dto.ListResult{}, err
@@ -40,7 +40,7 @@ func (s *Service) ListAdmins(ctx context.Context, query dto.ListQuery) (dto.List
 	}, nil
 }
 
-// GetMe returns the public profile for an administrator.
+// GetMe 返回管理员的公开资料。
 func (s *Service) GetMe(ctx context.Context, id string) (dto.PublicAdmin, error) {
 	item, err := s.FindByID(ctx, id)
 	if err != nil {
@@ -56,7 +56,7 @@ func (s *Service) GetMe(ctx context.Context, id string) (dto.PublicAdmin, error)
 	return toPublic(*item, parseStringIDs(roleIDs)), nil
 }
 
-// CreateAdmin creates an active administrator and assigns the default operator role to non-root accounts.
+// CreateAdmin 创建启用状态的管理员，并为非根账号分配默认 operator 角色。
 func (s *Service) CreateAdmin(ctx context.Context, actorID string, input dto.CreateInput) (dto.PublicAdmin, error) {
 	if err := validateUsername(input.Username); err != nil {
 		return dto.PublicAdmin{}, err
@@ -119,7 +119,7 @@ func (s *Service) CreateAdmin(ctx context.Context, actorID string, input dto.Cre
 	return s.publicByID(ctx, item)
 }
 
-// UpdateAdmin updates an administrator account.
+// UpdateAdmin 更新管理员账号。
 func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input dto.UpdateInput) (dto.PublicAdmin, error) {
 	id, err := parseID(input.ID)
 	if err != nil {
@@ -223,7 +223,7 @@ func (s *Service) UpdateAdmin(ctx context.Context, actorID string, input dto.Upd
 	return s.publicByID(ctx, updated)
 }
 
-// CreateInitialAdmin creates or restores the root administrator used by initialization.
+// CreateInitialAdmin 创建或恢复初始化使用的根管理员。
 func (s *Service) CreateInitialAdmin(ctx context.Context, username, passwordHash, passwordSalt string) (*model.Admin, error) {
 	if err := validateUsername(username); err != nil {
 		return nil, err

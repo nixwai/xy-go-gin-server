@@ -7,19 +7,19 @@ import (
 	"gorm.io/gorm"
 )
 
-// Module contains the asset service and HTTP handler for one application instance.
+// Module 持有单个应用实例的资源库服务和 HTTP 处理器。
 type Module struct {
 	Service *Service
 	Handler *Handler
 }
 
-// NewModule builds the asset vertical slice from explicit shared dependencies.
+// NewModule 使用显式共享依赖构造资源库模块。
 func NewModule(dependencies Dependencies) *Module {
 	service := NewService(dependencies)
 	return &Module{Service: service, Handler: NewHandler(service)}
 }
 
-// NewGormModule builds the asset vertical slice with GORM repositories.
+// NewGormModule 使用 GORM 仓储构造资源库模块。
 func NewGormModule(db *gorm.DB, admins AdminConsumer, authorization Authorization, uploads *upload.Service) *Module {
 	dependencies := Dependencies{
 		Folders:       NewGormFolderStore(db),
@@ -33,7 +33,7 @@ func NewGormModule(db *gorm.DB, admins AdminConsumer, authorization Authorizatio
 	return NewModule(dependencies)
 }
 
-// RegisterRoutes registers the asset module routes.
+// RegisterRoutes 注册资源库模块路由。
 func (m *Module) RegisterRoutes(rg *gin.RouterGroup, guard middleware.Guard) {
 	if m == nil || m.Handler == nil {
 		return
@@ -41,17 +41,17 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, guard middleware.Guard) {
 	RegisterRoutes(rg, m.Handler, guard)
 }
 
-// Register constructs the module and registers all asset routes.
+// Register 构造资源库模块并注册全部路由。
 func Register(rg *gin.RouterGroup, dependencies Dependencies, guard middleware.Guard) *Module {
 	module := NewModule(dependencies)
 	RegisterRoutesWithHandler(rg, module.Handler, guard)
 	return module
 }
 
-// UploadServiceProvider supplies the upload service without exposing its construction details.
+// UploadServiceProvider 提供上传服务能力。
 type UploadServiceProvider interface{ UploadService() *upload.Service }
 
-// RegisterRoutesWithHandler registers routes for an existing asset handler.
+// RegisterRoutesWithHandler 为已有资源库处理器注册路由。
 func RegisterRoutesWithHandler(rg *gin.RouterGroup, handler *Handler, guard middleware.Guard) {
 	RegisterRoutes(rg, handler, guard)
 }

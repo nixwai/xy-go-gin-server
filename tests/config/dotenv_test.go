@@ -33,6 +33,7 @@ func unsetEnvForTest(t *testing.T, key string) {
 	})
 }
 
+// TestLoadDotEnvLoadsCurrentDirectoryFile 验证 LoadDotEnv 加载当前目录的 .env 文件。
 func TestLoadDotEnvLoadsCurrentDirectoryFile(t *testing.T) {
 	const key = "XY_GO_DOTENV_FILE_ONLY"
 	unsetEnvForTest(t, key)
@@ -48,6 +49,7 @@ func TestLoadDotEnvLoadsCurrentDirectoryFile(t *testing.T) {
 	}
 }
 
+// TestLoadDotEnvPreservesProcessEnvironment 验证 LoadDotEnv 保留已有进程环境变量。
 func TestLoadDotEnvPreservesProcessEnvironment(t *testing.T) {
 	const priorityKey = "XY_GO_DOTENV_PRIORITY"
 	const fileKey = "XY_GO_DOTENV_DEFAULT"
@@ -68,6 +70,7 @@ func TestLoadDotEnvPreservesProcessEnvironment(t *testing.T) {
 	}
 }
 
+// TestLoadDotEnvOnlyReadsDotEnvInCurrentDirectory 验证 LoadDotEnv 仅读取当前目录的 .env 文件。
 func TestLoadDotEnvOnlyReadsDotEnvInCurrentDirectory(t *testing.T) {
 	const parentKey = "XY_GO_DOTENV_PARENT_ONLY"
 	const developmentKey = "XY_GO_DOTENV_DEVELOPMENT_ONLY"
@@ -95,6 +98,7 @@ func TestLoadDotEnvOnlyReadsDotEnvInCurrentDirectory(t *testing.T) {
 	}
 }
 
+// TestLoadDotEnvMissingFileIsNotError 验证 .env 缺失不会使 LoadDotEnv 返回错误。
 func TestLoadDotEnvMissingFileIsNotError(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -103,6 +107,7 @@ func TestLoadDotEnvMissingFileIsNotError(t *testing.T) {
 	}
 }
 
+// TestLoadDotEnvReturnsParseError 验证 .env 解析错误会由 LoadDotEnv 返回。
 func TestLoadDotEnvReturnsParseError(t *testing.T) {
 	dir := t.TempDir()
 	writeDotEnv(t, dir, "INVALID LINE\n")
@@ -114,6 +119,7 @@ func TestLoadDotEnvReturnsParseError(t *testing.T) {
 	}
 }
 
+// TestLoadDotEnvFeedsMigrateURLFromDBVariables 验证 .env 中的 DB_* 变量可构造迁移 URL。
 func TestLoadDotEnvFeedsMigrateURLFromDBVariables(t *testing.T) {
 	for _, key := range []string{"DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD", "DB_DATABASE", "MYSQL_MIGRATE_URL"} {
 		unsetEnvForTest(t, key)

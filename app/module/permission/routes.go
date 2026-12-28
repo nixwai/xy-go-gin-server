@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// RegisterRoutes installs the four permission catalog endpoints.
+// RegisterRoutes 注册四个权限目录端点。
 func RegisterRoutes(router gin.IRouter, service *Service, guard middleware.Guard) {
 	root := middleware.Access{Role: middleware.Admin, Root: true}
 	router.GET("/permission/list", guard(root), func(c *gin.Context) {

@@ -1,4 +1,4 @@
-// Package config loads and validates application configuration.
+// Package config 加载并校验应用配置。
 package config
 
 import (
@@ -27,7 +27,7 @@ var (
 	rsaBase64Pattern            = regexp.MustCompile(`^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$`)
 )
 
-// Config contains the runtime settings used by the HTTP service.
+// Config 保存 HTTP 服务使用的运行时配置。
 type Config struct {
 	App       AppConfig
 	CORS      CORSConfig
@@ -41,40 +41,63 @@ type Config struct {
 	Throttler ThrottlerConfig
 }
 
+// AppConfig 保存 HTTP 服务的基础运行配置。
 type AppConfig struct {
-	Environment   string
-	Port          int
-	GlobalPrefix  string
+	// Environment 是运行环境，支持 development、production 和 test。
+	Environment string
+	// Port 是 HTTP 服务监听端口。
+	Port int
+	// GlobalPrefix 是业务 API 的路由前缀。
+	GlobalPrefix string
+	// JSONBodyLimit 是 JSON 请求体的最大字节数。
 	JSONBodyLimit int64
 }
+
+// CORSConfig 保存允许跨域访问的来源列表。
 type CORSConfig struct{ Origins []string }
+
+// DatabaseConfig 保存 MySQL 连接与启用配置。
 type DatabaseConfig struct {
-	Enabled  bool
-	Host     string
+	Enabled bool
+	Host    string
+	// Port 是 MySQL 监听端口。
 	Port     int
 	Username string
 	Password string
 	Database string
-	DSN      string
+	// DSN 是根据连接字段构造的 go-sql-driver 连接串。
+	DSN string
 }
+
+// JWTConfig 保存 JWT 密钥及访问、刷新令牌有效期。
 type JWTConfig struct {
-	Secret     string
-	AccessTTL  time.Duration
+	Secret string
+	// AccessTTL 是访问令牌有效期。
+	AccessTTL time.Duration
+	// RefreshTTL 是刷新令牌有效期。
 	RefreshTTL time.Duration
 }
+
+// AuthConfig 保存管理员登录密码传输所需的 RSA 私钥配置。
 type AuthConfig struct {
 	RSAPrivateKey       *rsa.PrivateKey
 	RSAPrivateKeyBase64 string
 }
+
+// WechatConfig 保存微信登录开关与应用凭据。
 type WechatConfig struct {
 	Enabled   bool
 	AppID     string
 	AppSecret string
 }
+
+// SwaggerConfig 保存 Swagger UI 与 OpenAPI JSON 路由配置。
 type SwaggerConfig struct {
 	Enabled bool
 	Path    string
 }
+
+// OSSConfig 保存阿里云 OSS 访问与公网地址配置。
 type OSSConfig struct {
 	Region          string
 	Bucket          string
@@ -82,22 +105,33 @@ type OSSConfig struct {
 	AccessKeySecret string
 	PublicBaseURL   string
 }
+
+// ImageConfig 保存图片质量、尺寸、文件大小与数量限制。
 type ImageConfig struct {
-	Quality     int
-	MaxWidth    int
-	MaxHeight   int
+	// Quality 是输出图片质量，取值范围为 1 到 100。
+	Quality int
+	// MaxWidth 是输出图片最大宽度，单位为像素。
+	MaxWidth int
+	// MaxHeight 是输出图片最大高度，单位为像素。
+	MaxHeight int
+	// MaxFileSize 是单个图片文件的最大字节数。
 	MaxFileSize int64
-	MaxFiles    int
+	// MaxFiles 是单次上传允许的最大文件数。
+	MaxFiles int
 }
+
+// ThrottlerConfig 保存限流时间窗口与请求上限。
 type ThrottlerConfig struct {
-	TTL   time.Duration
+	// TTL 是固定限流窗口长度。
+	TTL time.Duration
+	// Limit 是每个窗口内允许的最大请求数。
 	Limit int
 }
 
-// Load builds configuration from the current working directory.
+// Load 从当前工作目录构建配置。
 func Load() (Config, error) { return LoadFrom(".", environmentMap(os.Environ())) }
 
-// LoadFrom builds configuration without changing the caller's environment.
+// LoadFrom 从指定目录构建配置，且不修改调用方进程环境。
 func LoadFrom(cwd string, runtime map[string]string) (Config, error) {
 	values := map[string]string{}
 	runtimeEnv, runtimeHasEnv := runtime["NODE_ENV"]
@@ -482,7 +516,7 @@ func validAbsoluteURI(value string) bool {
 	return validJoiURI(value)
 }
 
-// validJoiURI mirrors Joi.string().uri({ allowRelative: false }) as used by Nest config validation.
+// validJoiURI 判断字符串是否为不带相对路径的绝对 URI。
 func validJoiURI(value string) bool {
 	if value == "" {
 		return false

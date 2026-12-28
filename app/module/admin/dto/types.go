@@ -2,7 +2,7 @@ package dto
 
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
 
-// ListQuery contains administrator list filters and page settings.
+// ListQuery 保存管理员列表筛选条件和分页参数。
 type ListQuery struct {
 	Page     int    `form:"page" json:"page"`
 	PageSize int    `form:"pageSize" json:"pageSize"`
@@ -12,7 +12,7 @@ type ListQuery struct {
 	IsRoot   *bool  `form:"isRoot" json:"isRoot"`
 }
 
-// CreateInput contains administrator creation data after password transport decryption.
+// CreateInput 保存密码解密后的管理员创建数据。
 type CreateInput struct {
 	Username        string
 	Password        string
@@ -20,7 +20,7 @@ type CreateInput struct {
 	CurrentPassword string
 }
 
-// UpdateInput contains administrator fields that may be changed.
+// UpdateInput 保存管理员可更新字段。
 type UpdateInput struct {
 	ID              string
 	Username        *string
@@ -36,7 +36,7 @@ type UpdateInput struct {
 	CurrentPassword string
 }
 
-// PublicAdmin is the administrator response without password material.
+// PublicAdmin 是不含口令材料的公开管理员表示。
 type PublicAdmin struct {
 	ID        string   `json:"id"`
 	Username  string   `json:"username"`
@@ -47,7 +47,7 @@ type PublicAdmin struct {
 	UpdatedAt string   `json:"updatedAt"`
 }
 
-// ListResult is a page of public administrator records.
+// ListResult 是公开管理员记录的分页结果。
 type ListResult struct {
 	Items           []PublicAdmin `json:"items"`
 	Total           int64         `json:"total"`
@@ -58,7 +58,7 @@ type ListResult struct {
 	HasPreviousPage bool          `json:"hasPreviousPage"`
 }
 
-// CreateRequest is the transport request for administrator creation.
+// CreateRequest 是管理员创建接口的请求结构。
 type CreateRequest struct {
 	Username        string                `json:"username" binding:"required"`
 	Password        string                `json:"password" binding:"required"`
@@ -66,7 +66,7 @@ type CreateRequest struct {
 	CurrentPassword ginext.NullableString `json:"currentPassword"`
 }
 
-// UpdateRequest is the transport request for administrator updates.
+// UpdateRequest 是管理员更新接口的请求结构。
 type UpdateRequest struct {
 	ID              string                `json:"id" binding:"required"`
 	Username        ginext.NullableString `json:"username"`
@@ -76,20 +76,20 @@ type UpdateRequest struct {
 	CurrentPassword ginext.NullableString `json:"currentPassword"`
 }
 
-// ResetPasswordRequest is the transport request for administrator password resets.
+// ResetPasswordRequest 是管理员重置密码接口的请求结构。
 type ResetPasswordRequest struct {
 	ID              string `json:"id" binding:"required"`
 	Password        string `json:"password" binding:"required"`
 	CurrentPassword string `json:"currentPassword" binding:"required"`
 }
 
-// SoftDeleteRequest is the transport request for administrator deletion.
+// SoftDeleteRequest 是管理员删除接口的请求结构。
 type SoftDeleteRequest struct {
 	ID              string                `json:"id" binding:"required"`
 	CurrentPassword ginext.NullableString `json:"currentPassword"`
 }
 
-// RoleBindingRequest is the transport request for administrator-role changes.
+// RoleBindingRequest 是管理员角色变更接口的请求结构。
 type RoleBindingRequest struct {
 	AdminID string `json:"adminId"`
 	RoleID  string `json:"roleId"`

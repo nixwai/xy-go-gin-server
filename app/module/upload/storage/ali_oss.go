@@ -11,13 +11,13 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
 )
 
-// AliOSSStorage stores objects through the official Alibaba Cloud OSS SDK.
+// AliOSSStorage 使用阿里云 OSS SDK 存储对象。
 type AliOSSStorage struct {
 	client *oss.Client
 	bucket string
 }
 
-// NewAliOSSStorage constructs an OSS storage client without making a network request.
+// NewAliOSSStorage 创建 OSS 存储客户端，不发起网络请求。
 func NewAliOSSStorage(cfg contract.OSSConfig) (*AliOSSStorage, error) {
 	if strings.TrimSpace(cfg.Region) == "" || strings.TrimSpace(cfg.Bucket) == "" {
 		return nil, errors.New("OSS region and bucket are required")
@@ -34,7 +34,7 @@ func NewAliOSSStorage(cfg contract.OSSConfig) (*AliOSSStorage, error) {
 	return &AliOSSStorage{client: oss.NewClient(ossConfig), bucket: cfg.Bucket}, nil
 }
 
-// Put uploads one object and returns the key only after OSS confirms success.
+// Put 上传单个对象，并仅在 OSS 确认成功后返回存储键。
 func (s *AliOSSStorage) Put(ctx context.Context, key string, content []byte, mimeType string) (contract.StoredObject, error) {
 	if s == nil || s.client == nil {
 		return contract.StoredObject{}, errors.New("OSS storage is not initialized")
@@ -54,7 +54,7 @@ func (s *AliOSSStorage) Put(ctx context.Context, key string, content []byte, mim
 	return contract.StoredObject{StorageKey: key}, nil
 }
 
-// Delete removes one object after a metadata transaction rolls back.
+// Delete 在元数据事务回滚后删除单个对象。
 func (s *AliOSSStorage) Delete(ctx context.Context, key string) error {
 	if s == nil || s.client == nil {
 		return errors.New("OSS storage is not initialized")

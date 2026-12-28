@@ -71,6 +71,7 @@ func newService(t *testing.T, store *storage) *upload.Service {
 	return service
 }
 
+// TestUploadImageUsesConfiguredPrefixAndPublishesOnlyAfterStorage 验证上传使用配置前缀，并仅在存储后发布。
 func TestUploadImageUsesConfiguredPrefixAndPublishesOnlyAfterStorage(t *testing.T) {
 	store := &storage{}
 	service := newService(t, store)
@@ -91,6 +92,7 @@ func TestUploadImageUsesConfiguredPrefixAndPublishesOnlyAfterStorage(t *testing.
 	}
 }
 
+// TestBatchUploadPreservesOrderAndReturnsPartialFailures 验证批量上传保留顺序并返回部分失败。
 func TestBatchUploadPreservesOrderAndReturnsPartialFailures(t *testing.T) {
 	store := &storage{failOn: "bad"}
 	service := newService(t, store)
@@ -110,6 +112,7 @@ func TestBatchUploadPreservesOrderAndReturnsPartialFailures(t *testing.T) {
 	}
 }
 
+// TestServiceRejectsEmptyBatchBeforeStorage 验证上传服务在存储前拒绝空批次。
 func TestServiceRejectsEmptyBatchBeforeStorage(t *testing.T) {
 	store := &storage{}
 	service := newService(t, store)
@@ -121,6 +124,7 @@ func TestServiceRejectsEmptyBatchBeforeStorage(t *testing.T) {
 	}
 }
 
+// TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag 验证默认处理器在无 libvips 构建标签时报告不可用。
 func TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag(t *testing.T) {
 	if err := upload.ErrLibvipsUnavailable; err == nil {
 		t.Fatal("expected explicit libvips error")
@@ -135,6 +139,7 @@ func TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag(t *testing.T) 
 	}
 }
 
+// TestUploadImageChecksFormatBeforeFileSize 验证上传在文件大小前检查格式。
 func TestUploadImageChecksFormatBeforeFileSize(t *testing.T) {
 	service := newService(t, &storage{})
 	_, err := service.UploadImage(context.Background(), upload.File{
@@ -148,6 +153,7 @@ func TestUploadImageChecksFormatBeforeFileSize(t *testing.T) {
 	}
 }
 
+// TestStubCoverGIFCheckPrecedesUnavailableProcessor 验证封面 GIF 检查优先于处理器不可用错误。
 func TestStubCoverGIFCheckPrecedesUnavailableProcessor(t *testing.T) {
 	service, err := upload.NewService(upload.DefaultOptions(), &storage{}, nil)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLSessionCleanupDeletesBoundedExpiredFamilies 验证 MySQL 会话清理按上限删除过期令牌族。
 func TestMySQLSessionCleanupDeletesBoundedExpiredFamilies(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()

@@ -2,7 +2,7 @@ package dto
 
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
 
-// Request updates mutable menu display fields.
+// Request 更新菜单中可修改的展示字段。
 type Request struct {
 	ID       string                `json:"id" binding:"required"`
 	Title    ginext.NullableString `json:"title"`
@@ -10,7 +10,7 @@ type Request struct {
 	IsActive ginext.NullableBool   `json:"isActive"`
 }
 
-// OrderNumber returns the legacy Go integer value while preserving an explicit null.
+// OrderNumber 以 float64 返回排序值，并报告该字段是否提供了非 null 值。
 func (r Request) OrderNumber() (float64, bool) {
 	if r.Order.Value != nil {
 		return float64(*r.Order.Value), true
@@ -18,12 +18,12 @@ func (r Request) OrderNumber() (float64, bool) {
 	return 0, false
 }
 
-// OrderNull reports an explicit JSON null rather than an omitted order field.
+// OrderNull 判断排序字段是否为显式 JSON null。
 func (r Request) OrderNull() bool {
 	return r.Order.Set && r.Order.Value == nil
 }
 
-// UpdateRequest is the HTTP-only menu update DTO that preserves JavaScript-number order values beyond Go int range.
+// UpdateRequest 是保存可超出 Go int 范围排序值的菜单更新请求结构。
 type UpdateRequest struct {
 	ID       string                `json:"id" binding:"required"`
 	Title    ginext.NullableString `json:"title"`
@@ -31,12 +31,12 @@ type UpdateRequest struct {
 	IsActive ginext.NullableBool   `json:"isActive"`
 }
 
-// StatusRequest is the menu enable/disable request DTO.
+// StatusRequest 是菜单启用或停用请求结构。
 type StatusRequest struct {
 	ID string `json:"id" binding:"required"`
 }
 
-// Response is the public menu item shape.
+// Response 是公开的菜单项结构。
 type Response struct {
 	ID                  string  `json:"id"`
 	MenuKey             string  `json:"menuKey"`
@@ -50,7 +50,7 @@ type Response struct {
 	PermissionAvailable bool    `json:"permissionAvailable"`
 }
 
-// ListResponse is the wrapped menu list response.
+// ListResponse 是带包装的菜单列表响应。
 type ListResponse struct {
 	Items []Response `json:"items"`
 	Total int        `json:"total"`

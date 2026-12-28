@@ -12,6 +12,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLAuditCursorPreservesMicrosecondsAndTieBreaker 验证 MySQL 审计游标保留微秒并使用稳定并列排序。
 func TestMySQLAuditCursorPreservesMicrosecondsAndTieBreaker(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()
@@ -42,6 +43,7 @@ func TestMySQLAuditCursorPreservesMicrosecondsAndTieBreaker(t *testing.T) {
 	}
 }
 
+// TestMySQLAuditCursorBoundaryAndInvalidDate 验证 MySQL 审计游标边界与无效日期处理。
 func TestMySQLAuditCursorBoundaryAndInvalidDate(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()

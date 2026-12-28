@@ -6,17 +6,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// Module contains the administrator service and HTTP routes for one application instance.
+// Module 持有单个应用实例的管理员服务与 HTTP 路由。
 type Module struct {
 	Service *Service
 }
 
-// NewModule assembles the administrator module from explicit dependencies.
+// NewModule 使用显式依赖组装管理员模块。
 func NewModule(db *gorm.DB, deps Dependencies) *Module {
 	return &Module{Service: NewService(db, deps)}
 }
 
-// RegisterRoutes registers the administrator module routes.
+// RegisterRoutes 注册管理员模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter, authorization AuthorizationReader, guard middleware.Guard) {
 	if m == nil || m.Service == nil {
 		return

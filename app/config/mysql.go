@@ -9,17 +9,17 @@ import (
 
 const mysqlConnectionParams = "charset=utf8mb4&parseTime=True&loc=UTC"
 
-// MySQLDSN builds a go-sql-driver DSN while keeping the raw password semantics of that driver.
+// MySQLDSN 构造 go-sql-driver 使用的 DSN，并保留该驱动对原始口令的处理方式。
 func MySQLDSN(username, password, host, port, database string) string {
 	return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?%s", username, password, host, port, url.PathEscape(database), mysqlConnectionParams)
 }
 
-// MySQLMigrateURL builds a golang-migrate MySQL URL; golang-migrate URL-decodes user and password once.
+// MySQLMigrateURL 构造 golang-migrate 使用的 MySQL URL；该库会对用户名和口令解码一次。
 func MySQLMigrateURL(username, password, host, port, database string) string {
 	return fmt.Sprintf("mysql://%s:%s@tcp(%s:%s)/%s?%s", url.QueryEscape(username), url.QueryEscape(password), host, port, url.PathEscape(database), mysqlConnectionParams)
 }
 
-// MySQLMigrateURLFromEnv builds a migration URL from DB_* values.
+// MySQLMigrateURLFromEnv 根据 DB_* 环境变量构造迁移 URL。
 func MySQLMigrateURLFromEnv(lookup func(string) string) (string, error) {
 	if lookup == nil {
 		lookup = os.Getenv

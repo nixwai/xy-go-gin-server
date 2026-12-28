@@ -12,15 +12,15 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
 )
 
-// DefaultLocalStorageDir is the working-directory-relative directory used when OSS is not configured.
+// DefaultLocalStorageDir 是未配置 OSS 时使用的工作目录相对本地存储目录。
 const DefaultLocalStorageDir = "uploads"
 
-// LocalStorage stores processed objects under a local filesystem root.
+// LocalStorage 在本地文件系统根目录下保存处理后的对象。
 type LocalStorage struct {
 	root string
 }
 
-// NewLocalStorage creates a local object store rooted at dir.
+// NewLocalStorage 创建以 dir 为根目录的本地对象存储。
 func NewLocalStorage(dir string) (*LocalStorage, error) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
@@ -36,7 +36,7 @@ func NewLocalStorage(dir string) (*LocalStorage, error) {
 	return &LocalStorage{root: root}, nil
 }
 
-// Root returns the absolute filesystem root used by the store.
+// Root 返回存储使用的绝对文件系统根目录。
 func (s *LocalStorage) Root() string {
 	if s == nil {
 		return ""
@@ -44,7 +44,7 @@ func (s *LocalStorage) Root() string {
 	return s.root
 }
 
-// Put writes one object atomically and returns its normalized storage key.
+// Put 原子写入单个对象并返回规范化后的存储键。
 func (s *LocalStorage) Put(ctx context.Context, key string, content []byte, _ string) (contract.StoredObject, error) {
 	if s == nil || s.root == "" {
 		return contract.StoredObject{}, errors.New("local storage is not initialized")
@@ -91,7 +91,7 @@ func (s *LocalStorage) Put(ctx context.Context, key string, content []byte, _ st
 	return contract.StoredObject{StorageKey: normalized}, nil
 }
 
-// Delete removes one object and treats an already absent object as deleted.
+// Delete 删除单个对象；对象已不存在时仍视为删除成功。
 func (s *LocalStorage) Delete(ctx context.Context, key string) error {
 	if s == nil || s.root == "" {
 		return errors.New("local storage is not initialized")
@@ -110,7 +110,7 @@ func (s *LocalStorage) Delete(ctx context.Context, key string) error {
 	return err
 }
 
-// FileServer serves only regular files below the local storage root.
+// FileServer 仅提供本地存储根目录下的普通文件。
 func (s *LocalStorage) FileServer() http.Handler {
 	if s == nil || s.root == "" {
 		return nil
