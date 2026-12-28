@@ -1,15 +1,23 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/auth"
+	"github.com/nixwai/xy-go-gin-server/app/response"
 	"github.com/nixwai/xy-go-gin-server/app/security"
 )
 
@@ -100,11 +108,11 @@ func (p passwordTransport) PublicKey() string                      { return p.pu
 func (p passwordTransport) DecryptPassword(string) (string, error) { return p.password, nil }
 
 func TestServiceAdminLoginAuthenticateAndRefreshReplay(t *testing.T) {
-	passwordHash, err := security.HashPassword("Password123")
+	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin := &model.Admin{ID: 7, Username: "admin", PasswordHash: passwordHash, IsActive: true, IsRoot: true}
+	admin := &model.Admin{ID: 7, Username: "admin", PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true, IsRoot: true}
 	admins := &adminStore{items: map[uint64]*model.Admin{7: admin}}
 	users := &userStore{items: map[uint64]*model.User{}}
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, NodeEnv: "development", Admins: admins, Users: users, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: "Password123"}})
@@ -176,11 +184,11 @@ func TestDevelopmentLoginIsNotAvailableOutsideDevelopment(t *testing.T) {
 func formatID(id uint64) string { return strconv.FormatUint(id, 10) }
 
 func TestAuthenticateRejectsTamperingAndInactiveAdmin(t *testing.T) {
-	passwordHash, err := security.HashPassword("Password123")
+	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, IsActive: true}}}
+	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true}}}
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, Admins: admins, Users: &userStore{items: map[uint64]*model.User{}}, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: "Password123"}})
 	if err != nil {
 		t.Fatal(err)
@@ -199,11 +207,11 @@ func TestAuthenticateRejectsTamperingAndInactiveAdmin(t *testing.T) {
 }
 
 func TestRevokeAllAdminSessionsInvalidatesRefreshToken(t *testing.T) {
-	passwordHash, err := security.HashPassword("Password123")
+	passwordHash, passwordSalt, err := security.HashPassword("Password123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, IsActive: true}}}
+	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: passwordHash, PasswordSalt: passwordSalt, IsActive: true}}}
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, Admins: admins, Users: &userStore{items: map[uint64]*model.User{}}, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: "Password123"}})
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +236,7 @@ func TestMemorySessionCleanupKeepsActiveFamilies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.RevokeByTokenHash(context.Background(), "old-token", now); err != nil {
+	if _, err := store.RevokeByTokenHash(context.Background(), middleware.Admin, "old-token", now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Create(context.Background(), &model.Session{SubjectID: 7, Role: middleware.Admin, SessionFamilyID: "active-family", TokenHash: "active-token", ExpiresAt: now.Add(time.Hour)}); err != nil {
@@ -241,7 +249,145 @@ func TestMemorySessionCleanupKeepsActiveFamilies(t *testing.T) {
 	if deleted != 1 {
 		t.Fatalf("deleted=%d old=%+v", deleted, old)
 	}
-	if current, err := store.FindByTokenHash(context.Background(), "active-token"); err != nil || current == nil {
+	if current, err := store.FindByTokenHash(context.Background(), middleware.Admin, "active-token"); err != nil || current == nil {
 		t.Fatal("active session was removed")
+	}
+}
+
+type revokeFaultSessionStore struct {
+	*auth.MemorySessionStore
+	err   error
+	calls int
+}
+
+func (s *revokeFaultSessionStore) RevokeByFamily(context.Context, string, string, time.Time) error {
+	s.calls++
+	return s.err
+}
+
+func TestRefreshRevocationFailuresReturnInternalErrorForEveryBranch(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	injected := errors.New("injected revocation failure token=refresh-secret family-secret password=Password123")
+	var logs bytes.Buffer
+	previousLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError})))
+	defer slog.SetDefault(previousLogger)
+
+	for _, test := range []struct {
+		name     string
+		role     string
+		path     string
+		inactive bool
+		replay   bool
+		reason   string
+	}{
+		{"admin inactive", middleware.Admin, "/auth/refresh", true, false, "inactive"},
+		{"admin replay", middleware.Admin, "/auth/refresh", false, true, "replayed"},
+		{"user inactive", middleware.User, "/auth/user/refresh", true, false, "inactive"},
+		{"user replay", middleware.User, "/auth/user/refresh", false, true, "replayed"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", IsActive: true}}}
+			users := &userStore{items: map[uint64]*model.User{9: {ID: 9, IsActive: true}}}
+			sessions := &revokeFaultSessionStore{MemorySessionStore: auth.NewMemorySessionStore(), err: injected}
+			service, err := auth.NewService(auth.Options{
+				JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, NodeEnv: "development",
+				Admins: admins, Users: users, Sessions: sessions,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			const originalToken = "refresh-secret-token-0123456789abcdef0123456789"
+			subjectID := uint64(9)
+			if test.role == middleware.Admin {
+				subjectID = 7
+			}
+			if _, err := sessions.Create(ctx, &model.Session{
+				SubjectID: subjectID, Role: test.role, SessionFamilyID: "family-secret",
+				TokenHash: auth.HashRefreshToken(originalToken), ExpiresAt: time.Now().UTC().Add(time.Hour),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			kind := auth.RefreshKindAdmin
+			if test.role == middleware.User {
+				kind = auth.RefreshKindUser
+			}
+			if test.replay {
+				if _, err := service.Refresh(ctx, originalToken, kind); err != nil {
+					t.Fatalf("initial rotation failed: %v", err)
+				}
+			} else if test.inactive {
+				if test.role == middleware.Admin {
+					admins.items[7].IsActive = false
+				} else {
+					users.items[9].IsActive = false
+				}
+			}
+			if _, err := service.Refresh(ctx, originalToken, kind); !errors.Is(err, injected) {
+				t.Fatalf("Refresh error=%v, want injected revocation error", err)
+			}
+			if sessions.calls != 1 {
+				t.Fatalf("revoke calls=%d, want 1", sessions.calls)
+			}
+
+			router := gin.New()
+			auth.Register(router, service)
+			sessions.calls = 0
+			body, _ := json.Marshal(map[string]string{"refreshToken": originalToken})
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, test.path, bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"code":50000`) {
+				t.Fatalf("HTTP status=%d body=%s", rec.Code, rec.Body.String())
+			}
+			if sessions.calls != 1 {
+				t.Fatalf("HTTP revoke calls=%d, want 1", sessions.calls)
+			}
+			for _, text := range []string{rec.Body.String(), logs.String()} {
+				for _, secret := range []string{originalToken, "family-secret", "Password123", injected.Error()} {
+					if strings.Contains(text, secret) {
+						t.Fatalf("failure output leaked %q: %s", secret, text)
+					}
+				}
+			}
+			logText := logs.String()
+			for _, expected := range []string{"operation=refresh.revoke_family", "role=" + test.role, "reason=" + test.reason, "error_type="} {
+				if !strings.Contains(logText, expected) {
+					t.Fatalf("failure log missing %q: %s", expected, logText)
+				}
+			}
+		})
+	}
+}
+
+func TestAdminLoginPasswordPolicyUsesUTF16Length(t *testing.T) {
+	valid := "\U0001F600\U0001F600ab12"
+	hash, salt, err := security.HashPassword(valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admins := &adminStore{items: map[uint64]*model.Admin{7: {ID: 7, Username: "admin", PasswordHash: hash, PasswordSalt: salt, IsActive: true}}}
+	users := &userStore{items: map[uint64]*model.User{}}
+	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, NodeEnv: "development", Admins: admins, Users: users, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: valid}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AdminLogin(context.Background(), "admin", "ciphertext"); err != nil {
+		t.Fatalf("valid UTF-16 password login failed: %v", err)
+	}
+	over := strings.Repeat("\U0001F600", 36) + "a1"
+	invalidService, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour, NodeEnv: "development", Admins: admins, Users: users, Sessions: auth.NewMemorySessionStore(), PasswordTransport: passwordTransport{password: over}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := invalidService.AdminLogin(context.Background(), "admin", "ciphertext"); err == nil {
+		t.Fatal("login accepted UTF-16 over-limit password")
+	} else {
+		var public *response.Error
+		if !errors.As(err, &public) || public.Code != response.CodeBadRequest {
+			t.Fatalf("login over-limit error=%v, want 40001", err)
+		}
 	}
 }

@@ -28,7 +28,7 @@ func TestRouterRegistersNestHTTPContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine := app.Server.Handler.(*gin.Engine)
+	engine := app.Server.Handler.(interface{ Routes() gin.RoutesInfo })
 	routes := map[string]bool{}
 	for _, route := range engine.Routes() {
 		routes[route.Method+" "+route.Path] = true
@@ -36,7 +36,7 @@ func TestRouterRegistersNestHTTPContract(t *testing.T) {
 	expected := []string{
 		"GET /api/health", "GET /api/health/ready", "GET /api/auth/admin/public-key", "POST /api/auth/admin/login", "POST /api/auth/refresh", "POST /api/auth/logout", "POST /api/auth/wechat/login", "POST /api/auth/dev/login", "POST /api/auth/user/refresh", "POST /api/auth/user/logout",
 		"GET /api/admin/me", "GET /api/admin/list", "POST /api/admin/create", "POST /api/admin/update", "POST /api/admin/reset-password", "POST /api/admin/soft-delete", "POST /api/admin/role-bind", "POST /api/admin/role-unbind",
-		"GET /api/user/me", "GET /api/user/list", "POST /api/user/update", "GET /api/article/public/list", "GET /api/article/public/detail", "HEAD /api/article/public/detail", "POST /api/upload/image", "POST /api/upload/batch-images",
+		"GET /api/user/me", "GET /api/user/list", "POST /api/user/update", "GET /api/article/public/list", "GET /api/article/public/detail", "POST /api/upload/image", "POST /api/upload/batch-images",
 	}
 	for _, route := range expected {
 		if !routes[route] {

@@ -134,3 +134,35 @@ func TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag(t *testing.T) 
 		t.Fatalf("expected libvips error, got %v", err)
 	}
 }
+
+func TestUploadImageChecksFormatBeforeFileSize(t *testing.T) {
+	service := newService(t, &storage{})
+	_, err := service.UploadImage(context.Background(), upload.File{
+		OriginalName: "unsupported.bmp",
+		MIMEType:     "image/bmp",
+		Buffer:       make([]byte, 2048),
+		Size:         2048,
+	}, "asset", "", true)
+	if err == nil || !strings.Contains(err.Error(), "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片") {
+		t.Fatalf("expected format error before size error, got %v", err)
+	}
+}
+
+func TestStubCoverGIFCheckPrecedesUnavailableProcessor(t *testing.T) {
+	service, err := upload.NewService(upload.DefaultOptions(), &storage{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.UploadImage(context.Background(), upload.File{
+		OriginalName: "disguised.png", MIMEType: "image/png", Buffer: []byte("GIF89a-disguised"),
+	}, "article", "images", false)
+	if err == nil || !strings.Contains(err.Error(), "封面不支持 GIF 图片") {
+		t.Fatalf("expected cover GIF error, got %v", err)
+	}
+	_, err = service.UploadImage(context.Background(), upload.File{
+		OriginalName: "plain.png", MIMEType: "image/png", Buffer: []byte("plain-image"),
+	}, "article", "images", false)
+	if !errors.Is(err, upload.ErrLibvipsUnavailable) {
+		t.Fatalf("non-GIF cover must still report unavailable processor, got %v", err)
+	}
+}

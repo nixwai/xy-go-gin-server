@@ -26,12 +26,22 @@ func NewGormModule(db *gorm.DB, admins AdminConsumer, authorization Authorizatio
 		Images:        NewGormImageStore(db),
 		Admins:        admins,
 		Authorization: authorization,
-		Uploads:       uploads,
+	}
+	if uploads != nil {
+		dependencies.Uploads = uploads
 	}
 	return NewModule(dependencies)
 }
 
-// RegisterRoutes constructs the module and registers all asset routes.
+// RegisterRoutes registers the asset module routes.
+func (m *Module) RegisterRoutes(rg *gin.RouterGroup, guard middleware.Guard) {
+	if m == nil || m.Handler == nil {
+		return
+	}
+	RegisterRoutes(rg, m.Handler, guard)
+}
+
+// Register constructs the module and registers all asset routes.
 func Register(rg *gin.RouterGroup, dependencies Dependencies, guard middleware.Guard) *Module {
 	module := NewModule(dependencies)
 	RegisterRoutesWithHandler(rg, module.Handler, guard)

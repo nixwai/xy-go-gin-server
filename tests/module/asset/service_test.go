@@ -9,6 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/model"
 	"github.com/nixwai/xy-go-gin-server/app/module/asset"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
+	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
 type adminConsumer struct{}
@@ -120,10 +121,29 @@ func TestUploadDeletesObjectWhenMetadataCreationFails(t *testing.T) {
 	folders := &folderStore{items: []model.AssetFolder{{ID: 10, OwnerAdminID: 1, Name: "photos"}}}
 	service := asset.NewService(asset.Dependencies{Folders: folders, Images: images, Admins: adminConsumer{}, Authorization: authorization{}, Uploads: uploader})
 	_, err = service.UploadImages(context.Background(), "1", "10", []upload.File{{OriginalName: "photo.png", MIMEType: "image/png", Buffer: []byte("input")}})
-	if err == nil {
-		t.Fatal("expected all-failed upload error")
+	var internal *response.Error
+	if !errors.As(err, &internal) || internal.Code != response.CodeInternal {
+		t.Fatalf("expected internal all-failed upload error, got %v", err)
 	}
 	if len(objects.deleted) != 1 || objects.deleted[0] != "assets/1/1/item.png" {
 		t.Fatalf("unexpected compensation: %+v", objects.deleted)
+	}
+}
+
+func TestUploadImagesReturnsPublicDetailsWhenAllFailForNonDefaultReasons(t *testing.T) {
+	uploader, err := upload.NewService(upload.DefaultOptions(), &objectStorage{}, processor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders := &folderStore{items: []model.AssetFolder{{ID: 10, OwnerAdminID: 1, Name: "photos"}}}
+	service := asset.NewService(asset.Dependencies{Folders: folders, Images: &imageStore{}, Admins: adminConsumer{}, Authorization: authorization{}, Uploads: uploader})
+	_, err = service.UploadImages(context.Background(), "1", "10", []upload.File{{OriginalName: "bad.bmp", MIMEType: "image/bmp", Buffer: []byte("bad"), Size: 3}})
+	var public *response.Error
+	if !errors.As(err, &public) || public.Code != response.CodeBadRequest || public.Message != "所有图片上传失败" {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	data, ok := public.Data.(asset.ImageUploadResult)
+	if !ok || len(data.Failed) != 1 || data.Failed[0].Reason != "仅支持 JPEG、PNG、WebP、AVIF、TIFF、GIF 图片" {
+		t.Fatalf("unexpected public data: %#v", public.Data)
 	}
 }

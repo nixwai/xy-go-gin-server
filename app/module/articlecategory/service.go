@@ -5,24 +5,46 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"time"
 
+	mysqlDriver "github.com/go-sql-driver/mysql"
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/model"
+	"github.com/nixwai/xy-go-gin-server/app/module/articlecategory/dto"
+	"github.com/nixwai/xy-go-gin-server/app/module/articlecategory/repository"
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// Service manages category lifecycle and its deletion invariant.
+type Service struct {
+	store      repository.Store
+	references ReferencePort
+	adminName  AdminNameResolver
+}
+
+// NewService creates the category application service.
+func NewService(store repository.Store, references ReferencePort, adminName AdminNameResolver) *Service {
+	return &Service{store: store, references: references, adminName: adminName}
+}
+
+// SetReferences attaches article-domain reference checks after both modules are wired.
+func (s *Service) SetReferences(references ReferencePort) {
+	if s == nil {
+		return
+	}
+	s.references = references
+}
+
 // List returns active categories with page metadata.
-func (s *Service) List(ctx context.Context, query CategoryQuery) (CategoryPage, error) {
-	query, err := query.normalized()
+func (s *Service) List(ctx context.Context, query dto.CategoryQuery) (dto.CategoryPage, error) {
+	query, err := query.Normalized()
 	if err != nil {
-		return CategoryPage{}, err
+		return dto.CategoryPage{}, err
 	}
 	items, total, err := s.store.List(ctx, query)
 	if err != nil {
-		return CategoryPage{}, err
+		return dto.CategoryPage{}, err
 	}
-	result := make([]CategoryResponse, 0, len(items))
+	result := make([]dto.CategoryResponse, 0, len(items))
 	for _, item := range items {
 		result = append(result, toResponse(item))
 	}
@@ -30,20 +52,24 @@ func (s *Service) List(ctx context.Context, query CategoryQuery) (CategoryPage, 
 }
 
 // Options returns category selector values.
-func (s *Service) Options(ctx context.Context, query CategoryQuery) (OptionPage, error) {
-	query, err := query.normalized()
+func (s *Service) Options(ctx context.Context, query dto.CategoryQuery) (dto.OptionPage, error) {
+	query, err := query.Normalized()
 	if err != nil {
-		return OptionPage{}, err
+		return dto.OptionPage{}, err
 	}
 	items, total, err := s.store.List(ctx, query)
 	if err != nil {
-		return OptionPage{}, err
+		return dto.OptionPage{}, err
 	}
-	options := make([]CategoryOption, 0, len(items))
+	options := make([]dto.CategoryOption, 0, len(items))
 	for _, item := range items {
-		options = append(options, CategoryOption{ID: strconv.FormatUint(item.ID, 10), Name: item.Name})
+		options = append(options, dto.CategoryOption{ID: strconv.FormatUint(item.ID, 10), Name: item.Name})
 	}
-	return OptionPage{Items: options, Total: total, Page: query.Page, PageSize: query.PageSize, TotalPages: int((total + int64(query.PageSize) - 1) / int64(query.PageSize)), HasNextPage: int64(query.Page*query.PageSize) < total, HasPreviousPage: query.Page > 1}, nil
+	totalPages := 0
+	if total > 0 {
+		totalPages = int((total + int64(query.PageSize) - 1) / int64(query.PageSize))
+	}
+	return dto.OptionPage{Items: options, Total: total, Page: query.Page, PageSize: query.PageSize, TotalPages: totalPages, HasNextPage: query.Page < totalPages, HasPreviousPage: query.Page > 1 && total > 0}, nil
 }
 
 // FindByID implements the narrow article category port.
@@ -74,38 +100,45 @@ func (s *Service) LockForReference(ctx context.Context, id uint64) (string, bool
 }
 
 // Create adds a category and snapshots its creator name.
-func (s *Service) Create(ctx context.Context, actorID string, input CreateRequest) (CategoryResponse, error) {
+func (s *Service) Create(ctx context.Context, actorID string, input dto.CreateRequest) (dto.CategoryResponse, error) {
 	id, err := parseID(actorID)
 	if err != nil {
-		return CategoryResponse{}, err
+		return dto.CategoryResponse{}, err
 	}
 	name := strings.TrimSpace(input.Name)
 	if name == "" || len([]rune(name)) > 128 {
-		return CategoryResponse{}, badRequest("分类名称必须为1至128个字符")
+		return dto.CategoryResponse{}, badRequest("分类名称必须为1至128个字符")
 	}
 	creator, err := s.resolveName(ctx, actorID)
 	if err != nil {
-		return CategoryResponse{}, err
+		return dto.CategoryResponse{}, err
 	}
-	item := &model.ArticleCategory{Name: name, SortOrder: input.SortOrder, CreatedBy: id, CreatedByName: creator}
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error { return store.Create(txctx, item) })
+	sortOrder := 0
+	if input.SortOrder.Set {
+		if input.SortOrder.Value == nil {
+			return dto.CategoryResponse{}, badRequest("排序必须为整数")
+		}
+		sortOrder = *input.SortOrder.Value
+	}
+	item := &model.ArticleCategory{Name: name, SortOrder: sortOrder, CreatedBy: id, CreatedByName: creator}
+	err = s.store.Run(ctx, func(txctx context.Context, store repository.Store) error { return store.Create(txctx, item) })
 	if err != nil {
 		if isDuplicate(err) {
-			return CategoryResponse{}, conflict("分类名称已存在")
+			return dto.CategoryResponse{}, conflict("分类名称已存在")
 		}
-		return CategoryResponse{}, err
+		return dto.CategoryResponse{}, err
 	}
 	return toResponse(*item), nil
 }
 
 // Update changes a category without replacing omitted fields.
-func (s *Service) Update(ctx context.Context, input UpdateRequest) (CategoryResponse, error) {
+func (s *Service) Update(ctx context.Context, input dto.UpdateRequest) (dto.CategoryResponse, error) {
 	id, err := parseID(input.ID)
 	if err != nil {
-		return CategoryResponse{}, err
+		return dto.CategoryResponse{}, err
 	}
-	var result CategoryResponse
-	err = s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	var result dto.CategoryResponse
+	err = s.store.Run(ctx, func(txctx context.Context, store repository.Store) error {
 		current, e := store.FindByID(txctx, id, true)
 		if e != nil {
 			return e
@@ -113,24 +146,28 @@ func (s *Service) Update(ctx context.Context, input UpdateRequest) (CategoryResp
 		if current == nil {
 			return notFound("分类不存在或已删除")
 		}
-		changes := map[string]any{}
-		if input.Name != nil {
-			value := strings.TrimSpace(*input.Name)
+		changes := map[string]any{"name": current.Name, "sort_order": current.SortOrder}
+		if input.Name.Set {
+			if input.Name.Value == nil {
+				return badRequest("分类名称必须为字符串")
+			}
+			value := strings.TrimSpace(*input.Name.Value)
 			if value == "" || len([]rune(value)) > 128 {
 				return badRequest("分类名称必须为1至128个字符")
 			}
 			changes["name"] = value
 		}
-		if input.SortOrder != nil {
-			changes["sort_order"] = *input.SortOrder
-		}
-		if len(changes) > 0 {
-			if e = store.Update(txctx, id, changes); e != nil {
-				if isDuplicate(e) {
-					return conflict("分类名称已存在")
-				}
-				return e
+		if input.SortOrder.Set {
+			if input.SortOrder.Value == nil {
+				return badRequest("排序必须为整数")
 			}
+			changes["sort_order"] = *input.SortOrder.Value
+		}
+		if e = store.Update(txctx, id, changes); e != nil {
+			if isDuplicate(e) {
+				return conflict("分类名称已存在")
+			}
+			return e
 		}
 		updated, e := store.FindByID(txctx, id, false)
 		if e == nil && updated != nil {
@@ -147,7 +184,7 @@ func (s *Service) SoftDelete(ctx context.Context, idValue string) error {
 	if err != nil {
 		return err
 	}
-	return s.store.Run(ctx, func(txctx context.Context, store Store) error {
+	return s.store.Run(ctx, func(txctx context.Context, store repository.Store) error {
 		current, e := store.FindByID(txctx, id, true)
 		if e != nil {
 			return e
@@ -181,19 +218,23 @@ func (s *Service) resolveName(ctx context.Context, id string) (string, error) {
 	}
 	return name, nil
 }
-func toResponse(item model.ArticleCategory) CategoryResponse {
-	return CategoryResponse{ID: strconv.FormatUint(item.ID, 10), Name: item.Name, SortOrder: item.SortOrder, CreatedBy: strconv.FormatUint(item.CreatedBy, 10), CreatedByName: item.CreatedByName, CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}
+func toResponse(item model.ArticleCategory) dto.CategoryResponse {
+	return dto.CategoryResponse{ID: strconv.FormatUint(item.ID, 10), Name: item.Name, SortOrder: item.SortOrder, CreatedBy: strconv.FormatUint(item.CreatedBy, 10), CreatedByName: item.CreatedByName, CreatedAt: ginext.Time(item.CreatedAt), UpdatedAt: ginext.Time(item.UpdatedAt)}
 }
-func makePage(items []CategoryResponse, total int64, pageNumber, pageSize int) CategoryPage {
-	return CategoryPage{Items: items, Total: total, Page: pageNumber, PageSize: pageSize, TotalPages: int((total + int64(pageSize) - 1) / int64(pageSize)), HasNextPage: int64(pageNumber*pageSize) < total, HasPreviousPage: pageNumber > 1}
+func makePage(items []dto.CategoryResponse, total int64, pageNumber, pageSize int) dto.CategoryPage {
+	totalPages := 0
+	if total > 0 {
+		totalPages = int((total + int64(pageSize) - 1) / int64(pageSize))
+	}
+	return dto.CategoryPage{Items: items, Total: total, Page: pageNumber, PageSize: pageSize, TotalPages: totalPages, HasNextPage: pageNumber < totalPages, HasPreviousPage: pageNumber > 1 && total > 0}
 }
 func parseID(value string) (uint64, error) {
-	if value == "" {
-		return 0, badRequest("记录 ID 必须为正整数")
+	if !dto.ValidID(value) {
+		return 0, badRequest("分类 ID 必须为正整数字符串")
 	}
 	id, err := strconv.ParseUint(value, 10, 64)
 	if err != nil || id == 0 {
-		return 0, badRequest("记录 ID 必须为正整数")
+		return 0, badRequest("分类 ID 必须为正整数字符串")
 	}
 	return id, nil
 }
@@ -208,13 +249,9 @@ func isDuplicate(err error) bool {
 	if err == nil {
 		return false
 	}
-	type duplicate interface{ Number() uint16 }
-	var d duplicate
-	if errors.As(err, &d) && d.Number() == 1062 {
+	var mysqlErr *mysqlDriver.MySQLError
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
 		return true
 	}
-	var memoryDuplicate duplicateError
-	return errors.As(err, &memoryDuplicate)
+	return repository.IsDuplicate(err)
 }
-
-var _ = time.Time{}

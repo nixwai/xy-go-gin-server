@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nixwai/xy-go-gin-server/app/ginext"
 	"github.com/nixwai/xy-go-gin-server/app/module/upload"
 )
 
@@ -279,5 +280,23 @@ func TestLocalStorageProvidesRelativePublicURLAndFileHandler(t *testing.T) {
 	}
 	if memory.LocalFileServer() != nil {
 		t.Fatal("memory storage must not expose local file server")
+	}
+}
+
+func TestCleanFilenameUsesJavaScriptUTF16Slice(t *testing.T) {
+	emoji := "\U0001F600"
+	exact := strings.Repeat(emoji, 127) + "a"
+	if got := upload.CleanFilename("folder/" + exact + "\x01"); got != exact {
+		t.Fatalf("exact 255 UTF-16 units changed: got %q want %q", got, exact)
+	}
+	over := upload.CleanFilename(strings.Repeat(emoji, 128))
+	if got := ginext.UTF16Length(over); got != 255 {
+		t.Fatalf("over-limit filename UTF-16 units=%d, want 255", got)
+	}
+	if !strings.HasPrefix(over, strings.Repeat(emoji, 127)) {
+		t.Fatalf("over-limit filename prefix lost: %q", over)
+	}
+	if got := upload.CleanFilename(`C:\tmp\\photo` + "\x01" + `a.png`); got != "photoa.png" {
+		t.Fatalf("clean filename path/control handling changed: %q", got)
 	}
 }
