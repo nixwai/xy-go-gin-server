@@ -20,7 +20,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// RegisteredEntry is one code-owned menu definition.
+// RegisteredEntry 是代码中定义的单个菜单项。
 type RegisteredEntry struct {
 	MenuKey        string
 	ParentKey      *string
@@ -31,7 +31,7 @@ type RegisteredEntry struct {
 	IsRootOnly     bool
 }
 
-// RegisteredEntries returns the complete code-owned menu registry.
+// RegisteredEntries 返回完整的代码菜单注册表。
 func RegisteredEntries() []RegisteredEntry {
 	code := func(value string) *string { return &value }
 	parent := func(value string) *string { return &value }
@@ -52,24 +52,26 @@ func RegisteredEntries() []RegisteredEntry {
 	}
 }
 
-// PermissionLookup resolves registered permission codes.
+// PermissionLookup 按权限编码查询已注册权限。
 type PermissionLookup interface {
+	// FindByCode 按编码查询权限；不存在时返回 nil。
 	FindByCode(context.Context, string) (*model.Permission, error)
 }
 
-// AuditRecorder accepts menu mutation events.
+// AuditRecorder 接收菜单变更事件。
 type AuditRecorder interface {
+	// Record 写入一条菜单审计事件。
 	Record(context.Context, auditcontract.RecordInput) error
 }
 
-// Service manages menu synchronization and display updates.
+// Service 管理菜单同步和展示字段更新。
 type Service struct {
 	repo        Repository
 	permissions PermissionLookup
 	audit       AuditRecorder
 }
 
-// NewService creates a menu service backed by GORM or memory when db is nil.
+// NewService 创建菜单服务；db 为 nil 时使用内存仓储，否则使用 GORM 仓储。
 func NewService(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
 	if db == nil {
 		return NewServiceWithRepository(repository.NewMemoryRepository(), permissions, auditRecorder)
@@ -77,15 +79,15 @@ func NewService(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRe
 	return NewServiceWithRepository(repository.NewGormRepository(db), permissions, auditRecorder)
 }
 
-// NewServiceWithRepository creates a menu service with an explicit repository.
+// NewServiceWithRepository 使用显式仓储创建菜单服务。
 func NewServiceWithRepository(repo Repository, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
 	return &Service{repo: repo, permissions: permissions, audit: auditRecorder}
 }
 
-// Records returns menu persistence records for authorization composition.
+// Records 返回菜单持久化记录。
 func (s *Service) Records(ctx context.Context) ([]model.Menu, error) { return s.repo.List(ctx) }
 
-// Sync validates the registry, inserts missing menus, and blocks structural drift.
+// Sync 校验注册表并补齐缺失菜单；遇到注册表之外的菜单，或 parentKey、path、permissionCode、isRootOnly 与注册表不一致时返回错误，可编辑的 title 和 order 不参与比较。
 func (s *Service) Sync(ctx context.Context) error {
 	registry := RegisteredEntries()
 	keys := map[string]struct{}{}
@@ -161,7 +163,7 @@ func (s *Service) Sync(ctx context.Context) error {
 	return nil
 }
 
-// List returns all menus with permission availability, ordered by order and id.
+// List 返回全部菜单及权限可用性，按 order 和 id 排序。
 func (s *Service) List(ctx context.Context) (ListResponse, error) {
 	items, err := s.repo.List(ctx)
 	if err != nil {
@@ -194,7 +196,7 @@ type menuOrderUpdate struct {
 	number float64
 }
 
-// Update changes mutable menu display fields and records an audit event.
+// Update 修改菜单可变更的展示字段并记录审计事件。
 func (s *Service) Update(ctx context.Context, actorID string, req Request) (Response, error) {
 	if err := req.Validate(); err != nil {
 		return Response{}, err
@@ -291,7 +293,7 @@ func (s *Service) update(ctx context.Context, actorID, idValue string, title gin
 	return toResponse(*item, available), nil
 }
 
-// SetActive enables or disables one menu.
+// SetActive 启用或停用单个菜单。
 func (s *Service) SetActive(ctx context.Context, actorID, id string, active bool) (Response, error) {
 	return s.Update(ctx, actorID, Request{ID: id, IsActive: ginext.NullableBool{Set: true, Value: &active}})
 }

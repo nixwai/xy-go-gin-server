@@ -10,7 +10,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/contract"
 )
 
-// HashArticleContent returns the stable content fingerprint used for draft conflict detection.
+// HashArticleContent 返回用于草稿冲突检测的稳定内容指纹。
 func HashArticleContent(content contract.ArticleContent) string { return hashContent(content) }
 func hashContent(content contract.ArticleContent) string {
 	var category any

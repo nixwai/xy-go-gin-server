@@ -1,4 +1,4 @@
-// Package health exposes process and dependency probes.
+// Package health 暴露进程与依赖探针。
 package health
 
 import (
@@ -7,14 +7,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// Service serves health probes.
+// Service 提供健康探针。
 type Service struct {
 	Environment     string
 	DB              *gorm.DB
 	DatabaseEnabled bool
 }
 
-// Register adds public health routes.
+// Register 注册公开健康检查路由。
 func (s *Service) Register(r gin.IRouter) {
 	r.GET("/health", func(c *gin.Context) { response.OK(c, map[string]any{"status": "ok", "environment": s.Environment}) })
 	r.GET("/health/ready", func(c *gin.Context) {

@@ -6,7 +6,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/asset/contract"
 )
 
-// Dependencies contains the cross-module capabilities used by asset workflows.
+// Dependencies 保存资源库服务使用的外部能力依赖。
 type Dependencies struct {
 	Folders       contract.FolderStore
 	Images        contract.ImageStore
@@ -15,7 +15,7 @@ type Dependencies struct {
 	Uploads       contract.Uploader
 }
 
-// Service manages folder trees, image metadata, and image object compensation.
+// Service 管理文件夹树、图片元数据及对象存储补偿。
 type Service struct {
 	folders       contract.FolderStore
 	images        contract.ImageStore
@@ -24,7 +24,7 @@ type Service struct {
 	uploads       contract.Uploader
 }
 
-// NewService constructs the asset service from narrow persistence and consumer interfaces.
+// NewService 使用持久化和能力接口创建资源库服务。
 func NewService(dependencies Dependencies) *Service {
 	return &Service{
 		folders:       dependencies.Folders,
@@ -35,7 +35,7 @@ func NewService(dependencies Dependencies) *Service {
 	}
 }
 
-// Uploads returns the narrow upload capability for transport adapters.
+// Uploads 返回供传输适配器使用的上传能力。
 func (s *Service) Uploads() contract.Uploader {
 	if s == nil {
 		return nil

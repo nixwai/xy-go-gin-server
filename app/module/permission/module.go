@@ -6,17 +6,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// Module contains the permission service for one application instance.
+// Module 持有单个应用实例的权限服务。
 type Module struct {
 	Service *Service
 }
 
-// NewModule assembles the permission module without synchronizing data.
+// NewModule 组装权限模块，但不执行数据同步。
 func NewModule(db *gorm.DB, auditRecorder AuditRecorder) *Module {
 	return &Module{Service: NewService(db, auditRecorder)}
 }
 
-// RegisterRoutes registers the permission module routes.
+// RegisterRoutes 注册权限模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	if m == nil || m.Service == nil {
 		return

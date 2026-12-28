@@ -14,7 +14,7 @@ var (
 	encodedPartPattern = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
 )
 
-// IsJSWhitespaceRune reports whether r is JavaScript String.prototype.trim whitespace.
+// IsJSWhitespaceRune 判断 r 是否为 JavaScript String.prototype.trim 识别的空白字符。
 func IsJSWhitespaceRune(r rune) bool { return isJSWhitespaceRune(r) }
 
 func isJSWhitespaceRune(r rune) bool {

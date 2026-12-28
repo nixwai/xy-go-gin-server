@@ -7,17 +7,17 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/auth/service"
 )
 
-// Handler exposes authentication HTTP endpoints.
+// Handler 暴露认证 HTTP 端点。
 type Handler struct {
 	service *service.Service
 }
 
-// NewHandler constructs an authentication HTTP handler.
+// NewHandler 创建认证 HTTP 处理器。
 func NewHandler(service *service.Service) *Handler {
 	return &Handler{service: service}
 }
 
-// Register installs all authentication routes under the /auth prefix.
+// Register 在 /auth 前缀下安装全部认证路由。
 func (h *Handler) Register(router gin.IRouter) {
 	group := router.Group("/auth")
 	group.GET("/admin/public-key", ginext.Wrap(func(_ *gin.Context) (dto.PublicKeyResponse, error) {

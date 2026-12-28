@@ -43,6 +43,7 @@ type menuReader struct{ items []model.Menu }
 
 func (r menuReader) List(context.Context) ([]model.Menu, error) { return r.items, nil }
 
+// TestRootAuthorizationUsesActiveCatalogAndRootMenus 验证根管理员授权使用有效权限目录和根菜单。
 func TestRootAuthorizationUsesActiveCatalogAndRootMenus(t *testing.T) {
 	now := time.Now().UTC()
 	root := &model.Admin{ID: 1, IsActive: true, IsRoot: true, CreatedAt: now, UpdatedAt: now}
@@ -62,6 +63,7 @@ func TestRootAuthorizationUsesActiveCatalogAndRootMenus(t *testing.T) {
 	}
 }
 
+// TestOperatorAuthorizationFiltersRolePermissionsAndRootMenus 验证普通管理员授权过滤角色权限和根菜单。
 func TestOperatorAuthorizationFiltersRolePermissionsAndRootMenus(t *testing.T) {
 	now := time.Now().UTC()
 	operator := &model.Admin{ID: 2, IsActive: true, IsRoot: false, CreatedAt: now, UpdatedAt: now}
@@ -102,6 +104,7 @@ func itoa(value uint64) string {
 
 var _ admin.AuthorizationView
 
+// TestDisabledRoleIsRejectedByAuthorizationService 验证停用角色会被授权服务拒绝。
 func TestDisabledRoleIsRejectedByAuthorizationService(t *testing.T) {
 	now := time.Now().UTC()
 	operator := &model.Admin{ID: 2, IsActive: true, IsRoot: false, CreatedAt: now, UpdatedAt: now}

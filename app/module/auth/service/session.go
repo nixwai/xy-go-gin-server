@@ -19,7 +19,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Refresh rotates a refresh token and invalidates its family after a replay.
+// Refresh 轮换刷新令牌；检测到重放时会撤销整个令牌族。
 func (s *Service) Refresh(ctx context.Context, refreshToken string, expected dto.RefreshKind) (dto.TokenResponse, error) {
 	if expected != dto.RefreshKindAdmin && expected != dto.RefreshKindUser {
 		return dto.TokenResponse{}, refreshInvalid()
@@ -101,7 +101,7 @@ func (s *Service) revokeRefreshFamily(ctx context.Context, current *model.Sessio
 	return err
 }
 
-// Logout revokes a refresh token and is idempotent for unknown or already revoked tokens.
+// Logout 撤销刷新令牌；对未知或已撤销令牌保持幂等。
 func (s *Service) Logout(ctx context.Context, refreshToken string, expected dto.RefreshKind) error {
 	if expected != dto.RefreshKindAdmin && expected != dto.RefreshKindUser {
 		return nil
@@ -110,7 +110,7 @@ func (s *Service) Logout(ctx context.Context, refreshToken string, expected dto.
 	return err
 }
 
-// Authenticate verifies an access token and confirms that its account remains active.
+// Authenticate 校验访问令牌并确认账号仍然启用。
 func (s *Service) Authenticate(ctx context.Context, token string) (middleware.Actor, error) {
 	claims, err := s.parseAccessToken(token)
 	if err != nil {
@@ -143,7 +143,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (middleware.Ac
 	return middleware.Actor{}, response.New(response.CodeUnauthorized, "登录状态无效")
 }
 
-// RevokeAllAdminSessions revokes every refresh-token session belonging to an administrator.
+// RevokeAllAdminSessions 撤销指定管理员的全部刷新令牌会话。
 func (s *Service) RevokeAllAdminSessions(ctx context.Context, adminID string) error {
 	subjectID, err := strconv.ParseUint(adminID, 10, 64)
 	if err != nil {
@@ -152,7 +152,7 @@ func (s *Service) RevokeAllAdminSessions(ctx context.Context, adminID string) er
 	return s.sessions.RevokeBySubject(ctx, middleware.Admin, subjectID, time.Now().UTC())
 }
 
-// CleanupExpiredSessions removes refresh-token families past their retention cutoff.
+// CleanupExpiredSessions 删除超过保留截止时间的刷新令牌族。
 func (s *Service) CleanupExpiredSessions(ctx context.Context, now, cutoff time.Time, limit int) (int, error) {
 	return s.sessions.DeleteExpiredFamilies(ctx, now.UTC(), cutoff.UTC(), limit)
 }
@@ -191,7 +191,7 @@ func (s *Service) parseAccessToken(value string) (*accessClaims, error) {
 
 func refreshInvalid() error { return response.New(response.CodeRefreshInvalid, "刷新令牌无效") }
 
-// HashRefreshToken returns the irreversible SHA-256 digest stored for a refresh token.
+// HashRefreshToken 返回刷新令牌存储所需的不可逆 SHA-256 摘要。
 func HashRefreshToken(value string) string {
 	digest := sha256.Sum256([]byte(value))
 	return fmt.Sprintf("%x", digest)

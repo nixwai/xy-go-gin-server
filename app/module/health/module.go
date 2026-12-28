@@ -5,19 +5,19 @@ import (
 	"gorm.io/gorm"
 )
 
-// Dependencies contains the infrastructure inputs used by health probes.
+// Dependencies 保存健康探针使用的基础设施输入。
 type Dependencies struct {
 	Environment     string
 	DB              *gorm.DB
 	DatabaseEnabled bool
 }
 
-// Module contains the health service for one application instance.
+// Module 持有单个应用实例的健康服务。
 type Module struct {
 	Service *Service
 }
 
-// NewModule assembles the health module from process dependencies.
+// NewModule 使用进程依赖组装健康模块。
 func NewModule(deps Dependencies) *Module {
 	return &Module{Service: &Service{
 		Environment:     deps.Environment,
@@ -26,7 +26,7 @@ func NewModule(deps Dependencies) *Module {
 	}}
 }
 
-// RegisterRoutes registers the health module routes.
+// RegisterRoutes 注册健康模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter) {
 	if m == nil || m.Service == nil {
 		return

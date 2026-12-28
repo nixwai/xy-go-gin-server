@@ -16,6 +16,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// TestServiceSyncCreatesAndAlignsRegisteredPermissions 验证权限服务同步创建并对齐已注册权限。
 func TestServiceSyncCreatesAndAlignsRegisteredPermissions(t *testing.T) {
 	repository := permission.NewMemoryRepository()
 	service := permission.NewServiceWithRepository(repository, nil)
@@ -45,6 +46,7 @@ func TestServiceSyncCreatesAndAlignsRegisteredPermissions(t *testing.T) {
 	}
 }
 
+// TestServiceInvalidIDReturnsNotFound 验证权限服务对非法 ID 返回未找到错误。
 func TestServiceInvalidIDReturnsNotFound(t *testing.T) {
 	service := permission.NewService(nil, nil)
 	if err := service.Sync(context.Background()); err != nil {
@@ -57,6 +59,7 @@ func TestServiceInvalidIDReturnsNotFound(t *testing.T) {
 	}
 }
 
+// TestServiceAssignableGroupsExcludeInactiveAndProtectedPermissions 验证可分配权限组排除停用和受保护权限。
 func TestServiceAssignableGroupsExcludeInactiveAndProtectedPermissions(t *testing.T) {
 	service := permission.NewService(nil, nil)
 	if err := service.Sync(context.Background()); err != nil {
@@ -87,6 +90,7 @@ func (a *permissionAuditStub) Record(_ context.Context, input auditcontract.Reco
 	return nil
 }
 
+// TestPermissionSingleIDParsingRestoresBaselineAndArraysStayCanonical 验证权限单 ID 解析恢复基线且数组保持规范格式。
 func TestPermissionSingleIDParsingRestoresBaselineAndArraysStayCanonical(t *testing.T) {
 	ctx := context.Background()
 	audit := &permissionAuditStub{}
@@ -149,6 +153,7 @@ func TestPermissionSingleIDParsingRestoresBaselineAndArraysStayCanonical(t *test
 	}
 }
 
+// TestPermissionStatusHTTPMatchesNestForSingleIDsAndGuard 验证权限状态 HTTP 响应对单 ID 和守卫保持一致。
 func TestPermissionStatusHTTPMatchesNestForSingleIDsAndGuard(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ctx := context.Background()

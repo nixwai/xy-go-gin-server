@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// CORS applies the configured allowed origins and handles preflight requests.
+// CORS 应用配置的允许来源并处理预检请求。
 func CORS(origins []string) gin.HandlerFunc {
 	if len(origins) == 0 {
 		return func(c *gin.Context) { c.Next() }

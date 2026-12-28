@@ -6,20 +6,20 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 )
 
-// Handler exposes user HTTP endpoints.
+// Handler 暴露用户 HTTP 端点。
 type Handler struct {
 	service *Service
 }
 
-// NewHandler constructs a user handler.
+// NewHandler 创建用户处理器。
 func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 
-// Register adds the current-user and administrator user-management routes.
+// Register 注册当前用户和管理员用户管理路由。
 func Register(router gin.IRouter, service *Service, guard middleware.Guard) {
 	NewHandler(service).RegisterRoutes(router, guard)
 }
 
-// RegisterRoutes registers the user endpoints on the provided router.
+// RegisterRoutes 在提供的路由器上注册用户端点。
 func (h *Handler) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	group := router.Group("/user")
 	group.GET("/me", guard(middleware.Access{Role: middleware.User}), ginext.Wrap(h.me))

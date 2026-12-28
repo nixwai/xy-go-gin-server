@@ -5,7 +5,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/auth/service"
 )
 
-// Register adds all authentication routes under the /auth prefix.
+// Register 在 /auth 前缀下注册全部认证路由。
 func Register(router gin.IRouter, service *service.Service) {
 	NewHandler(service).Register(router)
 }

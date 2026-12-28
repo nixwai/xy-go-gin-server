@@ -58,6 +58,7 @@ func assertErrorCode(t *testing.T, err error, code int) {
 	}
 }
 
+// TestDraftSaveRequiresFieldsAndUsesStableFingerprint 验证保存草稿要求必填字段并使用稳定内容指纹。
 func TestDraftSaveRequiresFieldsAndUsesStableFingerprint(t *testing.T) {
 	service, categoryService, _ := newArticleTestService()
 	ctx := context.Background()
@@ -138,6 +139,7 @@ func TestDraftSaveRequiresFieldsAndUsesStableFingerprint(t *testing.T) {
 	}
 }
 
+// TestArticleReviewFlowAndDeletedCategoryDraftOpen 验证文章审核流程及已删除分类下的草稿打开。
 func TestArticleReviewFlowAndDeletedCategoryDraftOpen(t *testing.T) {
 	service, categoryService, categoryStore := newArticleTestService()
 	ctx := context.Background()
@@ -215,6 +217,7 @@ func TestArticleReviewFlowAndDeletedCategoryDraftOpen(t *testing.T) {
 	}
 }
 
+// TestEmptyArticlePageMetadata 验证空文章分页的元数据。
 func TestEmptyArticlePageMetadata(t *testing.T) {
 	service, _, _ := newArticleTestService()
 	page, err := service.PublicList(context.Background(), article.PageQuery{Page: 2, PageSize: 20})
@@ -231,6 +234,7 @@ func TestEmptyArticlePageMetadata(t *testing.T) {
 
 var _ = upload.DefaultOptions
 
+// TestInvalidV8DateFiltersReturnEmptyForArticleAndCategory 验证无效 V8 日期过滤为文章和分类返回空列表。
 func TestInvalidV8DateFiltersReturnEmptyForArticleAndCategory(t *testing.T) {
 	ctx := context.Background()
 	versionID := uint64(1)
@@ -269,6 +273,7 @@ func TestInvalidV8DateFiltersReturnEmptyForArticleAndCategory(t *testing.T) {
 	}
 }
 
+// TestYearMonthDateTimeFiltersHitArticleCategoryAndAuditRows 验证年月日期时间过滤可命中文章、分类和审计记录。
 func TestYearMonthDateTimeFiltersHitArticleCategoryAndAuditRows(t *testing.T) {
 	ctx := context.Background()
 	created := time.Date(2025, 1, 1, 3, 4, 5, 0, time.UTC)
@@ -300,6 +305,7 @@ func TestYearMonthDateTimeFiltersHitArticleCategoryAndAuditRows(t *testing.T) {
 	}
 }
 
+// TestArticleListAndDraftLengthRulesFollowNestBoundaries 验证文章、草稿和审核列表接受 StringLength 为 40 的标题，文章查询拒绝 StringLength 为 41 的标题；分类列表接受 StringLength 为 128 的名称而创建按 128 码点上限拒绝；草稿封面 URL 接受 StringLength 2048，正文超过 UTF-8 字节 1 MiB 被拒绝。
 func TestArticleListAndDraftLengthRulesFollowNestBoundaries(t *testing.T) {
 	service, categoryService, _ := newArticleTestService()
 	ctx := context.Background()
@@ -441,6 +447,7 @@ func waitForCondition(t *testing.T, timeout time.Duration, condition func() bool
 	t.Fatal(message)
 }
 
+// TestPublicDetailReadRecordingIsAsyncAndHeadIsZeroWrite 验证公开详情异步记录阅读，HEAD 请求不产生写入。
 func TestPublicDetailReadRecordingIsAsyncAndHeadIsZeroWrite(t *testing.T) {
 	repo := article.NewMemoryRepository()
 	seedReadCountArticle(t, repo)
@@ -523,6 +530,7 @@ func TestPublicDetailReadRecordingIsAsyncAndHeadIsZeroWrite(t *testing.T) {
 	}
 }
 
+// TestPublicDetailReadRecorderIgnoresRequestCancellation 验证公开详情阅读计数不受请求取消影响。
 func TestPublicDetailReadRecorderIgnoresRequestCancellation(t *testing.T) {
 	repo := article.NewMemoryRepository()
 	seedReadCountArticle(t, repo)
@@ -603,6 +611,7 @@ func captureSlog(t *testing.T) *lockedLogBuffer {
 	return buffer
 }
 
+// TestPublicDetailReadRecorderLogsTimeoutAndErrorsSafely 验证阅读计数超时与错误会安全记录日志。
 func TestPublicDetailReadRecorderLogsTimeoutAndErrorsSafely(t *testing.T) {
 	logs := captureSlog(t)
 	t.Run("timeout", func(t *testing.T) {
@@ -655,6 +664,7 @@ func TestPublicDetailReadRecorderLogsTimeoutAndErrorsSafely(t *testing.T) {
 	})
 }
 
+// TestPublicDetailReadRecorderLimitsConcurrency 验证阅读计数任务限制并发度。
 func TestPublicDetailReadRecorderLimitsConcurrency(t *testing.T) {
 	repo := article.NewMemoryRepository()
 	seedReadCountArticle(t, repo)
@@ -685,6 +695,7 @@ func TestPublicDetailReadRecorderLimitsConcurrency(t *testing.T) {
 	}
 }
 
+// TestPublicDetailReadRecorderDropsQueueAndStopsBounded 验证阅读计数队列满时会丢弃任务且有界停止。
 func TestPublicDetailReadRecorderDropsQueueAndStopsBounded(t *testing.T) {
 	logs := captureSlog(t)
 	repo := article.NewMemoryRepository()
@@ -742,6 +753,7 @@ func TestPublicDetailReadRecorderDropsQueueAndStopsBounded(t *testing.T) {
 	}
 }
 
+// TestArticleModuleStartStopIsIdempotent 验证文章模块 Start/Stop 重复调用保持幂等。
 func TestArticleModuleStartStopIsIdempotent(t *testing.T) {
 	module := article.NewModule(article.Dependencies{})
 	ctx, cancel := context.WithCancel(context.Background())

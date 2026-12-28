@@ -43,6 +43,7 @@ func setFile(t *testing.T, dir, name, value string) {
 	}
 }
 
+// TestRuntimeAndEnvFilesOverrideYAML 验证运行环境和环境文件覆盖 YAML 配置。
 func TestRuntimeAndEnvFilesOverrideYAML(t *testing.T) {
 	env := testEnvironment(t)
 	dir := t.TempDir()
@@ -62,6 +63,7 @@ func TestRuntimeAndEnvFilesOverrideYAML(t *testing.T) {
 	}
 }
 
+// TestInvalidConfigurationDoesNotIncludeSecrets 验证配置错误信息不会泄露敏感内容。
 func TestInvalidConfigurationDoesNotIncludeSecrets(t *testing.T) {
 	env := testEnvironment(t)
 	dir := t.TempDir()
@@ -73,6 +75,7 @@ func TestInvalidConfigurationDoesNotIncludeSecrets(t *testing.T) {
 	}
 }
 
+// TestProductionRequiresRuntimeDatabaseConfiguration 验证生产环境必须提供运行时数据库配置。
 func TestProductionRequiresRuntimeDatabaseConfiguration(t *testing.T) {
 	env := testEnvironment(t)
 	dir := t.TempDir()

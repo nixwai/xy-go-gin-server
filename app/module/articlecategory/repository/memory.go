@@ -14,14 +14,14 @@ import (
 
 type memoryCategoryTransactionKey struct{}
 
-// MemoryRepository stores categories in memory for DB-disabled tests.
+// MemoryRepository 为无数据库测试在内存中保存分类。
 type MemoryRepository struct {
 	mu     sync.RWMutex
 	items  map[uint64]model.ArticleCategory
 	nextID uint64
 }
 
-// NewMemoryRepository creates an empty in-memory category repository.
+// NewMemoryRepository 创建空的内存分类仓储。
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{items: map[uint64]model.ArticleCategory{}, nextID: 1}
 }
@@ -41,7 +41,7 @@ func (r *MemoryRepository) writeLock(ctx context.Context) func() {
 	return func() {}
 }
 
-// Run executes an in-memory category transaction.
+// Run 执行内存分类事务。
 func (r *MemoryRepository) Run(ctx context.Context, work func(context.Context, Store) error) error {
 	if ctx.Value(memoryCategoryTransactionKey{}) == true {
 		return work(ctx, r)
@@ -66,7 +66,7 @@ func (r *MemoryRepository) clone() *MemoryRepository {
 	return copy
 }
 
-// List returns active categories.
+// List 返回有效分类。
 func (r *MemoryRepository) List(ctx context.Context, q dto.CategoryQuery) ([]model.ArticleCategory, int64, error) {
 	unlock := r.readLock(ctx)
 	defer unlock()
@@ -100,7 +100,7 @@ func (r *MemoryRepository) List(ctx context.Context, q dto.CategoryQuery) ([]mod
 	return items[start:end], total, nil
 }
 
-// FindByID returns an active category.
+// FindByID 返回有效分类。
 func (r *MemoryRepository) FindByID(ctx context.Context, id uint64, _ bool) (*model.ArticleCategory, error) {
 	unlock := r.readLock(ctx)
 	defer unlock()
@@ -111,7 +111,7 @@ func (r *MemoryRepository) FindByID(ctx context.Context, id uint64, _ bool) (*mo
 	return &item, nil
 }
 
-// FindMany returns active categories.
+// FindMany 返回有效分类。
 func (r *MemoryRepository) FindMany(ctx context.Context, ids []uint64) ([]model.ArticleCategory, error) {
 	unlock := r.readLock(ctx)
 	defer unlock()
@@ -128,7 +128,7 @@ func (r *MemoryRepository) FindMany(ctx context.Context, ids []uint64) ([]model.
 	return items, nil
 }
 
-// Create inserts a category with active-name uniqueness.
+// Create 在检查有效名称唯一性后插入分类。
 func (r *MemoryRepository) Create(ctx context.Context, item *model.ArticleCategory) error {
 	unlock := r.writeLock(ctx)
 	defer unlock()
@@ -151,7 +151,7 @@ func (r *MemoryRepository) Create(ctx context.Context, item *model.ArticleCatego
 	return nil
 }
 
-// Update changes an active category.
+// Update 修改有效分类。
 func (r *MemoryRepository) Update(ctx context.Context, id uint64, changes map[string]any) error {
 	unlock := r.writeLock(ctx)
 	defer unlock()
@@ -175,7 +175,7 @@ func (r *MemoryRepository) Update(ctx context.Context, id uint64, changes map[st
 	return nil
 }
 
-// SoftDelete marks a category deleted.
+// SoftDelete 标记分类已删除。
 func (r *MemoryRepository) SoftDelete(ctx context.Context, id uint64) error {
 	unlock := r.writeLock(ctx)
 	defer unlock()

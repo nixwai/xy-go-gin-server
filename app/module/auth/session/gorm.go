@@ -13,13 +13,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// GormSessionStore persists refresh-token sessions through the shared database context.
+// GormSessionStore 通过共享数据库上下文持久化刷新令牌会话。
 type GormSessionStore struct{ db *gorm.DB }
 
-// NewGormSessionStore constructs a GORM-backed session store.
+// NewGormSessionStore 创建基于 GORM 的会话存储。
 func NewGormSessionStore(db *gorm.DB) *GormSessionStore { return &GormSessionStore{db: db} }
 
-// Create inserts a refresh-token session into the role-specific table.
+// Create 将刷新令牌会话写入对应角色的表。
 func (s *GormSessionStore) Create(ctx context.Context, session *model.Session) (*model.Session, error) {
 	if session == nil {
 		return nil, errors.New("会话不能为空")
@@ -42,7 +42,7 @@ func (s *GormSessionStore) Create(ctx context.Context, session *model.Session) (
 	}
 }
 
-// FindByTokenHash finds a session by its stored refresh-token digest within one role table.
+// FindByTokenHash 在单个角色表中按刷新令牌摘要查询会话。
 func (s *GormSessionStore) FindByTokenHash(ctx context.Context, role, tokenHash string) (*model.Session, error) {
 	switch role {
 	case middleware.Admin:
@@ -70,7 +70,7 @@ func (s *GormSessionStore) FindByTokenHash(ctx context.Context, role, tokenHash 
 	}
 }
 
-// Rotate consumes one session and creates its replacement in one transaction.
+// Rotate 在单个事务中消费旧会话并创建替代会话。
 func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (contract.RotationStatus, error) {
 	if replacement == nil || replacement.Role != role {
 		return contract.RotationMissing, errors.New("替代会话无效")
@@ -158,7 +158,7 @@ func (s *GormSessionStore) Rotate(ctx context.Context, role string, sessionID ui
 	return status, err
 }
 
-// RevokeByTokenHash revokes one refresh token digest idempotently within one role table.
+// RevokeByTokenHash 在单个角色表中幂等撤销指定刷新令牌摘要。
 func (s *GormSessionStore) RevokeByTokenHash(ctx context.Context, role, tokenHash string, now time.Time) (bool, error) {
 	switch role {
 	case middleware.Admin:
@@ -192,7 +192,7 @@ func (s *GormSessionStore) RevokeByTokenHash(ctx context.Context, role, tokenHas
 	}
 }
 
-// RevokeByFamily revokes every active session in one role-specific family.
+// RevokeByFamily 撤销单个角色下指定令牌族的全部有效会话。
 func (s *GormSessionStore) RevokeByFamily(ctx context.Context, role, familyID string, now time.Time) error {
 	switch role {
 	case middleware.Admin:
@@ -204,7 +204,7 @@ func (s *GormSessionStore) RevokeByFamily(ctx context.Context, role, familyID st
 	}
 }
 
-// RevokeBySubject revokes all active sessions for one account in its role table.
+// RevokeBySubject 撤销指定账号在其角色表中的全部有效会话。
 func (s *GormSessionStore) RevokeBySubject(ctx context.Context, role string, subjectID uint64, now time.Time) error {
 	switch role {
 	case middleware.Admin:
@@ -216,7 +216,7 @@ func (s *GormSessionStore) RevokeBySubject(ctx context.Context, role string, sub
 	}
 }
 
-// DeleteExpiredFamilies removes families with no active session after the retention cutoff from both tables.
+// DeleteExpiredFamilies 从管理员和用户会话表中删除在保留截止时间后无有效会话的令牌族。
 func (s *GormSessionStore) DeleteExpiredFamilies(ctx context.Context, now, cutoff time.Time, limit int) (int, error) {
 	if limit <= 0 {
 		return 0, nil

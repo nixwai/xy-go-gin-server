@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestMigrationsFollowNestLogicalSchema 验证四份迁移包含管理员、会话、审计、菜单、文章和资源库的关键表、字段与索引，排除旧 session 表，并确认菜单使用 order 而非 sort_order。
 func TestMigrationsFollowNestLogicalSchema(t *testing.T) {
 	root := filepath.Join("..", "..", "migrations")
 	content := ""

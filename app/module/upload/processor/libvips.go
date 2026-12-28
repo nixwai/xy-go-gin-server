@@ -19,7 +19,7 @@ var (
 	libvipsStartErr  error
 )
 
-// New returns the libvips-backed image processor.
+// New 返回基于 libvips 的图片处理器。
 func New() contract.ImageProcessor { return libvipsProcessor{} }
 
 func ensureLibvips() error {
@@ -34,7 +34,7 @@ func ensureLibvips() error {
 	return libvipsStartErr
 }
 
-// ShutdownLibvips releases the optional image processor runtime.
+// ShutdownLibvips 在启动无错误时关闭 libvips 运行时。
 func ShutdownLibvips() {
 	if libvipsStartErr == nil {
 		vips.Shutdown()

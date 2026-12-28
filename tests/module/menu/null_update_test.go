@@ -15,6 +15,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// TestMenuExplicitNullReturnsInternalEnvelopeAndPreservesRow 验证菜单显式 null 更新返回内部错误信封且保留数据库行。
 func TestMenuExplicitNullReturnsInternalEnvelopeAndPreservesRow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	permissions := permission.NewService(nil, nil)

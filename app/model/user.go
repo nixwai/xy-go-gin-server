@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// User stores a WeChat user and the public profile fields managed by the user module.
+// User 保存微信用户及用户模块维护的公开资料字段。
 type User struct {
 	ID          uint64     `gorm:"primaryKey;column:id" json:"id"`
 	OpenID      *string    `gorm:"column:open_id;size:64;uniqueIndex:uk_user_open_id" json:"openId"`
@@ -16,5 +16,5 @@ type User struct {
 	UpdatedAt   time.Time  `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
 
-// TableName returns the user table name.
+// TableName 返回用户表名。
 func (User) TableName() string { return "user" }

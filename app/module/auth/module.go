@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/auth/transport"
 )
 
-// Dependencies contains the inputs used to assemble the authentication module.
+// Dependencies 保存组装认证模块所需的输入。
 type Dependencies struct {
 	Options          Options
 	CleanupRetention time.Duration
@@ -16,14 +16,14 @@ type Dependencies struct {
 	CleanupInterval  time.Duration
 }
 
-// Module contains the authentication service, cleanup lifecycle, and HTTP handler.
+// Module 持有认证服务、清理任务生命周期和 HTTP 处理器。
 type Module struct {
 	Service *Service
 	Cleanup *CleanupService
 	Handler *transport.Handler
 }
 
-// NewModule assembles the authentication module without starting background work.
+// NewModule 组装认证模块，但不启动后台任务。
 func NewModule(deps Dependencies) (*Module, error) {
 	service, err := NewService(deps.Options)
 	if err != nil {
@@ -36,7 +36,7 @@ func NewModule(deps Dependencies) (*Module, error) {
 	}, nil
 }
 
-// RegisterRoutes registers the authentication module routes.
+// RegisterRoutes 注册认证模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter) {
 	if m == nil || m.Handler == nil {
 		return
@@ -44,14 +44,14 @@ func (m *Module) RegisterRoutes(router gin.IRouter) {
 	m.Handler.Register(router)
 }
 
-// Start starts the session cleanup worker when configured.
+// Start 在配置了清理任务时启动会话清理任务。
 func (m *Module) Start(ctx context.Context) {
 	if m != nil && m.Cleanup != nil {
 		m.Cleanup.Start(ctx)
 	}
 }
 
-// Stop stops the session cleanup worker and waits for it to exit.
+// Stop 停止会话清理任务并等待其退出。
 func (m *Module) Stop() {
 	if m != nil && m.Cleanup != nil {
 		m.Cleanup.Stop()

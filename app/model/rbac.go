@@ -2,25 +2,26 @@ package model
 
 import "time"
 
-// Role stores an RBAC role and its current permission projection.
+// Role 保存 RBAC 角色及其当前权限投影。
 type Role struct {
-	ID            uint64     `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
-	Code          string     `gorm:"size:64;not null;uniqueIndex:uk_role_code" json:"code"`
-	Name          string     `gorm:"size:128;not null" json:"name"`
-	Description   *string    `gorm:"size:255" json:"description"`
-	IsActive      bool       `gorm:"not null;default:true" json:"isActive"`
-	IsSystem      bool       `gorm:"column:is_system;not null;default:false" json:"isSystem"`
-	IsProtected   bool       `gorm:"column:is_protected;not null;default:false" json:"isProtected"`
-	DeletedAt     *time.Time `gorm:"column:deleted_at;index" json:"-"`
-	CreatedAt     time.Time  `gorm:"column:gmt_create;autoCreateTime" json:"createdAt"`
-	UpdatedAt     time.Time  `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
-	PermissionIDs []uint64   `gorm:"-" json:"permissionIds"`
+	ID          uint64     `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
+	Code        string     `gorm:"size:64;not null;uniqueIndex:uk_role_code" json:"code"`
+	Name        string     `gorm:"size:128;not null" json:"name"`
+	Description *string    `gorm:"size:255" json:"description"`
+	IsActive    bool       `gorm:"not null;default:true" json:"isActive"`
+	IsSystem    bool       `gorm:"column:is_system;not null;default:false" json:"isSystem"`
+	IsProtected bool       `gorm:"column:is_protected;not null;default:false" json:"isProtected"`
+	DeletedAt   *time.Time `gorm:"column:deleted_at;index" json:"-"`
+	CreatedAt   time.Time  `gorm:"column:gmt_create;autoCreateTime" json:"createdAt"`
+	UpdatedAt   time.Time  `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
+	// PermissionIDs 是角色当前权限的只读投影，不存储在 role 表。
+	PermissionIDs []uint64 `gorm:"-" json:"permissionIds"`
 }
 
-// TableName returns the role table name.
+// TableName 返回角色表名。
 func (Role) TableName() string { return "role" }
 
-// Permission stores a registered dynamic permission.
+// Permission 保存已注册的动态权限。
 type Permission struct {
 	ID           uint64    `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
 	Code         string    `gorm:"size:128;not null;uniqueIndex:uk_permission_code" json:"code"`
@@ -34,10 +35,10 @@ type Permission struct {
 	UpdatedAt    time.Time `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
 
-// TableName returns the permission table name.
+// TableName 返回权限表名。
 func (Permission) TableName() string { return "permission" }
 
-// Menu stores a registered navigation entry.
+// Menu 保存已注册的导航菜单项。
 type Menu struct {
 	ID             uint64    `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
 	MenuKey        string    `gorm:"column:menu_key;size:128;not null;uniqueIndex:uk_menu_menu_key" json:"menuKey"`
@@ -52,10 +53,10 @@ type Menu struct {
 	UpdatedAt      time.Time `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
 
-// TableName returns the menu table name.
+// TableName 返回菜单表名。
 func (Menu) TableName() string { return "menu" }
 
-// AdminRoleAssignment links an administrator to a role.
+// AdminRoleAssignment 关联管理员与角色。
 type AdminRoleAssignment struct {
 	ID        uint64    `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
 	AdminID   uint64    `gorm:"column:admin_id;not null;uniqueIndex:uk_admin_role_assignment_admin_id_role_id,priority:1" json:"adminId"`
@@ -64,10 +65,10 @@ type AdminRoleAssignment struct {
 	UpdatedAt time.Time `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
 
-// TableName returns the administrator-role assignment table name.
+// TableName 返回管理员角色关联表名。
 func (AdminRoleAssignment) TableName() string { return "admin_role_assignment" }
 
-// RolePermissionAssignment links a role to a permission.
+// RolePermissionAssignment 关联角色与权限。
 type RolePermissionAssignment struct {
 	ID           uint64    `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
 	RoleID       uint64    `gorm:"column:role_id;not null;uniqueIndex:uk_role_permission_assignment_role_id_permission_id,priority:1" json:"roleId"`
@@ -76,5 +77,5 @@ type RolePermissionAssignment struct {
 	UpdatedAt    time.Time `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
 
-// TableName returns the role-permission assignment table name.
+// TableName 返回角色权限关联表名。
 func (RolePermissionAssignment) TableName() string { return "role_permission_assignment" }

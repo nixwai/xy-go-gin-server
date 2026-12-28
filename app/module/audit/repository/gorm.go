@@ -11,15 +11,18 @@ import (
 	"gorm.io/gorm"
 )
 
+// GormRepository 使用 GORM 持久化审计记录。
 type GormRepository struct{ db *gorm.DB }
 
-// NewGormRepository creates a GORM-backed audit repository.
+// NewGormRepository 创建基于 GORM 的审计仓储。
 func NewGormRepository(db *gorm.DB) *GormRepository { return &GormRepository{db: db} }
 
+// Create 保存一条审计记录。
 func (r *GormRepository) Create(ctx context.Context, item *model.AuditLog) error {
 	return database.Handle(ctx, r.db).Create(item).Error
 }
 
+// List 按创建时间和 ID 降序返回筛选后的审计记录，并多取一条用于游标分页。
 func (r *GormRepository) List(ctx context.Context, query dto.ListQuery, position *Cursor) ([]model.AuditLog, error) {
 	db := database.Handle(ctx, r.db).Model(&model.AuditLog{}).Order("gmt_create DESC").Order("id DESC").Limit(query.Limit + 1)
 	if position != nil {
@@ -29,7 +32,7 @@ func (r *GormRepository) List(ctx context.Context, query dto.ListQuery, position
 		case position.ID.IsUint64():
 			db = db.Where("(gmt_create < ? OR (gmt_create = ? AND id < ?))", position.CreatedAt, position.CreatedAt, position.ID.Uint64())
 		default:
-			// A cursor id larger than any MySQL BIGINT UNSIGNED matches every row at the same timestamp.
+			// 游标 ID 超出 MySQL BIGINT UNSIGNED 范围时，匹配同一时间戳的所有记录。
 			db = db.Where("gmt_create <= ?", position.CreatedAt)
 		}
 	}

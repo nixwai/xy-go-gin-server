@@ -7,7 +7,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/asset/contract"
 )
 
-// RegisterRoutes registers the eleven asset endpoints under /asset.
+// RegisterRoutes 在 /asset 下注册十一个资源库端点。
 func RegisterRoutes(rg *gin.RouterGroup, handler *Handler, guard middleware.Guard) {
 	folders := rg.Group("/asset/folder")
 	folders.GET("/tree/all", guard(middleware.Access{Role: middleware.Admin, Permission: contract.PermissionFolderAll}), ginext.Wrap(handler.GetAllTree))

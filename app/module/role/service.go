@@ -12,24 +12,26 @@ import (
 	"gorm.io/gorm"
 )
 
-// PermissionLookup resolves permission records for role binding validation.
+// PermissionLookup 查询用于角色绑定校验的权限记录。
 type PermissionLookup interface {
+	// FindByIDs 按 ID 查询用于角色绑定校验的权限。
 	FindByIDs(context.Context, []string) ([]model.Permission, error)
 }
 
-// AuditRecorder accepts role changes.
+// AuditRecorder 接收角色变更。
 type AuditRecorder interface {
+	// Record 写入一条角色审计事件。
 	Record(context.Context, auditcontract.RecordInput) error
 }
 
-// Service manages roles and role-permission relationships.
+// Service 管理角色及角色权限关系。
 type Service struct {
 	repository  Repository
 	permissions PermissionLookup
 	audit       AuditRecorder
 }
 
-// NewService creates a role service backed by GORM or memory when db is nil.
+// NewService 创建角色服务；db 为 nil 时使用内存仓储，否则使用 GORM 仓储。
 func NewService(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
 	if db == nil {
 		return NewServiceWithRepository(repository.NewMemoryRepository(), permissions, auditRecorder)
@@ -37,12 +39,12 @@ func NewService(db *gorm.DB, permissions PermissionLookup, auditRecorder AuditRe
 	return NewServiceWithRepository(repository.NewGormRepository(db), permissions, auditRecorder)
 }
 
-// NewServiceWithRepository creates a role service with an explicit repository.
+// NewServiceWithRepository 使用显式仓储创建角色服务。
 func NewServiceWithRepository(repo Repository, permissions PermissionLookup, auditRecorder AuditRecorder) *Service {
 	return &Service{repository: repo, permissions: permissions, audit: auditRecorder}
 }
 
-// ListRoles returns a public role page.
+// ListRoles 返回公开角色的分页结果。
 func (s *Service) ListRoles(ctx context.Context, query ListQuery) (Page, error) {
 	if err := normalizeLocal(&query); err != nil {
 		return Page{}, err
@@ -59,7 +61,7 @@ func (s *Service) ListRoles(ctx context.Context, query ListQuery) (Page, error) 
 	return Page{Items: result, Total: total, Page: query.Page, PageSize: query.PageSize, TotalPages: pages, HasNextPage: query.Page < pages, HasPreviousPage: query.Page > 1 && total > 0}, nil
 }
 
-// FindByID returns a role or nil when absent.
+// FindByID 返回角色；不存在时返回 nil。
 func (s *Service) FindByID(ctx context.Context, id string) (*model.Role, error) {
 	value, err := parseIDLocal(id)
 	if err != nil {
@@ -68,17 +70,17 @@ func (s *Service) FindByID(ctx context.Context, id string) (*model.Role, error) 
 	return s.repository.FindByID(ctx, value)
 }
 
-// FindByIDs returns roles with permission projections.
+// FindByIDs 返回带权限投影的角色。
 func (s *Service) FindByIDs(ctx context.Context, ids []string) ([]model.Role, error) {
 	return s.repository.FindByIDs(ctx, parseIDsLocal(ids))
 }
 
-// FindByCode returns a role or nil when absent.
+// FindByCode 返回角色；不存在时返回 nil。
 func (s *Service) FindByCode(ctx context.Context, code string) (*model.Role, error) {
 	return s.repository.FindByCode(ctx, code)
 }
 
-// CreateRole creates a role after validating its code and name.
+// CreateRole 在校验编码和名称后创建角色。
 func (s *Service) CreateRole(ctx context.Context, actorID string, input CreateInput) (Response, error) {
 	if err := validateCodeLocal(input.Code); err != nil {
 		return Response{}, err
@@ -99,7 +101,7 @@ func (s *Service) CreateRole(ctx context.Context, actorID string, input CreateIn
 	return toResponseLocal(*item), nil
 }
 
-// UpdateRole updates mutable role fields.
+// UpdateRole 更新可修改的角色字段。
 func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateInput) (Response, error) {
 	id, err := parseIDLocal(input.ID)
 	if err != nil {
@@ -141,7 +143,7 @@ func (s *Service) UpdateRole(ctx context.Context, actorID string, input UpdateIn
 	return toResponseLocal(*item), nil
 }
 
-// SoftDeleteRole soft deletes a role.
+// SoftDeleteRole 软删除角色。
 func (s *Service) SoftDeleteRole(ctx context.Context, actorID, id string) error {
 	value, err := parseIDLocal(id)
 	if err != nil {
@@ -158,7 +160,7 @@ func (s *Service) SoftDeleteRole(ctx context.Context, actorID, id string) error 
 	return s.record(ctx, actorID, "role.soft-delete", id, nil)
 }
 
-// BindPermissions adds validated permissions to a role.
+// BindPermissions 为角色添加通过校验的权限。
 func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, permissionIDs []string) error {
 	value, err := parseIDLocal(roleID)
 	if err != nil {
@@ -203,7 +205,7 @@ func (s *Service) BindPermissions(ctx context.Context, actorID, roleID string, p
 	return s.record(ctx, actorID, "role.permission-bind", roleID, map[string]any{"permissionIds": ids})
 }
 
-// UnbindPermissions removes role-permission assignments without checking the catalog.
+// UnbindPermissions 移除角色权限关联，不查询权限目录。
 func (s *Service) UnbindPermissions(ctx context.Context, actorID, roleID string, permissionIDs []string) error {
 	value, err := parseIDLocal(roleID)
 	if err != nil {
@@ -228,7 +230,7 @@ func (s *Service) UnbindPermissions(ctx context.Context, actorID, roleID string,
 	return s.record(ctx, actorID, "role.permission-unbind", roleID, map[string]any{"permissionIds": ids})
 }
 
-// EnsureOperatorRole creates or repairs the protected default operator role.
+// EnsureOperatorRole 创建或修复受保护的默认 operator 角色。
 func (s *Service) EnsureOperatorRole(ctx context.Context) (*model.Role, error) {
 	item, err := s.repository.FindByCodeIncludingDeleted(ctx, "operator")
 	if err != nil {

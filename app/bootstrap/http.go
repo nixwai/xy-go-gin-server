@@ -1,4 +1,4 @@
-// Package bootstrap assembles the HTTP server lifecycle.
+// Package bootstrap 组装 HTTP 服务生命周期。
 package bootstrap
 
 import (
@@ -9,14 +9,17 @@ import (
 	"time"
 )
 
-// Application owns the HTTP server and optional background lifecycle hooks.
+// Application 持有 HTTP 服务及可选的后台生命周期钩子。
 type Application struct {
+	// Server 是实际监听的 HTTP 服务。
 	Server *http.Server
-	Start  func(context.Context)
-	Stop   func()
+	// Start 在监听前启动后台任务。
+	Start func(context.Context)
+	// Stop 在服务退出时清理后台任务。
+	Stop func()
 }
 
-// Run serves requests until the context is cancelled.
+// Run 运行 HTTP 服务直到上下文取消，并触发已配置的启动和停止钩子。
 func (a *Application) Run(ctx context.Context) error {
 	if a == nil || a.Server == nil {
 		return errors.New("HTTP server is not initialized")

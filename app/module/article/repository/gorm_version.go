@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// ListVersions 分页返回单篇文章的不可变版本记录及总数。
 func (r *Repository) ListVersions(ctx context.Context, articleID uint64, query dto.PageQuery) ([]model.ArticleVersion, int64, error) {
 	var err error
 	query, err = query.Normalized()
@@ -27,7 +28,7 @@ func (r *Repository) ListVersions(ctx context.Context, articleID uint64, query d
 	return items, total, err
 }
 
-// ListReviewVersions returns pending review rows.
+// ListReviewVersions 返回待审核版本列表。
 func (r *Repository) ListReviewVersions(ctx context.Context, query dto.ReviewQuery) ([]model.ArticleVersion, int64, error) {
 	if err := query.Validate(); err != nil {
 		return nil, 0, err
@@ -66,8 +67,7 @@ func (r *Repository) ListReviewVersions(ctx context.Context, query dto.ReviewQue
 	return items, total, err
 }
 
-// ListDrafts returns only the current administrator's draft metadata.
-
+// FindVersion 读取属于指定文章的一个版本；不存在时返回 nil。
 func (r *Repository) FindVersion(ctx context.Context, articleID, versionID uint64) (*model.ArticleVersion, error) {
 	var item model.ArticleVersion
 	err := r.query(ctx).Where("id = ? AND article_id = ?", versionID, articleID).First(&item).Error
@@ -77,7 +77,7 @@ func (r *Repository) FindVersion(ctx context.Context, articleID, versionID uint6
 	return &item, err
 }
 
-// FindVersionByID reads a version and optionally locks it.
+// FindVersionByID 读取版本，并可在请求时获取行锁。
 func (r *Repository) FindVersionByID(ctx context.Context, id uint64, lock bool) (*model.ArticleVersion, error) {
 	var item model.ArticleVersion
 	db := r.query(ctx)
@@ -91,7 +91,7 @@ func (r *Repository) FindVersionByID(ctx context.Context, id uint64, lock bool) 
 	return &item, err
 }
 
-// FindVersionByDraft makes review submission idempotent.
+// FindVersionByDraft 按来源草稿和提交人查找版本，使提交审核可重复调用。
 func (r *Repository) FindVersionByDraft(ctx context.Context, draftID, ownerID uint64) (*model.ArticleVersion, error) {
 	var item model.ArticleVersion
 	err := r.query(ctx).Where("submitted_from_draft_id = ? AND submitted_by = ?", draftID, ownerID).First(&item).Error
@@ -101,28 +101,26 @@ func (r *Repository) FindVersionByDraft(ctx context.Context, draftID, ownerID ui
 	return &item, err
 }
 
-// HasPendingVersion reports whether an article already has a pending review version.
+// HasPendingVersion 判断文章是否已有待审核版本。
 func (r *Repository) HasPendingVersion(ctx context.Context, articleID uint64) (bool, error) {
 	var count int64
 	err := r.query(ctx).Model(&model.ArticleVersion{}).Where("article_id = ? AND status = ?", articleID, model.ArticleVersionPending).Count(&count).Error
 	return count > 0, err
 }
 
-// NextVersion returns the next article-local version number.
+// NextVersion 返回文章内下一个可用版本号。
 func (r *Repository) NextVersion(ctx context.Context, articleID uint64) (int, error) {
 	var max int
 	err := r.query(ctx).Model(&model.ArticleVersion{}).Where("article_id = ?", articleID).Select("COALESCE(MAX(version), 0)").Scan(&max).Error
 	return max + 1, err
 }
 
-// CreateVersion inserts an immutable version snapshot.
+// CreateVersion 插入不可变版本快照。
 func (r *Repository) CreateVersion(ctx context.Context, item *model.ArticleVersion) error {
 	return r.query(ctx).Create(item).Error
 }
 
-// UpdateVersion applies an allowed review-state transition.
+// UpdateVersion 应用允许的审核状态变更。
 func (r *Repository) UpdateVersion(ctx context.Context, id uint64, changes map[string]any) error {
 	return r.query(ctx).Model(&model.ArticleVersion{}).Where("id = ?", id).Updates(changes).Error
 }
-
-// FindDraft reads only a draft owned by the requested administrator.

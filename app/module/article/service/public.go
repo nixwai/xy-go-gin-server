@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
-// PublicList returns anonymous cards for online articles.
+// PublicList 返回已上线文章的匿名卡片。
 func (s *Service) PublicList(ctx context.Context, query dto.PageQuery) (dto.Page[dto.PublicArticleCard], error) {
 	var err error
 	query, err = query.Normalized()
@@ -26,7 +26,7 @@ func (s *Service) PublicList(ctx context.Context, query dto.PageQuery) (dto.Page
 	return makePage(result, total, query.Page, query.PageSize), nil
 }
 
-// PublicDetail returns online content and optionally records one read.
+// PublicDetail 返回已上线内容，并可按请求记录一次阅读。
 func (s *Service) PublicDetail(ctx context.Context, idValue string, recordRead bool) (dto.PublicArticleDetail, error) {
 	id, err := parseID(idValue)
 	if err != nil {

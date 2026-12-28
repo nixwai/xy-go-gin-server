@@ -15,7 +15,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/security"
 )
 
-// AdminLogin decrypts the RSA password, verifies the active administrator, and creates a session.
+// AdminLogin 解密 RSA 密码、校验启用的管理员并创建会话。
 func (s *Service) AdminLogin(ctx context.Context, username, ciphertext string) (dto.TokenResponse, error) {
 	if s.passwordTransport == nil {
 		return dto.TokenResponse{}, response.New(response.CodeBadRequest, "密码解密失败")

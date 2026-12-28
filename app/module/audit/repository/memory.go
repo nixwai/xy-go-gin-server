@@ -15,17 +15,17 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/audit/dto"
 )
 
-// MemoryRepository stores audit records for DB-disabled execution.
+// MemoryRepository 为无数据库运行保存审计记录。
 type MemoryRepository struct {
 	mu     sync.RWMutex
 	nextID uint64
 	items  []model.AuditLog
 }
 
-// NewMemoryRepository creates an empty audit repository.
+// NewMemoryRepository 创建空的审计仓储。
 func NewMemoryRepository() *MemoryRepository { return &MemoryRepository{nextID: 1} }
 
-// Create appends a copy of an audit record.
+// Create 追加一条审计记录副本。
 func (r *MemoryRepository) Create(_ context.Context, item *model.AuditLog) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -46,7 +46,7 @@ func (r *MemoryRepository) Create(_ context.Context, item *model.AuditLog) error
 	return nil
 }
 
-// List returns matching records plus one look-ahead item.
+// List 返回匹配记录及一条用于判断下一页的预读记录。
 func (r *MemoryRepository) List(_ context.Context, query dto.ListQuery, position *Cursor) ([]model.AuditLog, error) {
 	r.mu.RLock()
 	items := make([]model.AuditLog, len(r.items))

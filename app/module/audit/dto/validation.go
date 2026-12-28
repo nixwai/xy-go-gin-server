@@ -5,7 +5,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Validate checks the audit list query boundary.
+// Validate 检查审计列表查询输入。
 func (q ListQuery) Validate() error {
 	if len(q.Cursor) > 0 && len(q.Cursor) > 2048 {
 		return response.New(response.CodeBadRequest, "游标格式不正确")

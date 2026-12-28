@@ -11,19 +11,19 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/auth/contract"
 )
 
-// MemorySessionStore is a concurrency-safe refresh-token store for tests and DB-disabled mode.
+// MemorySessionStore 是用于测试和无数据库模式的并发安全刷新令牌存储。
 type MemorySessionStore struct {
 	mu       sync.Mutex
 	nextID   uint64
 	sessions map[uint64]model.Session
 }
 
-// NewMemorySessionStore constructs an empty in-memory session store.
+// NewMemorySessionStore 创建空的内存会话存储。
 func NewMemorySessionStore() *MemorySessionStore {
 	return &MemorySessionStore{sessions: make(map[uint64]model.Session)}
 }
 
-// Create stores a copied session and assigns an in-memory identifier.
+// Create 保存会话副本并分配内存 ID。
 func (s *MemorySessionStore) Create(_ context.Context, session *model.Session) (*model.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -40,7 +40,7 @@ func (s *MemorySessionStore) Create(_ context.Context, session *model.Session) (
 	return copySession(value), nil
 }
 
-// FindByTokenHash returns a copy of the matching session within one role, including revoked sessions for replay detection.
+// FindByTokenHash 在单个角色内返回匹配会话的副本，包括已撤销会话以便检测重放。
 func (s *MemorySessionStore) FindByTokenHash(_ context.Context, role, tokenHash string) (*model.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -52,7 +52,7 @@ func (s *MemorySessionStore) FindByTokenHash(_ context.Context, role, tokenHash 
 	return nil, nil
 }
 
-// Rotate atomically consumes a session and creates its replacement.
+// Rotate 原子地消费旧会话并创建替代会话。
 func (s *MemorySessionStore) Rotate(_ context.Context, role string, sessionID uint64, replacement *model.Session, now time.Time) (contract.RotationStatus, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -87,7 +87,7 @@ func (s *MemorySessionStore) Rotate(_ context.Context, role string, sessionID ui
 	return contract.RotationRotated, nil
 }
 
-// RevokeByTokenHash revokes a matching token within one role and remains idempotent.
+// RevokeByTokenHash 在单个角色内撤销匹配令牌，并保持幂等。
 func (s *MemorySessionStore) RevokeByTokenHash(_ context.Context, role, tokenHash string, now time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -105,7 +105,7 @@ func (s *MemorySessionStore) RevokeByTokenHash(_ context.Context, role, tokenHas
 	return false, nil
 }
 
-// RevokeByFamily revokes all active sessions in one role-specific token family.
+// RevokeByFamily 撤销单个角色的指定令牌族内的全部有效会话。
 func (s *MemorySessionStore) RevokeByFamily(_ context.Context, role, familyID string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -120,7 +120,7 @@ func (s *MemorySessionStore) RevokeByFamily(_ context.Context, role, familyID st
 	return nil
 }
 
-// RevokeBySubject revokes all sessions for one account and role.
+// RevokeBySubject 撤销单个账号和角色对应的全部会话。
 func (s *MemorySessionStore) RevokeBySubject(_ context.Context, role string, subjectID uint64, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -135,7 +135,7 @@ func (s *MemorySessionStore) RevokeBySubject(_ context.Context, role string, sub
 	return nil
 }
 
-// DeleteExpiredFamilies deletes fully inactive families after the retention cutoff.
+// DeleteExpiredFamilies 删除保留截止时间后已完全失效的令牌族。
 func (s *MemorySessionStore) DeleteExpiredFamilies(_ context.Context, now, cutoff time.Time, limit int) (int, error) {
 	if limit <= 0 {
 		return 0, nil

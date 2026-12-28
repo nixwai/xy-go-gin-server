@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// UploadImage stores one article image through the configured upload adapter.
+// UploadImage 通过配置的上传适配器存储一张文章图片。
 func (s *Service) UploadImage(ctx context.Context, file contract.UploadFile, allowGIF bool) (dto.ImageResponse, error) {
 	if len(file.Buffer) == 0 {
 		return dto.ImageResponse{}, badRequest("请选择要上传的图片")

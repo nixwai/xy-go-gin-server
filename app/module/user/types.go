@@ -9,46 +9,47 @@ import (
 	"gorm.io/gorm"
 )
 
-// CreateInput is the user creation input shared with authentication.
+// CreateInput 是认证共用的用户创建输入。
 type CreateInput = userdto.CreateInput
 
-// WechatIdentityInput is the WeChat upsert input shared with authentication.
+// WechatIdentityInput 是认证共用的微信身份写入输入。
 type WechatIdentityInput = userdto.WechatIdentityInput
 
-// ListQuery contains filters and pagination for administrator user management.
+// ListQuery 保存管理员用户管理列表的筛选和分页参数。
 type ListQuery = userdto.ListQuery
 
-// UpdateRequest contains administrator-editable user fields.
+// UpdateRequest 保存管理员可编辑的用户字段。
 type UpdateRequest = userdto.UpdateRequest
 
-// UserResponse is the public user representation returned by profile and management APIs.
+// UserResponse 是资料和管理接口返回的公开用户表示。
 type UserResponse = userdto.UserResponse
 
-// ProfileResponse is the current user's public profile.
+// ProfileResponse 是当前用户的公开资料。
 type ProfileResponse = userdto.ProfileResponse
 
-// Page contains a page of management records.
+// Page 保存一页用户管理记录。
 type Page = userdto.Page
 
-// AuditEvent is the narrow audit payload emitted after a user update.
+// AuditEvent 是用户更新后发出的精简审计载荷。
 type AuditEvent = auditcontract.RecordInput
 
-// Auditor receives redacted user-domain audit events.
+// Auditor 接收已脱敏的用户领域审计事件。
 type Auditor interface {
+	// Record 写入一条用户领域审计事件。
 	Record(ctx context.Context, event auditcontract.RecordInput) error
 }
 
-// Repository persists users.
+// Repository 持久化用户数据。
 type Repository = userrepo.Repository
 
-// GormRepository persists users with GORM.
+// GormRepository 使用 GORM 持久化用户。
 type GormRepository = userrepo.GormRepository
 
-// MemoryRepository stores users for DB-disabled mode and tests.
+// MemoryRepository 为无数据库模式和测试保存用户。
 type MemoryRepository = userrepo.MemoryRepository
 
-// NewGormRepository constructs a GORM-backed user repository.
+// NewGormRepository 创建基于 GORM 的用户仓储。
 func NewGormRepository(db *gorm.DB) *GormRepository { return userrepo.NewGormRepository(db) }
 
-// NewMemoryRepository constructs an empty user repository.
+// NewMemoryRepository 创建空的用户仓储。
 func NewMemoryRepository() *MemoryRepository { return userrepo.NewMemoryRepository() }

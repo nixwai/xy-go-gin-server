@@ -1,4 +1,4 @@
-// Command server starts the HTTP service.
+// Command server 启动 HTTP 服务。
 package main
 
 import (

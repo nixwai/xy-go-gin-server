@@ -11,7 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// JSONBodyLimit bounds and validates the JSON body before the route runs its guards.
+// JSONBodyLimit 限制 JSON 请求体大小，并对非空请求体执行 JSON 语法校验。
 func JSONBodyLimit(limit int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		contentType, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type"))

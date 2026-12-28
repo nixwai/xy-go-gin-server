@@ -12,32 +12,43 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Service is the narrow asset capability consumed by HTTP routes.
+// Service 是 HTTP 路由使用的资源库能力接口。
 type Service interface {
+	// GetTree 返回当前管理员或全局权限范围内的文件夹树。
 	GetTree(context.Context, string, bool) (dto.FolderTreeResponse, error)
+	// CreateFolder 创建资源文件夹。
 	CreateFolder(context.Context, string, dto.FolderRequest) (dto.FolderResponse, error)
+	// UpdateFolder 重命名资源文件夹。
 	UpdateFolder(context.Context, string, dto.UpdateFolderRequest) (dto.FolderResponse, error)
+	// SoftDeleteFolder 删除无子节点的资源文件夹及其直属图片。
 	SoftDeleteFolder(context.Context, string, dto.IDRequest) (any, error)
+	// ListImages 分页返回直属文件夹图片。
 	ListImages(context.Context, string, dto.ImageListQuery) (dto.ImagePage, error)
+	// SearchImages 在递归范围内搜索图片。
 	SearchImages(context.Context, string, dto.ImageSearchQuery) (dto.ImagePage, error)
+	// UpdateImage 重命名图片。
 	UpdateImage(context.Context, string, dto.ImageUpdateRequest) (dto.ImageResponse, error)
+	// SoftDeleteImage 软删除图片。
 	SoftDeleteImage(context.Context, string, dto.IDRequest) (any, error)
+	// MoveImage 将图片移动到其他文件夹。
 	MoveImage(context.Context, string, dto.ImageMoveRequest) (dto.ImageResponse, error)
+	// UploadImages 保存批量上传的资源图片。
 	UploadImages(context.Context, string, string, []uploadcontract.File) (dto.ImageUploadResult, error)
 }
 
-// MultipartParser reads the asset upload batch from an HTTP request.
+// MultipartParser 从 HTTP 请求读取资源库批量上传文件。
 type MultipartParser interface {
+	// ParseMultipartPartialValues 读取资源库多部分文件及重复文本字段。
 	ParseMultipartPartialValues(*gin.Context, string, ...string) ([]uploadcontract.File, map[string][]string, error)
 }
 
-// Handler exposes asset folder and image HTTP endpoints.
+// Handler 暴露资源库文件夹和图片 HTTP 端点。
 type Handler struct {
 	service Service
 	parser  MultipartParser
 }
 
-// NewHandler constructs an asset handler from the service and multipart boundary.
+// NewHandler 使用服务和多部分表单解析能力创建资源库处理器。
 func NewHandler(service Service, parser MultipartParser) *Handler {
 	return &Handler{service: service, parser: normalizeMultipartParser(parser)}
 }
@@ -56,59 +67,59 @@ func normalizeMultipartParser(parser MultipartParser) MultipartParser {
 	return parser
 }
 
-// GetTree returns the current administrator's folder tree.
+// GetTree 返回当前管理员的文件夹树。
 func (h *Handler) GetTree(c *gin.Context) (dto.FolderTreeResponse, error) {
 	actor := middleware.Current(c)
 	return h.service.GetTree(c.Request.Context(), actor.ID, false)
 }
 
-// GetAllTree returns all folder trees within the global permission scope.
+// GetAllTree 返回全局权限范围内的全部文件夹树。
 func (h *Handler) GetAllTree(c *gin.Context) (dto.FolderTreeResponse, error) {
 	actor := middleware.Current(c)
 	return h.service.GetTree(c.Request.Context(), actor.ID, true)
 }
 
-// CreateFolder handles folder creation.
+// CreateFolder 处理文件夹创建。
 func (h *Handler) CreateFolder(c *gin.Context, request dto.CreateFolderRequest) (dto.FolderResponse, error) {
 	return h.service.CreateFolder(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// UpdateFolder handles folder renaming.
+// UpdateFolder 处理文件夹重命名。
 func (h *Handler) UpdateFolder(c *gin.Context, request dto.UpdateFolderRequest) (dto.FolderResponse, error) {
 	return h.service.UpdateFolder(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// SoftDeleteFolder handles folder deletion.
+// SoftDeleteFolder 处理文件夹删除。
 func (h *Handler) SoftDeleteFolder(c *gin.Context, request dto.IDRequest) (any, error) {
 	return h.service.SoftDeleteFolder(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// ListImages handles direct-folder image pagination.
+// ListImages 处理直属文件夹图片分页。
 func (h *Handler) ListImages(c *gin.Context, query dto.ImageListQuery) (dto.ImagePage, error) {
 	return h.service.ListImages(c.Request.Context(), middleware.Current(c).ID, query)
 }
 
-// SearchImages handles recursive image name search.
+// SearchImages 处理递归图片名称搜索。
 func (h *Handler) SearchImages(c *gin.Context, query dto.ImageSearchQuery) (dto.ImagePage, error) {
 	return h.service.SearchImages(c.Request.Context(), middleware.Current(c).ID, query)
 }
 
-// UpdateImage handles image renaming.
+// UpdateImage 处理图片重命名。
 func (h *Handler) UpdateImage(c *gin.Context, request dto.ImageUpdateRequest) (dto.ImageResponse, error) {
 	return h.service.UpdateImage(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// SoftDeleteImage handles image deletion.
+// SoftDeleteImage 处理图片删除。
 func (h *Handler) SoftDeleteImage(c *gin.Context, request dto.ImageSoftDeleteRequest) (any, error) {
 	return h.service.SoftDeleteImage(c.Request.Context(), middleware.Current(c).ID, dto.IDRequest{ID: request.ID})
 }
 
-// MoveImage handles image moves between folders.
+// MoveImage 处理图片跨文件夹移动。
 func (h *Handler) MoveImage(c *gin.Context, request dto.ImageMoveRequest) (dto.ImageResponse, error) {
 	return h.service.MoveImage(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// UploadImages parses and stores the files submitted to the files field.
+// UploadImages 解析并存储 files 字段提交的文件。
 func (h *Handler) UploadImages(c *gin.Context) {
 	if h == nil || h.service == nil || h.parser == nil {
 		ginext.Wrap(func(*gin.Context) (any, error) { return nil, uploadServiceUnavailable() })(c)

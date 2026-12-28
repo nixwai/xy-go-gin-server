@@ -12,16 +12,16 @@ import (
 	"unicode/utf8"
 )
 
-// ErrPasswordDecrypt indicates that an RSA-OAEP password payload could not be decrypted.
+// ErrPasswordDecrypt 表示 RSA-OAEP 密码密文无法解密。
 var ErrPasswordDecrypt = errors.New("密码解密失败")
 
-// PasswordTransport decrypts client password payloads and exposes the matching public key.
+// PasswordTransport 解密客户端密码载荷并暴露对应公钥。
 type PasswordTransport struct {
 	privateKey *rsa.PrivateKey
 	publicKey  string
 }
 
-// NewPasswordTransport parses a PEM or Base64 DER RSA private key.
+// NewPasswordTransport 解析 PEM 或 Base64 DER 编码的 RSA 私钥。
 func NewPasswordTransport(encodedPrivateKey string) (*PasswordTransport, error) {
 	privateKey, err := parsePrivateKey(encodedPrivateKey)
 	if err != nil {
@@ -34,7 +34,7 @@ func NewPasswordTransport(encodedPrivateKey string) (*PasswordTransport, error) 
 	return &PasswordTransport{privateKey: privateKey, publicKey: string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: publicDER}))}, nil
 }
 
-// PublicKey returns the PKIX PEM public key paired with the private key.
+// PublicKey 返回与私钥配对的 PKIX PEM 公钥。
 func (p *PasswordTransport) PublicKey() string {
 	if p == nil {
 		return ""
@@ -42,7 +42,7 @@ func (p *PasswordTransport) PublicKey() string {
 	return p.publicKey
 }
 
-// DecryptPassword decrypts a Base64 RSA-OAEP-SHA256 ciphertext.
+// DecryptPassword 解密 Base64 编码的 RSA-OAEP-SHA256 密文。
 func (p *PasswordTransport) DecryptPassword(ciphertext string) (string, error) {
 	if p == nil || p.privateKey == nil {
 		return "", ErrPasswordDecrypt

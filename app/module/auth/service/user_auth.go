@@ -15,7 +15,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// DevelopmentLogin creates an unbound test user only in the development environment.
+// DevelopmentLogin 仅在开发环境创建未绑定微信身份的用户并签发令牌。
 func (s *Service) DevelopmentLogin(ctx context.Context, nickname string) (dto.TokenResponse, error) {
 	if s.nodeEnv != "development" {
 		return dto.TokenResponse{}, response.New(response.CodeNotFound, "接口不存在")
@@ -30,7 +30,7 @@ func (s *Service) DevelopmentLogin(ctx context.Context, nickname string) (dto.To
 	return s.issueUser(ctx, user)
 }
 
-// WechatLogin exchanges a WeChat code, upserts the user identity, and creates a session.
+// WechatLogin 交换微信登录码、写入用户身份并创建会话。
 func (s *Service) WechatLogin(ctx context.Context, code, nickname, avatarURL string) (dto.TokenResponse, error) {
 	if s.wechat == nil {
 		return dto.TokenResponse{}, errors.New("微信登录未配置")

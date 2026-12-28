@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/asset/dto"
 )
 
-// ListImages returns only images directly contained by one folder.
+// ListImages 仅返回直接位于指定文件夹中的图片。
 func (s *Service) ListImages(ctx context.Context, actorID string, query dto.ImageListQuery) (dto.ImagePage, error) {
 	if err := query.Validate(); err != nil {
 		return dto.ImagePage{}, err
@@ -35,7 +35,7 @@ func (s *Service) ListImages(ctx context.Context, actorID string, query dto.Imag
 	return s.imagePage(items, total, page, pageSize), nil
 }
 
-// SearchImages searches original names inside the selected recursive scope.
+// SearchImages 在选定递归范围内搜索原始文件名。
 func (s *Service) SearchImages(ctx context.Context, actorID string, query dto.ImageSearchQuery) (dto.ImagePage, error) {
 	if err := query.Validate(); err != nil {
 		return dto.ImagePage{}, err
@@ -62,7 +62,7 @@ func (s *Service) SearchImages(ctx context.Context, actorID string, query dto.Im
 	return s.imagePage(items, total, page, pageSize), nil
 }
 
-// UpdateImage renames an image while retaining its original extension.
+// UpdateImage 重命名图片并保留其原始扩展名。
 func (s *Service) UpdateImage(ctx context.Context, actorID string, request dto.ImageUpdateRequest) (dto.ImageResponse, error) {
 	if err := request.Validate(); err != nil {
 		return dto.ImageResponse{}, err
@@ -102,7 +102,7 @@ func (s *Service) UpdateImage(ctx context.Context, actorID string, request dto.I
 	return s.imageResponse(*updated), nil
 }
 
-// SoftDeleteImage removes one active image from asset queries.
+// SoftDeleteImage 使单个有效图片不再出现在资源库查询中。
 func (s *Service) SoftDeleteImage(ctx context.Context, actorID string, request dto.IDRequest) (any, error) {
 	id, err := parseID(request.ID)
 	if err != nil {
@@ -118,7 +118,7 @@ func (s *Service) SoftDeleteImage(ctx context.Context, actorID string, request d
 	return nil, s.images.SoftDelete(ctx, id, time.Now().UTC())
 }
 
-// MoveImage moves one image across folders within the permitted owner scope.
+// MoveImage 在允许的所有者范围内将图片移动到其他文件夹。
 func (s *Service) MoveImage(ctx context.Context, actorID string, request dto.ImageMoveRequest) (dto.ImageResponse, error) {
 	if err := request.Validate(); err != nil {
 		return dto.ImageResponse{}, err

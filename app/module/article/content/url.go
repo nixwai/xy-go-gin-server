@@ -24,7 +24,7 @@ var articleIDNAProfile = idna.New(
 	idna.VerifyDNSLength(false),
 )
 
-// PublicHTML converts stored image paths into public URLs for private readers.
+// PublicHTML 返回图片路径已转换为公开 URL 的文章 HTML。
 func PublicHTML(body, imagePrefix string) string {
 	if !strings.Contains(body, articleImagePath) {
 		return body
@@ -32,12 +32,12 @@ func PublicHTML(body, imagePrefix string) string {
 	return sanitizeArticleHTML(body, imagePrefix, false, false)
 }
 
-// ClientHTML converts stored article markup for anonymous readers.
+// ClientHTML 为匿名读者适配文章标记并规范化图片 URL。
 func ClientHTML(body, imagePrefix string) string {
 	return sanitizeArticleHTML(body, imagePrefix, true, false)
 }
 
-// PublicImageURL converts a stored article image path into a public URL.
+// PublicImageURL 将存储的文章图片路径转换为公开 URL。
 func PublicImageURL(storagePath, imagePrefix string) string {
 	if storagePath == "" {
 		return ""
@@ -86,7 +86,7 @@ func isRelativeImagePrefix(imagePrefix string) bool {
 	return strings.HasPrefix(imagePrefix, "/") && !strings.HasPrefix(imagePrefix, "//")
 }
 
-// localArticleImagePath keeps development local-storage URLs relative while rejecting traversal.
+// localArticleImagePath 保留开发环境本地存储图片的相对路径，并拒绝路径穿越。
 func localArticleImagePath(value string) (string, bool) {
 	if !strings.HasPrefix(value, articleImagePath) || strings.ContainsAny(value, "?#") {
 		return "", false

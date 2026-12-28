@@ -36,6 +36,7 @@ func (s *libvipsStorage) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+// TestLibvipsProcessorMatchesSupportedFormatsAndResizeRules 验证 libvips 处理器支持格式和缩放规则。
 func TestLibvipsProcessorMatchesSupportedFormatsAndResizeRules(t *testing.T) {
 	store := &libvipsStorage{}
 	service, err := upload.NewService(upload.Options{
@@ -101,6 +102,7 @@ func TestLibvipsProcessorMatchesSupportedFormatsAndResizeRules(t *testing.T) {
 	assertBusinessError(t, err, "图片实际格式与文件类型不一致")
 }
 
+// TestLibvipsConvertsWebpAvifAndTiffToWebp 验证 libvips 将 WebP、AVIF、TIFF 转换为 WebP。
 func TestLibvipsConvertsWebpAvifAndTiffToWebp(t *testing.T) {
 	service, err := upload.NewService(upload.Options{
 		Quality:      75,
@@ -137,6 +139,7 @@ func TestLibvipsConvertsWebpAvifAndTiffToWebp(t *testing.T) {
 	}
 }
 
+// TestLibvipsProcessorEnforcesGIFPixelLimit 验证 libvips 处理器执行 GIF 像素上限。
 func TestLibvipsProcessorEnforcesGIFPixelLimit(t *testing.T) {
 	service, err := upload.NewService(upload.Options{
 		Quality:        75,
@@ -209,6 +212,7 @@ func encodeGIF(t *testing.T, width, height int) []byte {
 	return buffer.Bytes()
 }
 
+// TestLibvipsCoverGIFCheckPrecedesMIMEMismatch 验证封面 GIF 检查优先于 MIME 不匹配错误。
 func TestLibvipsCoverGIFCheckPrecedesMIMEMismatch(t *testing.T) {
 	service, err := upload.NewService(upload.Options{
 		Quality: 75, MaxWidth: 64, MaxHeight: 64, MaxFileSize: 1024 * 1024,

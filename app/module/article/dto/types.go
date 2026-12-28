@@ -6,12 +6,13 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 )
 
-// PageQuery contains common page parameters.
+// PageQuery 保存通用分页参数。
 type PageQuery struct {
 	Page     int `form:"page" json:"page"`
 	PageSize int `form:"pageSize" json:"pageSize"`
 }
 
+// Normalized 校验并规范分页参数；缺失值使用默认值，非法时返回错误。
 func (q PageQuery) Normalized() (PageQuery, error) {
 	if q.Page == 0 {
 		q.Page = 1
@@ -25,7 +26,7 @@ func (q PageQuery) Normalized() (PageQuery, error) {
 	return q, nil
 }
 
-// CategoryOptionsQuery contains the category selector filters shared with the category module.
+// CategoryOptionsQuery 保存分类选择器筛选条件。
 type CategoryOptionsQuery struct {
 	Page          int    `form:"page" json:"page"`
 	PageSize      int    `form:"pageSize" json:"pageSize"`
@@ -35,7 +36,7 @@ type CategoryOptionsQuery struct {
 	CreatedTo     string `form:"createdTo" query:"nonempty" json:"createdTo"`
 }
 
-// Validate checks category selector filters.
+// Validate 检查分类选择器筛选条件。
 func (q CategoryOptionsQuery) Validate() error {
 	if ginext.StringLength(q.Name) > 128 || ginext.StringLength(q.CreatedByName) > 128 {
 		return badRequest("分类查询参数过长")
@@ -43,7 +44,7 @@ func (q CategoryOptionsQuery) Validate() error {
 	return validateISODateRange(q.CreatedFrom, q.CreatedTo, "创建开始时间格式无效", "创建结束时间格式无效")
 }
 
-// ArticleQuery filters the administrator article list.
+// ArticleQuery 筛选管理员文章列表。
 type ArticleQuery struct {
 	PageQuery
 	Title           string `form:"title"`
@@ -55,7 +56,7 @@ type ArticleQuery struct {
 	IsOnline        *bool  `form:"isOnline"`
 }
 
-// Validate checks article list filters.
+// Validate 检查文章列表筛选条件。
 func (q ArticleQuery) Validate() error {
 	if ginext.StringLength(q.Title) > 40 || ginext.StringLength(q.CreatedByName) > 128 || ginext.StringLength(q.PublishedByName) > 128 {
 		return badRequest("文章查询参数过长")
@@ -71,14 +72,14 @@ func (q ArticleQuery) Validate() error {
 	return nil
 }
 
-// DraftQuery filters private drafts.
+// DraftQuery 筛选私有草稿。
 type DraftQuery struct {
 	PageQuery
 	Title      string `form:"title"`
 	CategoryID string `form:"categoryId" query:"nonempty"`
 }
 
-// Validate checks draft list filters.
+// Validate 检查草稿列表筛选条件。
 func (q DraftQuery) Validate() error {
 	if ginext.StringLength(q.Title) > 40 {
 		return badRequest("标题不能超过40个字符")
@@ -91,7 +92,7 @@ func (q DraftQuery) Validate() error {
 	return nil
 }
 
-// ReviewQuery filters pending review versions.
+// ReviewQuery 筛选待审核版本。
 type ReviewQuery struct {
 	DraftQuery
 	SubmittedByName string `form:"submittedByName"`
@@ -99,7 +100,7 @@ type ReviewQuery struct {
 	SubmittedTo     string `form:"submittedTo" query:"nonempty"`
 }
 
-// Validate checks pending review filters.
+// Validate 检查待审核列表筛选条件。
 func (q ReviewQuery) Validate() error {
 	if err := q.DraftQuery.Validate(); err != nil {
 		return err
@@ -110,24 +111,24 @@ func (q ReviewQuery) Validate() error {
 	return validateISODateRange(q.SubmittedFrom, q.SubmittedTo, "提交开始时间格式无效", "提交结束时间格式无效")
 }
 
-// ArticleIDQuery identifies an article.
+// ArticleIDQuery 标识一篇文章。
 type ArticleIDQuery struct {
 	ID string `form:"id" query:"nonempty" json:"id"`
 }
 
-// Validate checks the article identifier.
+// Validate 检查文章标识。
 func (q ArticleIDQuery) Validate() error {
 	_, err := parseID(q.ID)
 	return err
 }
 
-// ContentQuery identifies an article and optional version.
+// ContentQuery 标识文章及可选版本。
 type ContentQuery struct {
 	ArticleIDQuery
 	VersionID string `form:"versionId" query:"nonempty" json:"versionId"`
 }
 
-// Validate checks article and optional version identifiers.
+// Validate 检查文章及可选版本标识。
 func (q ContentQuery) Validate() error {
 	if err := q.ArticleIDQuery.Validate(); err != nil {
 		return err
@@ -140,36 +141,36 @@ func (q ContentQuery) Validate() error {
 	return nil
 }
 
-// VersionQuery identifies an article for version history.
+// VersionQuery 标识需要查询版本历史的文章。
 type VersionQuery struct {
 	PageQuery
 	ArticleID string `form:"articleId" query:"nonempty" json:"articleId"`
 }
 
-// Validate checks the version history query.
+// Validate 检查版本历史查询。
 func (q VersionQuery) Validate() error {
 	_, err := parseID(q.ArticleID)
 	return err
 }
 
-// ReviewDetailQuery identifies a review version.
+// ReviewDetailQuery 标识一个审核版本。
 type ReviewDetailQuery struct {
 	VersionID string `form:"versionId" query:"nonempty"`
 }
 
-// Validate checks the review version identifier.
+// Validate 检查审核版本标识。
 func (q ReviewDetailQuery) Validate() error {
 	_, err := parseID(q.VersionID)
 	return err
 }
 
-// DraftOpenRequest opens a draft for an article and optional source version.
+// DraftOpenRequest 打开文章草稿并可选指定来源版本。
 type DraftOpenRequest struct {
 	ArticleID       string                `json:"articleId"`
 	SourceVersionID ginext.NullableString `json:"sourceVersionId"`
 }
 
-// Validate checks the draft open input.
+// Validate 检查打开草稿输入。
 func (r DraftOpenRequest) Validate() error {
 	if _, err := parseID(r.ArticleID); err != nil {
 		return err
@@ -182,13 +183,13 @@ func (r DraftOpenRequest) Validate() error {
 	return nil
 }
 
-// DraftRevisionRequest carries the optimistic draft revision.
+// DraftRevisionRequest 携带草稿乐观锁修订号。
 type DraftRevisionRequest struct {
 	ID       string `json:"id"`
 	Revision *int   `json:"revision"`
 }
 
-// Validate checks draft identity and revision.
+// Validate 检查草稿标识和修订号。
 func (r DraftRevisionRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err
@@ -199,7 +200,7 @@ func (r DraftRevisionRequest) Validate() error {
 	return nil
 }
 
-// RevisionValue returns the validated draft revision.
+// RevisionValue 返回通过校验的草稿修订号。
 func (r DraftRevisionRequest) RevisionValue() (int, error) {
 	if err := r.Validate(); err != nil {
 		return 0, err
@@ -207,13 +208,13 @@ func (r DraftRevisionRequest) RevisionValue() (int, error) {
 	return *r.Revision, nil
 }
 
-// DraftResetRequest restores a selected article version.
+// DraftResetRequest 用选定文章版本重置草稿。
 type DraftResetRequest struct {
 	DraftRevisionRequest
 	SourceVersionID string `json:"sourceVersionId"`
 }
 
-// Validate checks draft reset input.
+// Validate 检查草稿重置输入。
 func (r DraftResetRequest) Validate() error {
 	if err := r.DraftRevisionRequest.Validate(); err != nil {
 		return err
@@ -222,7 +223,7 @@ func (r DraftResetRequest) Validate() error {
 	return err
 }
 
-// DraftSaveRequest replaces a draft content snapshot.
+// DraftSaveRequest 替换草稿内容快照。
 type DraftSaveRequest struct {
 	DraftRevisionRequest
 	Title      ginext.NullableString `json:"title"`
@@ -232,7 +233,7 @@ type DraftSaveRequest struct {
 	BodyHTML   ginext.NullableString `json:"bodyHtml"`
 }
 
-// Validate checks draft save input and required nullable semantics.
+// Validate 检查草稿保存输入及可空字段语义。
 func (r DraftSaveRequest) Validate() error {
 	if err := r.DraftRevisionRequest.Validate(); err != nil {
 		return err
@@ -260,13 +261,13 @@ func (r DraftSaveRequest) Validate() error {
 	return nil
 }
 
-// ReviewSubmitRequest submits a private draft for review.
+// ReviewSubmitRequest 提交私有草稿以供审核。
 type ReviewSubmitRequest struct {
 	DraftRevisionRequest
 	ExpectedCurrentVersionID ginext.NullableString `json:"expectedCurrentVersionId"`
 }
 
-// Validate checks review submission input.
+// Validate 检查提交审核输入。
 func (r ReviewSubmitRequest) Validate() error {
 	if err := r.DraftRevisionRequest.Validate(); err != nil {
 		return err
@@ -282,13 +283,13 @@ func (r ReviewSubmitRequest) Validate() error {
 	return nil
 }
 
-// ReviewActionRequest publishes or rejects a version after checking its base version.
+// ReviewActionRequest 在校验基础版本后发布或驳回版本。
 type ReviewActionRequest struct {
 	VersionID                string                `json:"versionId"`
 	ExpectedCurrentVersionID ginext.NullableString `json:"expectedCurrentVersionId"`
 }
 
-// Validate checks review action input.
+// Validate 检查审核操作输入。
 func (r ReviewActionRequest) Validate() error {
 	if _, err := parseID(r.VersionID); err != nil {
 		return err
@@ -304,13 +305,13 @@ func (r ReviewActionRequest) Validate() error {
 	return nil
 }
 
-// ReviewRejectRequest rejects a version with an optional reason.
+// ReviewRejectRequest 驳回版本并可选填写原因。
 type ReviewRejectRequest struct {
 	ReviewActionRequest
 	Reason ginext.NullableString `json:"reason"`
 }
 
-// Validate checks review rejection input.
+// Validate 检查审核驳回输入。
 func (r ReviewRejectRequest) Validate() error {
 	if err := r.ReviewActionRequest.Validate(); err != nil {
 		return err
@@ -321,13 +322,13 @@ func (r ReviewRejectRequest) Validate() error {
 	return nil
 }
 
-// StatusRequest changes an article online state.
+// StatusRequest 修改文章上下线状态。
 type StatusRequest struct {
 	ID       string `json:"id"`
 	IsOnline *bool  `json:"isOnline"`
 }
 
-// Validate checks article status input.
+// Validate 检查文章状态输入。
 func (r StatusRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err
@@ -351,7 +352,7 @@ func validateISODateRange(from, to, fromMessage, toMessage string) error {
 	return nil
 }
 
-// Page is a stable page response shared by article and category endpoints.
+// Page 是文章和分类端点共用的分页响应。
 type Page[T any] struct {
 	Items           []T   `json:"items"`
 	Total           int64 `json:"total"`
@@ -362,7 +363,7 @@ type Page[T any] struct {
 	HasPreviousPage bool  `json:"hasPreviousPage"`
 }
 
-// ArticleSummaryResponse is the current article projection returned to administrators.
+// ArticleSummaryResponse 是返回给管理员的当前文章投影。
 type ArticleSummaryResponse struct {
 	ID                  string `json:"id"`
 	Title               string `json:"title"`
@@ -384,7 +385,7 @@ type ArticleSummaryResponse struct {
 	OnlineChangedAt     string `json:"onlineChangedAt"`
 }
 
-// ArticleContentResponse contains a version snapshot and current online metadata.
+// ArticleContentResponse 保存版本快照及当前上下线元数据。
 type ArticleContentResponse struct {
 	ArticleID           string  `json:"articleId"`
 	VersionID           string  `json:"versionId"`
@@ -414,7 +415,7 @@ type ArticleContentResponse struct {
 	OnlineChangedAt     *string `json:"onlineChangedAt"`
 }
 
-// ArticleVersionSummaryResponse is a version history row without body HTML.
+// ArticleVersionSummaryResponse 是不含正文 HTML 的版本历史行。
 type ArticleVersionSummaryResponse struct {
 	ID              string  `json:"id"`
 	ArticleID       string  `json:"articleId"`
@@ -434,7 +435,7 @@ type ArticleVersionSummaryResponse struct {
 	RejectReason    *string `json:"rejectReason"`
 }
 
-// DraftSummaryResponse is a private draft list row without full content.
+// DraftSummaryResponse 是不含完整内容的私有草稿列表行。
 type DraftSummaryResponse struct {
 	ID              string  `json:"id"`
 	ArticleID       *string `json:"articleId"`
@@ -448,7 +449,7 @@ type DraftSummaryResponse struct {
 	UpdatedAt       string  `json:"updatedAt"`
 }
 
-// DraftResponse is the complete private draft representation.
+// DraftResponse 是完整私有草稿表示。
 type DraftResponse struct {
 	DraftSummaryResponse
 	Summary      string  `json:"summary"`
@@ -457,7 +458,7 @@ type DraftResponse struct {
 	RejectReason *string `json:"rejectReason"`
 }
 
-// ReviewListItemResponse is a pending review row.
+// ReviewListItemResponse 是待审核版本列表行。
 type ReviewListItemResponse struct {
 	ArticleID        string  `json:"articleId"`
 	VersionID        string  `json:"versionId"`
@@ -475,7 +476,7 @@ type ReviewListItemResponse struct {
 	IsNewArticle     bool    `json:"isNewArticle"`
 }
 
-// ReviewDetailResponse is a pending review preview with current article state.
+// ReviewDetailResponse 是带当前文章状态的待审核版本预览。
 type ReviewDetailResponse struct {
 	ArticleContentResponse
 	CurrentVersionID *string `json:"currentVersionId"`
@@ -483,14 +484,14 @@ type ReviewDetailResponse struct {
 	IsNewArticle     bool    `json:"isNewArticle"`
 }
 
-// PublicArticleCard is the anonymous list row.
+// PublicArticleCard 是匿名文章列表项。
 type PublicArticleCard struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	CoverURL string `json:"coverUrl"`
 }
 
-// PublicArticleDetail is the anonymous article detail response.
+// PublicArticleDetail 是匿名文章详情响应。
 type PublicArticleDetail struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
@@ -498,7 +499,7 @@ type PublicArticleDetail struct {
 	BodyHTML string `json:"bodyHtml"`
 }
 
-// ImageResponse is returned after an article image upload.
+// ImageResponse 是文章图片上传后的响应。
 type ImageResponse struct {
 	URL    string `json:"url"`
 	Width  int    `json:"width"`

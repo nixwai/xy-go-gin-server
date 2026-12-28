@@ -11,7 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// UploadImages stores asset images and compensates object storage when metadata creation fails.
+// UploadImages 保存资源库图片，并在元数据创建失败时补偿删除对象存储文件。
 func (s *Service) UploadImages(ctx context.Context, actorID, folderID string, files []uploadcontract.File) (dto.ImageUploadResult, error) {
 	if s == nil || s.uploads == nil {
 		return dto.ImageUploadResult{}, errors.New("upload service is not configured")

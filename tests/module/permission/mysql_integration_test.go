@@ -17,6 +17,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLPermissionSingleIDsUseBaselineTrimAndLeadingZeroParsing 验证 MySQL 权限单 ID 保留空白裁剪和前导零解析。
 func TestMySQLPermissionSingleIDsUseBaselineTrimAndLeadingZeroParsing(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()

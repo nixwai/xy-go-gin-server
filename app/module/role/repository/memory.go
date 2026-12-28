@@ -13,17 +13,19 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// MemoryRepository stores roles and permission projections for DB-disabled execution.
+// MemoryRepository 为无数据库运行保存角色及权限投影。
 type MemoryRepository struct {
 	mu     sync.RWMutex
 	nextID uint64
 	items  map[uint64]model.Role
 }
 
-// NewMemoryRepository creates an empty role repository.
+// NewMemoryRepository 创建空的角色仓储。
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{nextID: 1, items: make(map[uint64]model.Role)}
 }
+
+// List 按筛选条件分页返回未删除角色及权限投影。
 func (r *MemoryRepository) List(_ context.Context, q dto.ListQuery) ([]model.Role, int64, error) {
 	r.mu.RLock()
 	items := make([]model.Role, 0, len(r.items))
@@ -45,6 +47,8 @@ func (r *MemoryRepository) List(_ context.Context, q dto.ListQuery) ([]model.Rol
 	}
 	return items[start:end], total, nil
 }
+
+// FindByID 返回未删除角色副本及权限投影；不存在时返回 nil。
 func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Role, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -55,6 +59,8 @@ func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Role, 
 	copyItem := cloneRole(item)
 	return &copyItem, nil
 }
+
+// FindByIDs 按输入顺序返回未删除角色副本及权限投影。
 func (r *MemoryRepository) FindByIDs(_ context.Context, ids []uint64) ([]model.Role, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -66,6 +72,8 @@ func (r *MemoryRepository) FindByIDs(_ context.Context, ids []uint64) ([]model.R
 	}
 	return result, nil
 }
+
+// FindByCode 按编码返回未删除角色副本及权限投影；不存在时返回 nil。
 func (r *MemoryRepository) FindByCode(_ context.Context, code string) (*model.Role, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -77,6 +85,8 @@ func (r *MemoryRepository) FindByCode(_ context.Context, code string) (*model.Ro
 	}
 	return nil, nil
 }
+
+// FindByCodeIncludingDeleted 按编码查询角色，包含已软删除记录。
 func (r *MemoryRepository) FindByCodeIncludingDeleted(_ context.Context, code string) (*model.Role, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -89,6 +99,7 @@ func (r *MemoryRepository) FindByCodeIncludingDeleted(_ context.Context, code st
 	return nil, nil
 }
 
+// Create 校验编码唯一性后保存角色并返回副本。
 func (r *MemoryRepository) Create(_ context.Context, item *model.Role) (*model.Role, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -115,6 +126,8 @@ func (r *MemoryRepository) Create(_ context.Context, item *model.Role) (*model.R
 	result := cloneRole(copyItem)
 	return &result, nil
 }
+
+// Restore 清除软删除标记并应用变更字段，返回恢复后的副本。
 func (r *MemoryRepository) Restore(_ context.Context, id uint64, changes map[string]any) (*model.Role, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -138,6 +151,7 @@ func (r *MemoryRepository) Restore(_ context.Context, id uint64, changes map[str
 	return &result, nil
 }
 
+// Update 更新未删除角色并返回最新副本。
 func (r *MemoryRepository) Update(_ context.Context, id uint64, changes map[string]any) (*model.Role, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -177,6 +191,8 @@ func (r *MemoryRepository) Update(_ context.Context, id uint64, changes map[stri
 	result := cloneRole(item)
 	return &result, nil
 }
+
+// SoftDelete 标记角色已删除、停用并清空权限投影。
 func (r *MemoryRepository) SoftDelete(_ context.Context, id uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -192,6 +208,8 @@ func (r *MemoryRepository) SoftDelete(_ context.Context, id uint64) error {
 	r.items[id] = item
 	return nil
 }
+
+// BindPermissions 为未删除角色追加权限 ID；重复关联返回冲突。
 func (r *MemoryRepository) BindPermissions(_ context.Context, roleID uint64, permissionIDs []uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -214,6 +232,8 @@ func (r *MemoryRepository) BindPermissions(_ context.Context, roleID uint64, per
 	r.items[roleID] = item
 	return nil
 }
+
+// UnbindPermissions 从未删除角色移除指定权限 ID。
 func (r *MemoryRepository) UnbindPermissions(_ context.Context, roleID uint64, permissionIDs []uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

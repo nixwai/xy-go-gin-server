@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Validate checks the administrator login boundary.
+// Validate 检查管理员登录输入。
 func (r AdminLoginRequest) Validate() error {
 	username := r.Username
 	if len(username) < 3 || len(username) > 64 {
@@ -28,7 +28,7 @@ func (r AdminLoginRequest) Validate() error {
 	return nil
 }
 
-// Validate checks refresh token length.
+// Validate 检查刷新令牌长度。
 func (r RefreshRequest) Validate() error {
 	if len(r.RefreshToken) < 32 || len(r.RefreshToken) > 256 {
 		return response.New(response.CodeBadRequest, "刷新令牌参数错误")
@@ -36,7 +36,7 @@ func (r RefreshRequest) Validate() error {
 	return nil
 }
 
-// Validate checks WeChat login input and safe optional URLs.
+// Validate 检查微信登录输入及可选 URL 是否合法。
 func (r WechatLoginRequest) Validate() error {
 	if r.Code == "" || len(r.Code) > 256 {
 		return response.New(response.CodeBadRequest, "微信登录凭证无效")
@@ -53,7 +53,7 @@ func (r WechatLoginRequest) Validate() error {
 	return nil
 }
 
-// Validate checks optional development nickname length.
+// Validate 检查可选开发昵称长度。
 func (r DevelopmentLoginRequest) Validate() error {
 	if len([]rune(r.Nickname)) > 128 {
 		return response.New(response.CodeBadRequest, "昵称不能超过128个字符")

@@ -12,6 +12,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/auth"
 )
 
+// TestAuthRegisterAddsEightRoutes 验证认证路由注册八个端点。
 func TestAuthRegisterAddsEightRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service, err := auth.NewService(auth.Options{JWTSecret: "01234567890123456789012345678901", AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour})
@@ -32,6 +33,7 @@ func TestAuthRegisterAddsEightRoutes(t *testing.T) {
 	}
 }
 
+// TestAuthOptionalProfileFieldsAcceptExplicitNull 验证认证可选资料字段接受显式 null。
 func TestAuthOptionalProfileFieldsAcceptExplicitNull(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, test := range []struct {

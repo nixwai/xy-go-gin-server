@@ -15,6 +15,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// TestUserExplicitNullIsActiveReturnsInternalEnvelopeAndPreservesRow 验证用户显式 null 启用状态更新返回内部错误信封且保留数据库行。
 func TestUserExplicitNullIsActiveReturnsInternalEnvelopeAndPreservesRow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := user.NewService(nil, nil)

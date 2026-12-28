@@ -9,22 +9,22 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// MultipartParser is the HTTP multipart capability used by article image handlers.
+// MultipartParser 提供文章图片处理器所需的 HTTP 多部分表单解析能力。
 type MultipartParser func(*gin.Context, string, int, ...string) ([]contract.UploadFile, map[string]string, error)
 
-// Handler exposes article HTTP endpoints.
+// Handler 暴露文章 HTTP 端点。
 type Handler struct {
 	service         *service.Service
 	parser          MultipartParser
 	categoryOptions contract.CategoryOptionsFunc
 }
 
-// NewHandler creates the HTTP handler set for article routes.
+// NewHandler 创建文章路由使用的 HTTP 处理器集合。
 func NewHandler(service *service.Service, parser MultipartParser) *Handler {
 	return &Handler{service: service, parser: parser}
 }
 
-// NewArticleHandler creates the HTTP handler set for article routes.
+// NewArticleHandler 创建文章路由使用的 HTTP 处理器集合。
 func NewArticleHandler(service *service.Service, parser MultipartParser, options ...contract.CategoryOptionsFunc) *Handler {
 	handler := &Handler{service: service, parser: parser}
 	if len(options) > 0 {
@@ -33,28 +33,27 @@ func NewArticleHandler(service *service.Service, parser MultipartParser, options
 	return handler
 }
 
-// SetCategoryOptions injects the optional category selector capability.
+// SetCategoryOptions 注入可选的分类选择器能力。
 func (h *Handler) SetCategoryOptions(options contract.CategoryOptionsFunc) {
 	h.categoryOptions = options
 }
 
-// RegisterRoutes registers all article endpoints under /article.
-// List handles administrator article pagination.
+// List 返回管理员文章分页列表。
 func (h *Handler) List(c *gin.Context, query dto.ArticleQuery) (dto.Page[dto.ArticleSummaryResponse], error) {
 	return h.service.List(c.Request.Context(), query)
 }
 
-// Detail handles administrator article metadata.
+// Detail 返回管理员文章元数据。
 func (h *Handler) Detail(c *gin.Context, query dto.ArticleIDQuery) (dto.ArticleSummaryResponse, error) {
 	return h.service.Detail(c.Request.Context(), query.ID)
 }
 
-// Content handles administrator article content.
+// Content 返回管理员文章内容。
 func (h *Handler) Content(c *gin.Context, query dto.ContentQuery) (dto.ArticleContentResponse, error) {
 	return h.service.Content(c.Request.Context(), query.ID, query.VersionID)
 }
 
-// CategoryOptions handles the selector page through a narrow callback.
+// CategoryOptions 通过可选回调返回分类选择器分页数据。
 func (h *Handler) CategoryOptions(c *gin.Context, query dto.CategoryOptionsQuery) (any, error) {
 	if h.categoryOptions == nil {
 		return nil, badRequest("文章分类服务未配置")
@@ -62,49 +61,49 @@ func (h *Handler) CategoryOptions(c *gin.Context, query dto.CategoryOptionsQuery
 	return h.categoryOptions(c.Request.Context(), query)
 }
 
-// Versions handles version history.
+// Versions 返回文章版本历史。
 func (h *Handler) Versions(c *gin.Context, query dto.VersionQuery) (dto.Page[dto.ArticleVersionSummaryResponse], error) {
 	return h.service.Versions(c.Request.Context(), query)
 }
 
-// Status handles online state changes.
+// Status 修改文章上下线状态。
 func (h *Handler) Status(c *gin.Context, request dto.StatusRequest) (dto.ArticleSummaryResponse, error) {
 	return h.service.Status(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// DraftList handles private draft pagination.
+// DraftList 返回私有草稿分页列表。
 func (h *Handler) DraftList(c *gin.Context, query dto.DraftQuery) (dto.Page[dto.DraftSummaryResponse], error) {
 	return h.service.DraftList(c.Request.Context(), middleware.Current(c).ID, query)
 }
 
-// DraftDetail handles private draft detail.
+// DraftDetail 返回私有草稿详情。
 func (h *Handler) DraftDetail(c *gin.Context, query dto.ArticleIDQuery) (dto.DraftResponse, error) {
 	return h.service.DraftDetail(c.Request.Context(), middleware.Current(c).ID, query.ID)
 }
 
-// DraftCreate handles blank draft creation.
+// DraftCreate 创建空白草稿。
 func (h *Handler) DraftCreate(c *gin.Context, _ struct{}) (dto.DraftResponse, error) {
 	return h.service.DraftCreate(c.Request.Context(), middleware.Current(c).ID)
 }
 
-// DraftOpen handles draft opening.
+// DraftOpen 打开草稿。
 func (h *Handler) DraftOpen(c *gin.Context, request dto.DraftOpenRequest) (struct {
 	Draft dto.DraftResponse `json:"draft"`
 }, error) {
 	return h.service.DraftOpen(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// DraftReset handles version reset.
+// DraftReset 用文章版本重置草稿。
 func (h *Handler) DraftReset(c *gin.Context, request dto.DraftResetRequest) (dto.DraftResponse, error) {
 	return h.service.DraftReset(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// DraftSave handles draft saves.
+// DraftSave 保存草稿。
 func (h *Handler) DraftSave(c *gin.Context, request dto.DraftSaveRequest) (dto.DraftResponse, error) {
 	return h.service.DraftSave(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// DraftDelete handles draft deletion.
+// DraftDelete 删除草稿。
 func (h *Handler) DraftDelete(c *gin.Context, request dto.DraftRevisionRequest) (any, error) {
 	if err := h.service.DraftDelete(c.Request.Context(), middleware.Current(c).ID, request); err != nil {
 		return nil, err
@@ -112,47 +111,47 @@ func (h *Handler) DraftDelete(c *gin.Context, request dto.DraftRevisionRequest) 
 	return nil, nil
 }
 
-// Submit handles review submission.
+// Submit 提交文章审核。
 func (h *Handler) Submit(c *gin.Context, request dto.ReviewSubmitRequest) (map[string]any, error) {
 	return h.service.Submit(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// ReviewList handles review pagination.
+// ReviewList 返回审核列表分页结果。
 func (h *Handler) ReviewList(c *gin.Context, query dto.ReviewQuery) (dto.Page[dto.ReviewListItemResponse], error) {
 	return h.service.ReviewList(c.Request.Context(), query)
 }
 
-// ReviewDetail handles review detail.
+// ReviewDetail 返回审核详情。
 func (h *Handler) ReviewDetail(c *gin.Context, query dto.ReviewDetailQuery) (dto.ReviewDetailResponse, error) {
 	return h.service.ReviewDetail(c.Request.Context(), query.VersionID)
 }
 
-// Publish handles review publication.
+// Publish 发布审核版本。
 func (h *Handler) Publish(c *gin.Context, request dto.ReviewActionRequest) (map[string]any, error) {
 	return h.service.Publish(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// Reject handles review rejection.
+// Reject 驳回审核版本。
 func (h *Handler) Reject(c *gin.Context, request dto.ReviewRejectRequest) (map[string]any, error) {
 	return h.service.Reject(c.Request.Context(), middleware.Current(c).ID, request)
 }
 
-// PublicList handles anonymous article cards.
+// PublicList 返回匿名文章卡片。
 func (h *Handler) PublicList(c *gin.Context, query dto.PageQuery) (dto.Page[dto.PublicArticleCard], error) {
 	return h.service.PublicList(c.Request.Context(), query)
 }
 
-// PublicDetail handles anonymous detail and records GET reads.
+// PublicDetail 返回匿名文章详情并记录 GET 阅读。
 func (h *Handler) PublicDetail(c *gin.Context, query dto.ArticleIDQuery) (dto.PublicArticleDetail, error) {
 	return h.service.PublicDetail(c.Request.Context(), query.ID, !middleware.IsHead(c))
 }
 
-// PublicHeadDetail handles anonymous HEAD detail without recording a read.
+// PublicHeadDetail 返回匿名文章 HEAD 详情且不记录阅读。
 func (h *Handler) PublicHeadDetail(c *gin.Context, query dto.ArticleIDQuery) (dto.PublicArticleDetail, error) {
 	return h.service.PublicDetail(c.Request.Context(), query.ID, false)
 }
 
-// Upload creates a multipart image endpoint.
+// Upload 创建多部分图片上传端点。
 func (h *Handler) Upload(cover bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if h.parser == nil {

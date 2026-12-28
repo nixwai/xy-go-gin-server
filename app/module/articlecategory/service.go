@@ -14,19 +14,19 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Service manages category lifecycle and its deletion invariant.
+// Service 管理分类生命周期及删除约束。
 type Service struct {
 	store      repository.Store
 	references ReferencePort
 	adminName  AdminNameResolver
 }
 
-// NewService creates the category application service.
+// NewService 创建分类应用服务。
 func NewService(store repository.Store, references ReferencePort, adminName AdminNameResolver) *Service {
 	return &Service{store: store, references: references, adminName: adminName}
 }
 
-// SetReferences attaches article-domain reference checks after both modules are wired.
+// SetReferences 设置文章领域的分类引用检查能力。
 func (s *Service) SetReferences(references ReferencePort) {
 	if s == nil {
 		return
@@ -34,7 +34,7 @@ func (s *Service) SetReferences(references ReferencePort) {
 	s.references = references
 }
 
-// List returns active categories with page metadata.
+// List 返回有效分类及分页元数据。
 func (s *Service) List(ctx context.Context, query dto.CategoryQuery) (dto.CategoryPage, error) {
 	query, err := query.Normalized()
 	if err != nil {
@@ -51,7 +51,7 @@ func (s *Service) List(ctx context.Context, query dto.CategoryQuery) (dto.Catego
 	return makePage(result, total, query.Page, query.PageSize), nil
 }
 
-// Options returns category selector values.
+// Options 返回分类选择器数据。
 func (s *Service) Options(ctx context.Context, query dto.CategoryQuery) (dto.OptionPage, error) {
 	query, err := query.Normalized()
 	if err != nil {
@@ -72,7 +72,7 @@ func (s *Service) Options(ctx context.Context, query dto.CategoryQuery) (dto.Opt
 	return dto.OptionPage{Items: options, Total: total, Page: query.Page, PageSize: query.PageSize, TotalPages: totalPages, HasNextPage: query.Page < totalPages, HasPreviousPage: query.Page > 1 && total > 0}, nil
 }
 
-// FindByID implements the narrow article category port.
+// FindByID 按 ID 读取分类；不存在时返回 nil。
 func (s *Service) FindByID(ctx context.Context, id uint64, lock bool) (string, bool, error) {
 	item, err := s.store.FindByID(ctx, id, lock)
 	if err != nil || item == nil {
@@ -81,7 +81,7 @@ func (s *Service) FindByID(ctx context.Context, id uint64, lock bool) (string, b
 	return item.Name, true, nil
 }
 
-// FindMany implements the narrow article category port.
+// FindMany 批量读取指定分类。
 func (s *Service) FindMany(ctx context.Context, ids []uint64) (map[uint64]string, error) {
 	items, err := s.store.FindMany(ctx, ids)
 	if err != nil {
@@ -94,12 +94,12 @@ func (s *Service) FindMany(ctx context.Context, ids []uint64) (map[uint64]string
 	return result, nil
 }
 
-// LockForReference locks and returns an active category for an article mutation.
+// LockForReference 锁定并返回文章变更引用的有效分类。
 func (s *Service) LockForReference(ctx context.Context, id uint64) (string, bool, error) {
 	return s.FindByID(ctx, id, true)
 }
 
-// Create adds a category and snapshots its creator name.
+// Create 创建分类并快照创建者名称。
 func (s *Service) Create(ctx context.Context, actorID string, input dto.CreateRequest) (dto.CategoryResponse, error) {
 	id, err := parseID(actorID)
 	if err != nil {
@@ -131,7 +131,7 @@ func (s *Service) Create(ctx context.Context, actorID string, input dto.CreateRe
 	return toResponse(*item), nil
 }
 
-// Update changes a category without replacing omitted fields.
+// Update 修改分类并保留未提供字段。
 func (s *Service) Update(ctx context.Context, input dto.UpdateRequest) (dto.CategoryResponse, error) {
 	id, err := parseID(input.ID)
 	if err != nil {
@@ -178,7 +178,7 @@ func (s *Service) Update(ctx context.Context, input dto.UpdateRequest) (dto.Cate
 	return result, err
 }
 
-// SoftDelete deletes a category only when no current domain object references it.
+// SoftDelete 仅在没有任何当前领域对象引用分类时删除分类。
 func (s *Service) SoftDelete(ctx context.Context, idValue string) error {
 	id, err := parseID(idValue)
 	if err != nil {

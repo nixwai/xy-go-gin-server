@@ -31,7 +31,7 @@ var (
 	isoTimePattern            = regexp.MustCompile(`^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([zZ]|[+-]\d{2}:?\d{2})?$`)
 )
 
-// ValidateISO8601 mirrors validator.js isISO8601 as used by Nest class-validator.
+// ValidateISO8601 判断 value 是否为 ISO 8601 格式；strict 为 true 时还校验日期是否有效。
 func ValidateISO8601(value string, strict bool) bool {
 	if !iso8601Pattern.MatchString(value) || hasRejectedCompactYearMonth(value) {
 		return false
@@ -88,7 +88,7 @@ func validISODate(value string) bool {
 	return parsed.Year() == year && int(parsed.Month()) == month && parsed.Day() == day
 }
 
-// ParseISO8601 parses validator-accepted forms that JavaScript Date can normalize.
+// ParseISO8601 解析符合校验规则、且可由 JavaScript Date 规范化的 ISO 8601 时间。
 func ParseISO8601(value string) (time.Time, error) {
 	if !ValidateISO8601(value, false) {
 		return time.Time{}, errors.New("时间格式无效")
@@ -100,7 +100,7 @@ func ParseISO8601(value string) (time.Time, error) {
 	return parsed, nil
 }
 
-// ParseISO8601Lenient reports whether JavaScript Date can normalize a validator-accepted value.
+// ParseISO8601Lenient 尝试按 JavaScript Date 规则规范化符合校验规则的 ISO 8601 值，并返回是否成功。
 func ParseISO8601Lenient(value string) (time.Time, bool) {
 	if !ValidateISO8601(value, false) {
 		return time.Time{}, false
@@ -172,7 +172,7 @@ func parseISO8601Date(value string) (time.Time, bool) {
 		trimmed = strings.TrimSuffix(trimmed, string(runes[len(runes)-1]))
 	}
 	if match := isoOrdinalDateOnlyPattern.FindStringSubmatch(trimmed); match != nil {
-		// V8 Date interprets validator-accepted YYYY-DDD date-only forms as month 001..012.
+		// V8 Date 会把符合校验规则的 YYYY-DDD 仅日期格式解释为月份 001 到 012。
 		day, _ := strconv.Atoi(match[2])
 		if day < 1 || day > 12 {
 			return time.Time{}, false
@@ -217,7 +217,7 @@ func parseMilliseconds(value string) int {
 	return millisecond
 }
 
-// AssertDateRange rejects a range whose start is later than its end.
+// AssertDateRange 拒绝开始时间晚于结束时间的日期范围。
 func AssertDateRange(from, to string) error {
 	if from == "" || to == "" {
 		return nil

@@ -1,4 +1,4 @@
-// Command admin-init creates or updates the root administrator and default operator role.
+// Command admin-init 创建或更新根管理员及默认 operator 角色。
 package main
 
 import (

@@ -14,6 +14,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// TestRoleExplicitNullReturnsInternalEnvelopeAndPreservesRow 验证角色显式 null 更新返回内部错误信封且保留数据库行。
 func TestRoleExplicitNullReturnsInternalEnvelopeAndPreservesRow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := role.NewService(nil, nil, nil)

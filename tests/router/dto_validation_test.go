@@ -61,6 +61,7 @@ func queryBindingMessage(t *testing.T, rawQuery string, dst any) string {
 	return public.Message
 }
 
+// TestJSONDTOValidationMatchesNest 验证 JSON DTO 对缺失、类型错误、越界和未知字段返回分号分隔的精确校验消息，未知字段先于已声明字段且按字段顺序排列；重复键取最后值，可空/可选字段与非对象空 DTO 根值被接受。
 func TestJSONDTOValidationMatchesNest(t *testing.T) {
 	cases := []struct {
 		name string
@@ -239,6 +240,7 @@ func TestJSONDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestQueryDTOValidationMatchesNest 验证查询 DTO 对重复、未知、类型错误和越界参数返回分号分隔的精确校验消息（未知字段先于已声明字段），并将十六进制 0x10、指数 1e2 分页值规范化为 16、100，同时正确绑定 true/false 布尔筛选。
 func TestQueryDTOValidationMatchesNest(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -365,6 +367,7 @@ func TestQueryDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestMultipartDTOValidationMatchesNest 验证 multipart 上传拒绝重复 category 字段、未知字段及缺失或重复 folderId，并以 HTTP 200、CodeBadRequest 返回分类格式、未知字段与文件夹 ID 的有序校验消息。
 func TestMultipartDTOValidationMatchesNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service, err := upload.NewService(upload.Options{MaxFileSize: 64, MaxFiles: 3, MemoryBudget: 128}, upload.NewMemoryStorage(), nil)
@@ -469,6 +472,7 @@ func TestMultipartDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestUnexportedRequestDTOValidationMatchesNest 验证角色创建/更新/软删除、菜单启用和权限启用路由在字段缺失或非法时返回 HTTP 200、CodeBadRequest 及有序校验消息。
 func TestUnexportedRequestDTOValidationMatchesNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -530,6 +534,7 @@ func TestUnexportedRequestDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestAdditionalDTOValidationMatchesNest 验证文章草稿、审核、上下架、分类与资源库 DTO 对非法 JSON 字段及重复/非法查询参数按字段顺序返回精确校验消息。
 func TestAdditionalDTOValidationMatchesNest(t *testing.T) {
 	jsonCases := []struct {
 		name, body string
@@ -656,6 +661,7 @@ func TestAdditionalDTOValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestJSONNumericFormsNormalizeLikeNest 验证 JSON 数值 1.0、1e2 在草稿修订、分类排序和菜单排序中规范化为整数 1、100，并拒绝 1.5、2147483648、2147483647.5、1e400 等非法修订及小数或负数菜单排序。
 func TestJSONNumericFormsNormalizeLikeNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cases := []struct {
@@ -669,7 +675,7 @@ func TestJSONNumericFormsNormalizeLikeNest(t *testing.T) {
 			body: `{"id":"1","revision":1.0,"title":"","summary":"","categoryId":null,"coverUrl":null,"bodyHtml":""}`,
 			dst:  &article.DraftSaveRequest{},
 			check: func(t *testing.T) {
-				// The concrete value is checked by the generic wrapper below.
+				// 具体数值由下方通用包装逻辑检查。
 			},
 		},
 		{
@@ -759,6 +765,7 @@ func TestJSONNumericFormsNormalizeLikeNest(t *testing.T) {
 	}
 }
 
+// TestJSONRootValidationMatchesNest 验证 []、"x"、123、true 等非对象 JSON 根值在必填和可选字段 schema 下返回“请求参数错误”，空 DTO 接受这些根值，可选 schema 接受 null。
 func TestJSONRootValidationMatchesNest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, body := range []string{`[]`, `"x"`, `123`, `true`} {
@@ -799,6 +806,7 @@ func TestJSONRootValidationMatchesNest(t *testing.T) {
 	}
 }
 
+// TestURLValidatorUnicodeHostsAndIPv6ZonesMatchNest 验证 URL 校验器处理 Unicode 主机和 IPv6 zone。
 func TestURLValidatorUnicodeHostsAndIPv6ZonesMatchNest(t *testing.T) {
 	valid := []string{
 		"http://😀.com",
@@ -825,6 +833,7 @@ func TestURLValidatorUnicodeHostsAndIPv6ZonesMatchNest(t *testing.T) {
 	}
 }
 
+// TestMalformedMultipartUsesRequestParameterError 验证格式错误的多部分请求返回请求参数错误。
 func TestMalformedMultipartUsesRequestParameterError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service, err := upload.NewService(upload.Options{MaxFileSize: 4, MaxFiles: 3, MemoryBudget: 128}, upload.NewMemoryStorage(), nil)

@@ -12,19 +12,19 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/user/dto"
 )
 
-// MemoryRepository stores users for DB-disabled mode and tests.
+// MemoryRepository 为无数据库模式和测试保存用户。
 type MemoryRepository struct {
 	mu     sync.Mutex
 	nextID uint64
 	users  map[uint64]model.User
 }
 
-// NewMemoryRepository constructs an empty user repository.
+// NewMemoryRepository 创建空的用户仓储。
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{users: make(map[uint64]model.User)}
 }
 
-// FindByID returns a non-deleted user copy.
+// FindByID 返回未删除用户的副本。
 func (r *MemoryRepository) FindByID(_ context.Context, id string) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -35,7 +35,7 @@ func (r *MemoryRepository) FindByID(_ context.Context, id string) (*model.User, 
 	return copyUser(value), nil
 }
 
-// FindByOpenID returns the active record bound to an open ID.
+// FindByOpenID 返回绑定到指定 open ID 且未删除的用户记录。
 func (r *MemoryRepository) FindByOpenID(_ context.Context, openID string) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -47,7 +47,7 @@ func (r *MemoryRepository) FindByOpenID(_ context.Context, openID string) (*mode
 	return nil, nil
 }
 
-// Create inserts an independent user record.
+// Create 插入独立的用户记录。
 func (r *MemoryRepository) Create(_ context.Context, input dto.CreateInput) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -58,7 +58,7 @@ func (r *MemoryRepository) Create(_ context.Context, input dto.CreateInput) (*mo
 	return copyUser(value), nil
 }
 
-// UpsertWechat creates or updates one open ID record.
+// UpsertWechat 按 open ID 创建或更新用户记录。
 func (r *MemoryRepository) UpsertWechat(_ context.Context, input dto.WechatIdentityInput) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -92,7 +92,7 @@ func (r *MemoryRepository) UpsertWechat(_ context.Context, input dto.WechatIdent
 	return copyUser(value), nil
 }
 
-// List returns filtered users ordered by newest identifier.
+// List 返回按最新标识排序的筛选后用户。
 func (r *MemoryRepository) List(_ context.Context, query dto.ListQuery) ([]model.User, int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -150,7 +150,7 @@ func (r *MemoryRepository) List(_ context.Context, query dto.ListQuery) ([]model
 	return result, total, nil
 }
 
-// Update changes selected fields while preserving omitted values.
+// Update 修改选定字段并保留未提供字段。
 func (r *MemoryRepository) Update(_ context.Context, id string, changes map[string]any) (*model.User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

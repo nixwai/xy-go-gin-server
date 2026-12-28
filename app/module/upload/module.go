@@ -9,7 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/middleware"
 )
 
-// Dependencies contains the inputs used to assemble the upload module.
+// Dependencies 保存组装上传模块所需的输入。
 type Dependencies struct {
 	Options     Options
 	Storage     ObjectStorage
@@ -18,20 +18,19 @@ type Dependencies struct {
 	OSS         OSSConfig
 }
 
-// Module contains the upload service for one application instance.
+// Module 持有单个应用实例的上传服务。
 type Module struct {
 	Service *Service
 }
 
-// NewModule assembles the upload module without making network requests or starting workers.
-// Explicit Storage and Processor values take precedence over runtime adapter selection.
+// NewModule 组装上传模块，不发起网络请求或启动后台任务；显式 Storage 和 Processor 优先于运行时适配器选择。
 func NewModule(deps Dependencies) (*Module, error) {
 	options := deps.Options
 	storage := deps.Storage
 	if storage == nil {
 		switch deps.Environment {
 		case "":
-			// Preserve the explicit-dependency constructor path; NewService reports missing storage.
+			// 保留显式依赖构造路径；缺少存储时由 NewService 返回错误。
 		case "test":
 			storage = NewMemoryStorage()
 		default:
@@ -62,7 +61,7 @@ func NewModule(deps Dependencies) (*Module, error) {
 	return &Module{Service: svc}, nil
 }
 
-// RegisterRoutes registers the upload module routes.
+// RegisterRoutes 注册上传模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	if m == nil || m.Service == nil {
 		return
@@ -70,7 +69,7 @@ func (m *Module) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	RegisterRoutes(router, m.Service, guard)
 }
 
-// LocalFileServer returns the local file handler when local storage is active.
+// LocalFileServer 在启用本地存储时返回本地文件处理器。
 func (m *Module) LocalFileServer() http.Handler {
 	if m == nil || m.Service == nil {
 		return nil

@@ -11,6 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLInvalidV8DateFiltersReturnEmptyForArticleAndCategory 验证 MySQL 中无效 V8 日期过滤会为文章和分类返回空结果。
 func TestMySQLInvalidV8DateFiltersReturnEmptyForArticleAndCategory(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()

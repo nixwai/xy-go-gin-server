@@ -2,7 +2,7 @@ package dto
 
 import "github.com/nixwai/xy-go-gin-server/app/ginext"
 
-// ValidationSchema mirrors AuditLogListQueryDto.
+// ValidationSchema 返回审计日志列表查询参数的校验规则。
 func (ListQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("actorAdminId", ginext.MaxLengthRule(64, "标识长度不能超过64个字符"), ginext.IsStringRule("标识必须是字符串")),

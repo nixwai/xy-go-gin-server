@@ -8,7 +8,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Validate checks user list pagination and filter values.
+// Validate 检查用户列表分页和筛选值。
 func (q ListQuery) Validate() error {
 	if q.Page < 0 || q.PageSize < 0 || q.PageSize > 100 {
 		return response.New(response.CodeBadRequest, "分页参数错误")
@@ -19,7 +19,7 @@ func (q ListQuery) Validate() error {
 	return nil
 }
 
-// Validate checks the update identifier and editable profile fields.
+// Validate 检查更新标识和可编辑资料字段。
 func (r UpdateRequest) Validate() error {
 	if r.ID == "" {
 		return response.New(response.CodeBadRequest, "用户 ID 无效")
@@ -40,7 +40,7 @@ func (r UpdateRequest) Validate() error {
 	return nil
 }
 
-// ValidationSchema mirrors UserListQueryDto.
+// ValidationSchema 返回用户列表查询参数的校验规则。
 func (ListQuery) ValidationSchema() ginext.Schema {
 	fields := []ginext.Field{
 		ginext.OptionalField("id", ginext.MaxLengthRule(64, "请求参数错误"), ginext.IsStringRule("请求参数错误")),
@@ -53,7 +53,7 @@ func (ListQuery) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: fields}
 }
 
-// ValidationSchema mirrors UserUpdateRequestDto.
+// ValidationSchema 返回用户更新请求的校验规则。
 func (UpdateRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("id", ginext.IsNotEmptyRule("用户 ID不能为空"), ginext.IsStringRule("用户 ID必须是字符串")),

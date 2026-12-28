@@ -27,6 +27,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/docs"
 )
 
+// TestErrorEnvelopeAndStatus 验证错误响应信封和 HTTP 状态码。
 func TestErrorEnvelopeAndStatus(t *testing.T) {
 	for _, test := range []struct {
 		name         string
@@ -57,6 +58,7 @@ func TestErrorEnvelopeAndStatus(t *testing.T) {
 	}
 }
 
+// TestQueryBindingRejectsInvalidRequiredFiltersAndAllowsOptionalEmptyFilters 验证查询绑定拒绝无效必填筛选并允许可选空筛选。
 func TestQueryBindingRejectsInvalidRequiredFiltersAndAllowsOptionalEmptyFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -87,6 +89,7 @@ func TestQueryBindingRejectsInvalidRequiredFiltersAndAllowsOptionalEmptyFilters(
 	}
 }
 
+// TestParseISO8601AcceptsNestCompatibleDateForms 验证 ParseISO8601 接受日期、分钟或秒精度、空格分隔、毫秒及带时区偏移（含 +08:00、+0800）的格式，日期按 UTC 零点解析，并拒绝首尾空白。
 func TestParseISO8601AcceptsNestCompatibleDateForms(t *testing.T) {
 	for _, value := range []string{
 		"2025-01-02",
@@ -109,6 +112,7 @@ func TestParseISO8601AcceptsNestCompatibleDateForms(t *testing.T) {
 	}
 }
 
+// TestPublicArticleHeadCacheAndRouterSecurityHeaders 验证公开文章 HEAD 缓存和路由安全响应头。
 func TestPublicArticleHeadCacheAndRouterSecurityHeaders(t *testing.T) {
 	t.Chdir(t.TempDir())
 	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
@@ -152,6 +156,7 @@ func TestPublicArticleHeadCacheAndRouterSecurityHeaders(t *testing.T) {
 	}
 }
 
+// TestDevelopmentDocsMatchNestSwaggerRoutes 验证开发文档路由与 Swagger 路由一致。
 func TestDevelopmentDocsMatchNestSwaggerRoutes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
@@ -201,6 +206,7 @@ func TestDevelopmentDocsMatchNestSwaggerRoutes(t *testing.T) {
 	}
 }
 
+// TestProductionDoesNotExposeGoDocsOrLocalStaticRoutes 验证生产环境不暴露 Go 文档或本地静态路由。
 func TestProductionDoesNotExposeGoDocsOrLocalStaticRoutes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	engine := newLocalStorageRouter(t, "production", config.OSSConfig{
@@ -218,6 +224,7 @@ func TestProductionDoesNotExposeGoDocsOrLocalStaticRoutes(t *testing.T) {
 	}
 }
 
+// TestDuplicateKeyAndPanicUseUnifiedEnvelope 验证重复键和 panic 使用统一错误信封。
 func TestDuplicateKeyAndPanicUseUnifiedEnvelope(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -254,6 +261,7 @@ func TestDuplicateKeyAndPanicUseUnifiedEnvelope(t *testing.T) {
 	}
 }
 
+// TestStrictBindingAndUnescapedJSON 验证严格绑定与不转义 JSON。
 func TestStrictBindingAndUnescapedJSON(t *testing.T) {
 	type input struct {
 		Value string `json:"value" binding:"required"`
@@ -279,6 +287,7 @@ func TestStrictBindingAndUnescapedJSON(t *testing.T) {
 	}
 }
 
+// TestGuardSeparatesIdentityAndPermissionErrors 验证守卫区分身份错误和权限错误。
 func TestGuardSeparatesIdentityAndPermissionErrors(t *testing.T) {
 	auth := func(_ context.Context, _ string) (middleware.Actor, error) {
 		return middleware.Actor{ID: "42", Role: middleware.User}, nil
@@ -298,6 +307,7 @@ func TestGuardSeparatesIdentityAndPermissionErrors(t *testing.T) {
 	}
 }
 
+// TestMultipartUploadLimitsUseNestTransportErrors 验证多部分上传限制使用预期传输错误。
 func TestMultipartUploadLimitsUseNestTransportErrors(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service, err := upload.NewService(upload.Options{MaxFileSize: 4, MaxFiles: 3, MemoryBudget: 8}, upload.NewMemoryStorage(), nil)
@@ -366,6 +376,7 @@ func TestMultipartUploadLimitsUseNestTransportErrors(t *testing.T) {
 	}
 }
 
+// TestEveryBusinessGETRouteHasEquivalentHEAD 验证每个业务 GET 路由都有等价 HEAD 路由。
 func TestEveryBusinessGETRouteHasEquivalentHEAD(t *testing.T) {
 	t.Chdir(t.TempDir())
 	engine := newLocalStorageRouter(t, "test", config.OSSConfig{})
@@ -386,6 +397,7 @@ func TestEveryBusinessGETRouteHasEquivalentHEAD(t *testing.T) {
 	}
 }
 
+// TestUnknownRoutesAndWrongMethodsUseNestEnvelope 验证未知路由和错误方法使用统一响应信封。
 func TestUnknownRoutesAndWrongMethodsUseNestEnvelope(t *testing.T) {
 	t.Chdir(t.TempDir())
 	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
@@ -423,6 +435,7 @@ func TestUnknownRoutesAndWrongMethodsUseNestEnvelope(t *testing.T) {
 	}
 }
 
+// TestPublicArticleDetailUsesClientLinkValidation 验证公开文章详情使用客户端链接校验。
 func TestPublicArticleDetailUsesClientLinkValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	module := article.NewModule(article.Dependencies{})
@@ -471,6 +484,7 @@ func TestPublicArticleDetailUsesClientLinkValidation(t *testing.T) {
 	}
 }
 
+// TestBusinessRoutesAcceptSingleTrailingSlashWithoutRedirect 验证业务路由接受单个尾斜杠且不重定向。
 func TestBusinessRoutesAcceptSingleTrailingSlashWithoutRedirect(t *testing.T) {
 	t.Chdir(t.TempDir())
 	engine := newLocalStorageRouter(t, "development", config.OSSConfig{})
@@ -527,6 +541,7 @@ func TestBusinessRoutesAcceptSingleTrailingSlashWithoutRedirect(t *testing.T) {
 	}
 }
 
+// TestTrailingSlashHTTPClientDoesNotFollowRedirects 验证尾斜杠 HTTP 客户端不跟随重定向。
 func TestTrailingSlashHTTPClientDoesNotFollowRedirects(t *testing.T) {
 	t.Chdir(t.TempDir())
 	handler := newLocalStorageRouter(t, "development", config.OSSConfig{})

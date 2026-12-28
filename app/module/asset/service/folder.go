@@ -11,6 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/asset/dto"
 )
 
+// GetTree 返回当前管理员的文件夹树；all 为 true 时要求全局文件夹权限并返回全部所有者的树。
 func (s *Service) GetTree(ctx context.Context, actorID string, all bool) (dto.FolderTreeResponse, error) {
 	actor, err := parseID(actorID)
 	if err != nil {
@@ -60,7 +61,7 @@ func (s *Service) GetTree(ctx context.Context, actorID string, all bool) (dto.Fo
 	return result, nil
 }
 
-// CreateFolder creates a folder under an optional parent and owner.
+// CreateFolder 在可选父文件夹和所有者下创建文件夹。
 func (s *Service) CreateFolder(ctx context.Context, actorID string, request dto.FolderRequest) (dto.FolderResponse, error) {
 	actor, err := parseID(actorID)
 	if err != nil {
@@ -121,7 +122,7 @@ func (s *Service) CreateFolder(ctx context.Context, actorID string, request dto.
 	return s.folderResponse(ctx, *item), nil
 }
 
-// UpdateFolder renames one active folder without changing its ownership.
+// UpdateFolder 重命名一个有效文件夹，不改变归属。
 func (s *Service) UpdateFolder(ctx context.Context, actorID string, request dto.UpdateFolderRequest) (dto.FolderResponse, error) {
 	if _, err := parseID(actorID); err != nil {
 		return dto.FolderResponse{}, err
@@ -161,7 +162,7 @@ func (s *Service) UpdateFolder(ctx context.Context, actorID string, request dto.
 	return s.folderResponse(ctx, *updated), nil
 }
 
-// SoftDeleteFolder removes a leaf folder and its direct images from active queries.
+// SoftDeleteFolder 使叶节点文件夹及其直属图片不再出现在有效查询中。
 func (s *Service) SoftDeleteFolder(ctx context.Context, actorID string, request dto.IDRequest) (any, error) {
 	id, err := parseID(request.ID)
 	if err != nil {

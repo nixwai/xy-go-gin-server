@@ -7,7 +7,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/admin/dto"
 )
 
-// SoftDeleteAdmin soft deletes an administrator after verifying the actor password.
+// SoftDeleteAdmin 在验证操作者密码后软删除管理员。
 func (s *Service) SoftDeleteAdmin(ctx context.Context, actorID, targetID, currentPassword string) error {
 	id, err := parseID(targetID)
 	if err != nil {

@@ -16,14 +16,12 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// NewService creates the article application service. The read-count worker starts lazily
-// on the first successful public GET; direct callers must call Close (or StopReadRecorder)
-// when done so that worker exits cleanly.
+// NewService 创建文章应用服务；阅读计数任务按需启动，使用方结束时应调用 Close 或 StopReadRecorder。
 func NewService(store contract.Store, categories contract.CategoryPort, adminName contract.AdminNameResolver, uploads contract.Uploader) *Service {
 	return &Service{store: store, categories: categories, adminName: adminName, uploads: uploads, readRecorder: newReadRecorder(store)}
 }
 
-// Service owns article drafts, versions, publication state, and public reads.
+// Service 管理文章草稿、版本、发布状态和公开读取。
 type Service struct {
 	store        contract.Store
 	categories   contract.CategoryPort
@@ -290,7 +288,7 @@ func mapDraftUpdateError(err error) error {
 	return err
 }
 
-// ConfigureReadRecorder sets bounded record limits before the worker starts.
+// ConfigureReadRecorder 在阅读计数任务启动前设置有界记录限制。
 func (s *Service) ConfigureReadRecorder(options ReadRecorderOptions) error {
 	if s == nil || s.readRecorder == nil {
 		return errors.New("article read recorder is not configured")
@@ -298,21 +296,21 @@ func (s *Service) ConfigureReadRecorder(options ReadRecorderOptions) error {
 	return s.readRecorder.configure(options)
 }
 
-// StartReadRecorder starts the recorder worker without starting a duplicate on repeated calls.
+// StartReadRecorder 启动阅读计数任务；重复调用不会启动多个任务。
 func (s *Service) StartReadRecorder(ctx context.Context) {
 	if s != nil && s.readRecorder != nil {
 		s.readRecorder.start(ctx)
 	}
 }
 
-// StopReadRecorder cancels the recorder and waits within its configured bound.
+// StopReadRecorder 取消阅读计数任务，并在配置的上限内等待退出。
 func (s *Service) StopReadRecorder() {
 	if s != nil && s.readRecorder != nil {
 		s.readRecorder.stop()
 	}
 }
 
-// Close stops the recorder and is safe for direct compatibility callers to call repeatedly.
+// Close 停止阅读计数任务；重复调用安全。
 func (s *Service) Close() error {
 	s.StopReadRecorder()
 	return nil

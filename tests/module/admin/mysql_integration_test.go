@@ -20,6 +20,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/tests/testdb"
 )
 
+// TestMySQLInitializeAdminRestoresSoftDeletedRootOperatorAndBindings 验证 MySQL 初始化会恢复已软删除的根管理员、operator 角色和绑定。
 func TestMySQLInitializeAdminRestoresSoftDeletedRootOperatorAndBindings(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()
@@ -60,6 +61,7 @@ func TestMySQLInitializeAdminRestoresSoftDeletedRootOperatorAndBindings(t *testi
 	}
 }
 
+// TestMySQLConcurrentRootDisableAndDeleteKeepAnActiveRoot 验证 MySQL 并发停用和删除根管理员时仍保留一名有效根管理员。
 func TestMySQLConcurrentRootDisableAndDeleteKeepAnActiveRoot(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()
@@ -122,6 +124,7 @@ func TestMySQLConcurrentRootDisableAndDeleteKeepAnActiveRoot(t *testing.T) {
 	}
 }
 
+// TestMySQLExplicitNullAdminUpdateReturnsInternalEnvelope 验证 MySQL 管理员显式 null 更新返回内部错误信封。
 func TestMySQLExplicitNullAdminUpdateReturnsInternalEnvelope(t *testing.T) {
 	db := testdb.Open(t)
 	ctx := context.Background()

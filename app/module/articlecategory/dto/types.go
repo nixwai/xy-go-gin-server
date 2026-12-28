@@ -6,7 +6,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 )
 
-// CategoryQuery contains category list filters.
+// CategoryQuery 保存分类列表筛选条件。
 type CategoryQuery struct {
 	Page          int    `form:"page"`
 	PageSize      int    `form:"pageSize"`
@@ -16,7 +16,7 @@ type CategoryQuery struct {
 	CreatedTo     string `form:"createdTo" query:"nonempty"`
 }
 
-// Validate checks category list filters and ISO date range semantics.
+// Validate 检查分类列表筛选条件及 ISO 日期范围语义。
 func (q CategoryQuery) Validate() error {
 	if ginext.StringLength(q.Name) > 128 || ginext.StringLength(q.CreatedByName) > 128 {
 		return badRequest("分类查询参数过长")
@@ -33,6 +33,7 @@ func (q CategoryQuery) Validate() error {
 	return nil
 }
 
+// Normalized 校验分类查询参数并填充分页默认值，非法时返回错误。
 func (q CategoryQuery) Normalized() (CategoryQuery, error) {
 	if err := q.Validate(); err != nil {
 		return CategoryQuery{}, err
@@ -49,14 +50,13 @@ func (q CategoryQuery) Normalized() (CategoryQuery, error) {
 	return q, nil
 }
 
-// CategoryOption is a category selector value.
+// CategoryOption 是分类选择器选项。
 type CategoryOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-// CategoryPage is the category list response.
-// OptionPage is the category selector page.
+// OptionPage 是分类选择器的分页结果。
 type OptionPage struct {
 	Items           []CategoryOption `json:"items"`
 	Total           int64            `json:"total"`
@@ -67,7 +67,7 @@ type OptionPage struct {
 	HasPreviousPage bool             `json:"hasPreviousPage"`
 }
 
-// CategoryPage is the category list response.
+// CategoryPage 是分类列表的分页结果。
 type CategoryPage struct {
 	Items           []CategoryResponse `json:"items"`
 	Total           int64              `json:"total"`
@@ -78,7 +78,7 @@ type CategoryPage struct {
 	HasPreviousPage bool               `json:"hasPreviousPage"`
 }
 
-// CategoryResponse is the public category representation.
+// CategoryResponse 是公开分类表示。
 type CategoryResponse struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
@@ -89,18 +89,18 @@ type CategoryResponse struct {
 	UpdatedAt     string `json:"updatedAt"`
 }
 
-// IDRequest identifies a category.
+// IDRequest 标识一个分类。
 type IDRequest struct {
 	ID string `json:"id"`
 }
 
-// CreateRequest creates a category.
+// CreateRequest 创建分类。
 type CreateRequest struct {
 	Name      string             `json:"name"`
 	SortOrder ginext.NullableInt `json:"sortOrder"`
 }
 
-// Validate checks category creation input.
+// Validate 检查分类创建输入。
 func (r CreateRequest) Validate() error {
 	if strings.TrimSpace(r.Name) == "" || len([]rune(strings.TrimSpace(r.Name))) > 128 {
 		return badRequest("分类名称必须为1至128个字符")
@@ -116,14 +116,14 @@ func (r CreateRequest) Validate() error {
 	return nil
 }
 
-// UpdateRequest updates selected category fields.
+// UpdateRequest 更新选定的分类字段。
 type UpdateRequest struct {
 	ID        string                `json:"id" binding:"required"`
 	Name      ginext.NullableString `json:"name"`
 	SortOrder ginext.NullableInt    `json:"sortOrder"`
 }
 
-// Validate checks category update input.
+// Validate 检查分类更新输入。
 func (r UpdateRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err

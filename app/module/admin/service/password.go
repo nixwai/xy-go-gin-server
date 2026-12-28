@@ -11,7 +11,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// ResetAdminPassword changes an administrator password after verifying the actor password.
+// ResetAdminPassword 在验证操作者密码后修改管理员密码。
 func (s *Service) ResetAdminPassword(ctx context.Context, actorID, targetID, password, currentPassword string) (dto.PublicAdmin, error) {
 	id, err := parseID(targetID)
 	if err != nil {
@@ -107,12 +107,12 @@ func (s *Service) verifyPassword(ctx context.Context, adminID, password string) 
 	return s.deps.Passwords.Verify(password, item.PasswordHash, item.PasswordSalt), nil
 }
 
-// DecryptRequiredPassword decrypts and validates a required password at the HTTP boundary.
+// DecryptRequiredPassword 解密并校验收到的必填密码。
 func (s *Service) DecryptRequiredPassword(value, label string) (string, error) {
 	return s.decryptRequiredPassword(value, label)
 }
 
-// DecryptOptionalPassword decrypts and validates an optional password at the HTTP boundary.
+// DecryptOptionalPassword 解密并校验收到的可选密码。
 func (s *Service) DecryptOptionalPassword(value ginext.NullableString, label string) (string, error) {
 	return s.decryptOptionalPassword(value, label)
 }

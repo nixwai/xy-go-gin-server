@@ -9,16 +9,19 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/model"
 )
 
+// MemoryRepository 为无数据库运行保存菜单。
 type MemoryRepository struct {
 	mu     sync.Mutex
 	nextID uint64
 	items  map[uint64]model.Menu
 }
 
-// NewMemoryRepository creates an empty menu repository.
+// NewMemoryRepository 创建空的菜单仓储。
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{nextID: 1, items: map[uint64]model.Menu{}}
 }
+
+// List 返回全部菜单副本。
 func (r *MemoryRepository) List(_ context.Context) ([]model.Menu, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -28,6 +31,8 @@ func (r *MemoryRepository) List(_ context.Context) ([]model.Menu, error) {
 	}
 	return out, nil
 }
+
+// FindByID 按 ID 返回菜单副本；不存在时返回 nil。
 func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Menu, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -38,6 +43,8 @@ func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Menu, 
 	copied := cloneMenu(item)
 	return &copied, nil
 }
+
+// FindByMenuKey 按 menu_key 返回菜单副本；不存在时返回 nil。
 func (r *MemoryRepository) FindByMenuKey(_ context.Context, key string) (*model.Menu, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -49,6 +56,8 @@ func (r *MemoryRepository) FindByMenuKey(_ context.Context, key string) (*model.
 	}
 	return nil, nil
 }
+
+// Create 创建菜单、分配 ID 并返回写入后的副本。
 func (r *MemoryRepository) Create(_ context.Context, item *model.Menu) (*model.Menu, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -70,6 +79,8 @@ func (r *MemoryRepository) Create(_ context.Context, item *model.Menu) (*model.M
 	result := cloneMenu(copied)
 	return &result, nil
 }
+
+// Update 更新菜单字段并返回最新副本。
 func (r *MemoryRepository) Update(_ context.Context, id uint64, p map[string]any) (*model.Menu, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

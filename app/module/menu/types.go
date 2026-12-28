@@ -5,26 +5,26 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/menu/repository"
 )
 
-// Request updates mutable menu display fields.
+// Request 更新菜单中可修改的展示字段。
 type Request = dto.Request
 
-// StatusRequest is the menu enable/disable request DTO.
+// StatusRequest 是菜单启用或停用请求结构。
 type StatusRequest = dto.StatusRequest
 
-// Response is the public menu item shape.
+// Response 是公开的菜单项结构。
 type Response = dto.Response
 
-// ListResponse is the wrapped menu list response.
+// ListResponse 是带包装的菜单列表响应。
 type ListResponse = dto.ListResponse
 
-// Repository persists menu records.
+// Repository 持久化菜单记录。
 type Repository = repository.Repository
 
-// GormRepository persists menus with GORM.
+// GormRepository 使用 GORM 持久化菜单。
 type GormRepository = repository.GormRepository
 
-// MemoryRepository stores menus for DB-disabled execution.
+// MemoryRepository 为无数据库运行保存菜单。
 type MemoryRepository = repository.MemoryRepository
 
-// NewMemoryRepository creates an empty menu repository.
+// NewMemoryRepository 创建空的菜单仓储。
 func NewMemoryRepository() *MemoryRepository { return repository.NewMemoryRepository() }

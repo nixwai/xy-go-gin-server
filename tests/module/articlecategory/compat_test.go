@@ -15,6 +15,7 @@ import (
 
 var _ article.CategoryPort = (*articlecategory.Handler)(nil)
 
+// TestLegacyWireCompositionSupportsCategoryPortAndOptionsData 验证兼容组合支持 CategoryPort 和 OptionsData。
 func TestLegacyWireCompositionSupportsCategoryPortAndOptionsData(t *testing.T) {
 	ctx := context.Background()
 	categoryHandler, categoryStore := articlecategory.Wire(articlecategory.Dependencies{})
@@ -89,6 +90,7 @@ func TestLegacyWireCompositionSupportsCategoryPortAndOptionsData(t *testing.T) {
 	}
 }
 
+// TestModuleTwoPhaseReferenceWiring 验证模块两阶段引用检查装配。
 func TestModuleTwoPhaseReferenceWiring(t *testing.T) {
 	ctx := context.Background()
 	categoryModule := articlecategory.NewModule(articlecategory.Dependencies{})

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// CleanupService periodically deletes refresh-token families beyond their retention window.
+// CleanupService 定期删除超过保留期的刷新令牌族。
 type CleanupService struct {
 	service   *Service
 	retention time.Duration
@@ -20,7 +20,7 @@ type CleanupService struct {
 	onError   func(error)
 }
 
-// NewCleanupService constructs a stoppable cleanup worker.
+// NewCleanupService 创建可停止的会话清理任务。
 func NewCleanupService(service *Service, retention time.Duration, batchSize int, interval time.Duration) *CleanupService {
 	if retention <= 0 {
 		retention = 7 * 24 * time.Hour
@@ -34,7 +34,7 @@ func NewCleanupService(service *Service, retention time.Duration, batchSize int,
 	return &CleanupService{service: service, retention: retention, batchSize: batchSize, interval: interval}
 }
 
-// SetErrorHandler overrides the default cleanup error logger.
+// SetErrorHandler 替换默认的清理错误日志处理器。
 func (s *CleanupService) SetErrorHandler(handler func(error)) {
 	if s == nil {
 		return
@@ -44,7 +44,7 @@ func (s *CleanupService) SetErrorHandler(handler func(error)) {
 	s.mu.Unlock()
 }
 
-// RunOnce removes expired refresh-token families using the supplied clock value.
+// RunOnce 使用指定时间删除过期的刷新令牌族。
 func (s *CleanupService) RunOnce(ctx context.Context, now time.Time) (int, error) {
 	if s == nil || s.service == nil {
 		return 0, nil
@@ -52,7 +52,7 @@ func (s *CleanupService) RunOnce(ctx context.Context, now time.Time) (int, error
 	return s.service.CleanupExpiredSessions(ctx, now, now.Add(-s.retention), s.batchSize)
 }
 
-// Start launches the cleanup worker and performs one immediate cleanup.
+// Start 启动清理任务并立即执行一次清理。
 func (s *CleanupService) Start(ctx context.Context) {
 	if s == nil || s.service == nil {
 		return
@@ -87,7 +87,7 @@ func (s *CleanupService) Start(ctx context.Context) {
 	}()
 }
 
-// Stop waits for a running cleanup worker to finish.
+// Stop 等待运行中的清理任务结束。
 func (s *CleanupService) Stop() {
 	if s == nil {
 		return

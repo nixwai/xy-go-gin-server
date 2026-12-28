@@ -9,7 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
-// List returns administrator article summaries.
+// List 返回管理员文章摘要列表。
 func (s *Service) List(ctx context.Context, query dto.ArticleQuery) (dto.Page[dto.ArticleSummaryResponse], error) {
 	if err := query.Validate(); err != nil {
 		return dto.Page[dto.ArticleSummaryResponse]{}, err
@@ -34,7 +34,7 @@ func (s *Service) List(ctx context.Context, query dto.ArticleQuery) (dto.Page[dt
 	return makePage(result, total, query.Page, query.PageSize), nil
 }
 
-// Detail returns current article metadata.
+// Detail 返回当前文章元数据。
 func (s *Service) Detail(ctx context.Context, idValue string) (dto.ArticleSummaryResponse, error) {
 	id, err := parseID(idValue)
 	if err != nil {
@@ -54,7 +54,7 @@ func (s *Service) Detail(ctx context.Context, idValue string) (dto.ArticleSummar
 	return s.articleSummary(*item, name), nil
 }
 
-// Content returns current or selected version content for administrators.
+// Content 返回管理员可读的当前版本或指定版本内容。
 func (s *Service) Content(ctx context.Context, idValue, versionValue string) (dto.ArticleContentResponse, error) {
 	id, err := parseID(idValue)
 	if err != nil {
@@ -94,7 +94,7 @@ func (s *Service) Content(ctx context.Context, idValue, versionValue string) (dt
 	return s.contentResponse(*versionItem, *articleItem, name), nil
 }
 
-// Versions returns immutable version summaries for an article.
+// Versions 返回文章的不可变版本摘要。
 func (s *Service) Versions(ctx context.Context, query dto.VersionQuery) (dto.Page[dto.ArticleVersionSummaryResponse], error) {
 	if err := query.Validate(); err != nil {
 		return dto.Page[dto.ArticleVersionSummaryResponse]{}, err
@@ -125,7 +125,7 @@ func (s *Service) Versions(ctx context.Context, query dto.VersionQuery) (dto.Pag
 	return makePage(result, total, query.Page, query.PageSize), nil
 }
 
-// ReviewList returns pending review versions with current article state.
+// ReviewList 返回带当前文章状态的待审核版本。
 func (s *Service) ReviewList(ctx context.Context, query dto.ReviewQuery) (dto.Page[dto.ReviewListItemResponse], error) {
 	if err := query.Validate(); err != nil {
 		return dto.Page[dto.ReviewListItemResponse]{}, err
@@ -165,7 +165,7 @@ func (s *Service) ReviewList(ctx context.Context, query dto.ReviewQuery) (dto.Pa
 	return makePage(result, total, query.Page, query.PageSize), nil
 }
 
-// ReviewDetail returns a full review version preview.
+// ReviewDetail 返回完整审核版本预览。
 func (s *Service) ReviewDetail(ctx context.Context, versionValue string) (dto.ReviewDetailResponse, error) {
 	versionID, err := parseID(versionValue)
 	if err != nil {

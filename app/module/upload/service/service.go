@@ -21,14 +21,14 @@ const (
 	uploadFailureReasonText = "图片上传失败，请稍后重试"
 )
 
-// Service validates, processes, stores, and publishes image resources.
+// Service 校验、处理、保存并发布图片资源。
 type Service struct {
 	options   contract.Options
 	storage   contract.ObjectStorage
 	processor contract.ImageProcessor
 }
 
-// New constructs an upload service from injected narrow storage and processing dependencies.
+// New 使用注入的存储和处理依赖创建上传服务。
 func New(options contract.Options, storage contract.ObjectStorage, imageProcessor contract.ImageProcessor) (*Service, error) {
 	if storage == nil {
 		return nil, errors.New("upload object storage is required")
@@ -40,16 +40,16 @@ func New(options contract.Options, storage contract.ObjectStorage, imageProcesso
 	return &Service{options: options, storage: storage, processor: imageProcessor}, nil
 }
 
-// Options returns the normalized upload options used by this service instance.
+// Options 返回此服务实例使用的规范化上传选项。
 func (s *Service) Options() contract.Options { return s.options }
 
-// GetMemoryBudget returns the maximum processed bytes retained for one batch.
+// GetMemoryBudget 返回单批处理保留的最大字节数。
 func (s *Service) GetMemoryBudget() int64 { return s.options.MemoryBudget }
 
-// MaxFiles returns the maximum number of multipart files accepted by one request.
+// MaxFiles 返回单次请求接受的最大多部分文件数。
 func (s *Service) MaxFiles() int { return s.options.MaxFiles }
 
-// UploadImage processes and stores one image.
+// UploadImage 处理并保存一张图片。
 func (s *Service) UploadImage(ctx context.Context, file contract.File, category, keyPrefix string, allowGIF bool) (contract.Image, error) {
 	normalizedCategory, err := normalizeCategory(category)
 	if err != nil {
@@ -65,7 +65,7 @@ func (s *Service) UploadImage(ctx context.Context, file contract.File, category,
 	return s.uploadProcessedImage(ctx, processed, normalizedCategory, keyPrefix)
 }
 
-// ValidateBatch validates every input before any image is processed or stored.
+// ValidateBatch 在处理或存储任何图片之前校验全部输入。
 func (s *Service) ValidateBatch(files []contract.File) error {
 	if len(files) == 0 {
 		return response.New(response.CodeBadRequest, "请选择要上传的图片")
@@ -86,7 +86,7 @@ func (s *Service) ValidateBatch(files []contract.File) error {
 	return nil
 }
 
-// BatchUploadImages processes all inputs and stores successful files in input order.
+// BatchUploadImages 处理全部输入，并按输入顺序保存成功文件。
 func (s *Service) BatchUploadImages(ctx context.Context, files []contract.File, category string) (contract.BatchUploadResult, error) {
 	if err := s.ValidateBatch(files); err != nil {
 		return contract.BatchUploadResult{}, err
@@ -139,7 +139,7 @@ func (s *Service) BatchUploadImages(ctx context.Context, files []contract.File, 
 	return result, nil
 }
 
-// DeleteObject removes an object after a metadata transaction rolls back.
+// DeleteObject 在元数据事务回滚后删除对象。
 func (s *Service) DeleteObject(ctx context.Context, storageKey string) error {
 	if strings.TrimSpace(storageKey) == "" {
 		return response.New(response.CodeBadRequest, "资源地址无效")
@@ -147,7 +147,7 @@ func (s *Service) DeleteObject(ctx context.Context, storageKey string) error {
 	return s.storage.Delete(ctx, storageKey)
 }
 
-// PublicURL converts a storage key into a public resource URL.
+// PublicURL 将存储键转换为公开资源 URL。
 func (s *Service) PublicURL(storageKey string) string {
 	key := strings.Trim(storageKey, "/")
 	if key == "" {
@@ -325,7 +325,7 @@ func normalizeOptions(options contract.Options) contract.Options {
 	return options
 }
 
-// DefaultOptions returns the NestJS-compatible image defaults.
+// DefaultOptions 返回默认图片处理选项。
 func DefaultOptions() contract.Options {
 	return contract.Options{
 		Quality:        contract.DefaultQuality,

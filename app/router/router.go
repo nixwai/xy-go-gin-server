@@ -1,4 +1,4 @@
-// Package router composes the HTTP server kernel and module route registrations.
+// Package router 组装 HTTP 服务内核和模块路由注册。
 package router
 
 import (
@@ -14,7 +14,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// New creates the configured Gin application and all business modules.
+// New 创建配置好的 Gin 应用并装配所有业务模块。
 func New(deps *bootstrap.Deps) (*bootstrap.Application, error) {
 	if deps == nil {
 		return nil, fmt.Errorf("dependencies are nil")

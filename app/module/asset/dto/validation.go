@@ -20,7 +20,7 @@ func parseID(value string) (uint64, error) {
 	return parsed, nil
 }
 
-// ParseID validates an asset resource identifier.
+// ParseID 校验资源库对象标识并返回 uint64。
 func ParseID(value string) (uint64, error) { return parseID(value) }
 
 func badRequest(message string) error { return response.New(response.CodeBadRequest, message) }

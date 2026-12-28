@@ -6,7 +6,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/ginext"
 )
 
-// CreateInput describes a user created by development login or authentication.
+// CreateInput 描述开发登录或认证创建的用户。
 type CreateInput struct {
 	OpenID      *string
 	UnionID     *string
@@ -16,7 +16,7 @@ type CreateInput struct {
 	LastLoginAt *time.Time
 }
 
-// WechatIdentityInput describes a user identity returned by WeChat login.
+// WechatIdentityInput 描述微信登录返回的用户身份。
 type WechatIdentityInput struct {
 	OpenID      string
 	UnionID     *string
@@ -25,7 +25,7 @@ type WechatIdentityInput struct {
 	LastLoginAt *time.Time
 }
 
-// ListQuery contains filters and pagination for administrator user management.
+// ListQuery 保存管理员用户管理列表的筛选和分页参数。
 type ListQuery struct {
 	Page     int    `form:"page" json:"page"`
 	PageSize int    `form:"pageSize" json:"pageSize"`
@@ -36,7 +36,7 @@ type ListQuery struct {
 	IsActive *bool  `form:"isActive" json:"isActive"`
 }
 
-// UpdateRequest contains administrator-editable user fields.
+// UpdateRequest 保存管理员可编辑的用户字段。
 type UpdateRequest struct {
 	ID        string                `json:"id"`
 	Nickname  ginext.NullableString `json:"nickname"`
@@ -44,7 +44,7 @@ type UpdateRequest struct {
 	IsActive  ginext.NullableBool   `json:"isActive"`
 }
 
-// UserResponse is the public user representation returned by profile and management APIs.
+// UserResponse 是资料和管理接口返回的公开用户表示。
 type UserResponse struct {
 	ID          string  `json:"id"`
 	OpenID      *string `json:"openId"`
@@ -57,7 +57,7 @@ type UserResponse struct {
 	UpdatedAt   string  `json:"updatedAt"`
 }
 
-// ProfileResponse is the current user's public profile.
+// ProfileResponse 是当前用户的公开资料。
 type ProfileResponse struct {
 	ID        string  `json:"id"`
 	Nickname  *string `json:"nickname"`
@@ -67,7 +67,7 @@ type ProfileResponse struct {
 	UpdatedAt string  `json:"updatedAt"`
 }
 
-// Page contains a page of management records.
+// Page 保存一页用户管理记录。
 type Page struct {
 	Items           []UserResponse `json:"items"`
 	Total           int64          `json:"total"`

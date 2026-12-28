@@ -29,6 +29,7 @@ func productionEnvironment(t *testing.T) map[string]string {
 	return env
 }
 
+// TestProductionRequiresCompleteOSSConfiguration 验证生产环境要求完整的 OSS 配置。
 func TestProductionRequiresCompleteOSSConfiguration(t *testing.T) {
 	env := productionEnvironment(t)
 	delete(env, "OSS_REGION")
@@ -45,6 +46,7 @@ func TestProductionRequiresCompleteOSSConfiguration(t *testing.T) {
 	}
 }
 
+// TestConfigRejectsInvalidValuesInsteadOfFallingBack 验证无效配置值会被拒绝而不会静默回退。
 func TestConfigRejectsInvalidValuesInsteadOfFallingBack(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -78,6 +80,7 @@ func TestConfigRejectsInvalidValuesInsteadOfFallingBack(t *testing.T) {
 	}
 }
 
+// TestConfigAcceptsNestJWTDurationUnits 验证配置接受 JWT 时长单位。
 func TestConfigAcceptsNestJWTDurationUnits(t *testing.T) {
 	for _, value := range []string{"30s", "2m", "3h", "1d"} {
 		env := testEnvironment(t)
@@ -89,6 +92,7 @@ func TestConfigAcceptsNestJWTDurationUnits(t *testing.T) {
 	}
 }
 
+// TestProductionRejectsWeakJWTSecret 验证生产环境拒绝弱 JWT 密钥。
 func TestProductionRejectsWeakJWTSecret(t *testing.T) {
 	env := productionEnvironment(t)
 	env["JWT_SECRET"] = "replace-with-a-random-secret-32chars"
@@ -97,6 +101,7 @@ func TestProductionRejectsWeakJWTSecret(t *testing.T) {
 	}
 }
 
+// TestDevelopmentRequiresExplicitDatabaseEnable 验证开发环境必须显式启用数据库。
 func TestDevelopmentRequiresExplicitDatabaseEnable(t *testing.T) {
 	env := testEnvironment(t)
 	env["NODE_ENV"] = "development"
@@ -115,6 +120,7 @@ func TestDevelopmentRequiresExplicitDatabaseEnable(t *testing.T) {
 	}
 }
 
+// TestImageMaxFileSizeClampsToThirtyMiB 验证图片最大文件大小会被限制在 30 MiB。
 func TestImageMaxFileSizeClampsToThirtyMiB(t *testing.T) {
 	env := testEnvironment(t)
 	env["IMAGE_MAX_FILE_SIZE"] = "104857600"
@@ -127,6 +133,7 @@ func TestImageMaxFileSizeClampsToThirtyMiB(t *testing.T) {
 	}
 }
 
+// TestProductionURIsAndRSAFollowNestValidation 验证生产配置拒绝非法 OSS/CORS URL 和含换行的 RSA 密钥，裁剪 CORS 列表项首尾空白，并接受 http、https、ftp、mailto 及带用户信息的绝对 URI。
 func TestProductionURIsAndRSAFollowNestValidation(t *testing.T) {
 	for _, value := range []string{
 		"https:foo",
@@ -193,6 +200,7 @@ func TestProductionURIsAndRSAFollowNestValidation(t *testing.T) {
 	}
 }
 
+// TestRSAValidationRequiresCanonicalBase64PKCS8And2048Bits 验证 RSA 配置要求规范的 Base64 PKCS#8 且密钥为 2048 位。
 func TestRSAValidationRequiresCanonicalBase64PKCS8And2048Bits(t *testing.T) {
 	env := productionEnvironment(t)
 	key, err := rsa.GenerateKey(rand.Reader, 2048)

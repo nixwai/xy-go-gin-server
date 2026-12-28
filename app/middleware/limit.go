@@ -14,7 +14,7 @@ type rateEntry struct {
 	until time.Time
 }
 
-// RateLimit restricts each remote IP to a fixed window starting with its first request.
+// RateLimit 从客户端首个请求开始，按固定时间窗口限制每个远端 IP 的请求数。
 func RateLimit(ttl time.Duration, limit int, clock func() time.Time) gin.HandlerFunc {
 	var mu sync.Mutex
 	entries := make(map[string]rateEntry)

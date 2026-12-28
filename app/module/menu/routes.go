@@ -7,7 +7,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/menu/dto"
 )
 
-// RegisterRoutes installs menu management endpoints.
+// RegisterRoutes 注册菜单管理端点。
 func RegisterRoutes(router gin.IRouter, s *Service, guard middleware.Guard) {
 	root := middleware.Access{Role: middleware.Admin, Root: true}
 	router.GET("/menu/list", guard(root), ginext.Wrap(func(c *gin.Context) (dto.ListResponse, error) { return s.List(c.Request.Context()) }))

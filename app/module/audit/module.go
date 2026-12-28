@@ -6,17 +6,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// Module contains the audit service for one application instance.
+// Module 持有单个应用实例的审计服务。
 type Module struct {
 	Service *Service
 }
 
-// NewModule assembles the audit module without writing records.
+// NewModule 组装审计模块，但不写入记录。
 func NewModule(db *gorm.DB) *Module {
 	return &Module{Service: NewService(db)}
 }
 
-// RegisterRoutes registers the audit module routes.
+// RegisterRoutes 注册审计模块路由。
 func (m *Module) RegisterRoutes(router gin.IRouter, guard middleware.Guard) {
 	if m == nil || m.Service == nil {
 		return

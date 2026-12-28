@@ -10,19 +10,19 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// MemoryRepository stores permissions for DB-disabled execution.
+// MemoryRepository 为无数据库运行保存权限。
 type MemoryRepository struct {
 	mu     sync.RWMutex
 	nextID uint64
 	items  map[uint64]model.Permission
 }
 
-// NewMemoryRepository creates an empty permission repository.
+// NewMemoryRepository 创建空的权限仓储。
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{nextID: 1, items: make(map[uint64]model.Permission)}
 }
 
-// List returns a stable code-sorted copy of all permissions.
+// List 返回按分类和编码升序排列的全部权限副本。
 func (r *MemoryRepository) List(_ context.Context) ([]model.Permission, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -36,7 +36,7 @@ func (r *MemoryRepository) List(_ context.Context) ([]model.Permission, error) {
 	return items, nil
 }
 
-// FindByID returns a permission copy or nil.
+// FindByID 返回权限副本；不存在时返回 nil。
 func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Permission, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -48,7 +48,7 @@ func (r *MemoryRepository) FindByID(_ context.Context, id uint64) (*model.Permis
 	return &copyItem, nil
 }
 
-// FindByCode returns a permission copy or nil.
+// FindByCode 返回权限副本；不存在时返回 nil。
 func (r *MemoryRepository) FindByCode(_ context.Context, code string) (*model.Permission, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -61,7 +61,7 @@ func (r *MemoryRepository) FindByCode(_ context.Context, code string) (*model.Pe
 	return nil, nil
 }
 
-// FindByIDs returns matching permissions in input order.
+// FindByIDs 按输入顺序返回匹配的权限。
 func (r *MemoryRepository) FindByIDs(_ context.Context, ids []uint64) ([]model.Permission, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -74,7 +74,7 @@ func (r *MemoryRepository) FindByIDs(_ context.Context, ids []uint64) ([]model.P
 	return result, nil
 }
 
-// Create stores a permission definition.
+// Create 保存权限定义。
 func (r *MemoryRepository) Create(_ context.Context, item *model.Permission) (*model.Permission, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -102,7 +102,7 @@ func (r *MemoryRepository) Create(_ context.Context, item *model.Permission) (*m
 	return &result, nil
 }
 
-// UpdateDefinition aligns code-owned fields.
+// UpdateDefinition 对齐代码定义的字段。
 func (r *MemoryRepository) UpdateDefinition(_ context.Context, id uint64, definition Definition) (*model.Permission, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -122,7 +122,7 @@ func (r *MemoryRepository) UpdateDefinition(_ context.Context, id uint64, defini
 	return &result, nil
 }
 
-// SetActive changes a permission state.
+// SetActive 修改权限启用状态。
 func (r *MemoryRepository) SetActive(_ context.Context, id uint64, active bool) (*model.Permission, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

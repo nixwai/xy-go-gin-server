@@ -7,7 +7,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/audit/dto"
 )
 
-// RegisterRoutes installs the audit options and cursor-list endpoints.
+// RegisterRoutes 注册审计筛选选项和游标列表端点。
 func RegisterRoutes(router gin.IRouter, service *Service, guard middleware.Guard) {
 	router.GET("/audit/options", guard(middleware.Access{Role: middleware.Admin, Permission: "system.audit.read"}), ginext.Wrap(func(*gin.Context) (dto.Options, error) {
 		return service.GetOptions(), nil

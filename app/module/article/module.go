@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Dependencies contains article module wiring inputs.
+// Dependencies 保存文章模块组装所需的输入。
 type Dependencies struct {
 	DB              *gorm.DB
 	Categories      CategoryPort
@@ -20,14 +20,14 @@ type Dependencies struct {
 	CategoryOptions CategoryOptionsFunc
 }
 
-// Module contains the article service, handler, and persistence store.
+// Module 持有文章服务、处理器和持久化存储。
 type Module struct {
 	Service *Service
 	Handler *Handler
 	Store   Store
 }
 
-// NewModule constructs article persistence, service, and handlers.
+// NewModule 构造文章持久化、服务和处理器。
 func NewModule(deps Dependencies) *Module {
 	var store Store
 	if deps.DB == nil {
@@ -48,32 +48,32 @@ func NewModule(deps Dependencies) *Module {
 	return &Module{Service: articleService, Handler: handler, Store: store}
 }
 
-// Start starts the bounded read-count worker for this module.
+// Start 启动本模块的有界阅读计数任务。
 func (m *Module) Start(ctx context.Context) {
 	if m != nil && m.Service != nil {
 		m.Service.StartReadRecorder(ctx)
 	}
 }
 
-// Stop stops the bounded read-count worker for this module.
+// Stop 停止本模块的有界阅读计数任务。
 func (m *Module) Stop() {
 	if m != nil && m.Service != nil {
 		m.Service.StopReadRecorder()
 	}
 }
 
-// RegisterRoutes registers the article module routes.
+// RegisterRoutes 注册文章模块路由。
 func (m *Module) RegisterRoutes(rg *gin.RouterGroup, guard middleware.Guard) {
 	transport.RegisterRoutes(rg, m.Handler, guard)
 }
 
-// Wire constructs article persistence, service, and handlers.
+// Wire 构造文章持久化、服务和处理器。
 func Wire(deps Dependencies) (*Handler, Store) {
 	module := NewModule(deps)
 	return module.Handler, module.Store
 }
 
-// Register constructs and registers the article module.
+// Register 构造并注册文章模块。
 func Register(rg *gin.RouterGroup, guard middleware.Guard, deps Dependencies) *Handler {
 	module := NewModule(deps)
 	module.RegisterRoutes(rg, guard)

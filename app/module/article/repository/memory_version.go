@@ -9,6 +9,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/article/dto"
 )
 
+// ListVersions 返回指定文章的版本记录。
 func (r *MemoryRepository) ListVersions(ctx context.Context, id uint64, q dto.PageQuery) ([]model.ArticleVersion, int64, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -27,7 +28,7 @@ func (r *MemoryRepository) ListVersions(ctx context.Context, id uint64, q dto.Pa
 	return pageVersions(items, q.Page, q.PageSize)
 }
 
-// ListReviewVersions returns pending versions.
+// ListReviewVersions 返回待审核版本。
 func (r *MemoryRepository) ListReviewVersions(ctx context.Context, q dto.ReviewQuery) ([]model.ArticleVersion, int64, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -44,8 +45,7 @@ func (r *MemoryRepository) ListReviewVersions(ctx context.Context, q dto.ReviewQ
 	return pageVersions(items, q.Page, q.PageSize)
 }
 
-// ListDrafts returns owner drafts.
-
+// FindVersion 读取属于指定文章的版本。
 func (r *MemoryRepository) FindVersion(ctx context.Context, articleID, versionID uint64) (*model.ArticleVersion, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -57,7 +57,7 @@ func (r *MemoryRepository) FindVersion(ctx context.Context, articleID, versionID
 	return &copy, nil
 }
 
-// FindVersionByID reads a version.
+// FindVersionByID 读取版本。
 func (r *MemoryRepository) FindVersionByID(ctx context.Context, id uint64, _ bool) (*model.ArticleVersion, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -69,7 +69,7 @@ func (r *MemoryRepository) FindVersionByID(ctx context.Context, id uint64, _ boo
 	return &copy, nil
 }
 
-// FindVersionByDraft makes submission idempotent.
+// FindVersionByDraft 按来源草稿和提交人查找版本，使审核提交保持幂等。
 func (r *MemoryRepository) FindVersionByDraft(ctx context.Context, draftID, owner uint64) (*model.ArticleVersion, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -82,7 +82,7 @@ func (r *MemoryRepository) FindVersionByDraft(ctx context.Context, draftID, owne
 	return nil, nil
 }
 
-// HasPendingVersion checks pending review state.
+// HasPendingVersion 检查文章是否存在待审核版本。
 func (r *MemoryRepository) HasPendingVersion(ctx context.Context, articleID uint64) (bool, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -94,7 +94,7 @@ func (r *MemoryRepository) HasPendingVersion(ctx context.Context, articleID uint
 	return false, nil
 }
 
-// NextVersion returns next article-local number.
+// NextVersion 返回文章内下一个版本号。
 func (r *MemoryRepository) NextVersion(ctx context.Context, articleID uint64) (int, error) {
 	unlock := r.lockRead(ctx)
 	defer unlock()
@@ -107,7 +107,7 @@ func (r *MemoryRepository) NextVersion(ctx context.Context, articleID uint64) (i
 	return max + 1, nil
 }
 
-// CreateVersion inserts a version with uniqueness checks.
+// CreateVersion 在唯一性检查后插入版本。
 func (r *MemoryRepository) CreateVersion(ctx context.Context, item *model.ArticleVersion) error {
 	unlock := r.lockWrite(ctx)
 	defer unlock()
@@ -127,7 +127,7 @@ func (r *MemoryRepository) CreateVersion(ctx context.Context, item *model.Articl
 	return nil
 }
 
-// UpdateVersion updates a review state.
+// UpdateVersion 更新审核状态。
 func (r *MemoryRepository) UpdateVersion(ctx context.Context, id uint64, changes map[string]any) error {
 	unlock := r.lockWrite(ctx)
 	defer unlock()
@@ -139,5 +139,3 @@ func (r *MemoryRepository) UpdateVersion(ctx context.Context, id uint64, changes
 	r.versions[id] = item
 	return nil
 }
-
-// FindDraft reads an owned draft.

@@ -13,7 +13,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
-// Submit turns a private draft into a pending review version.
+// Submit 将私有草稿转为待审核版本。
 func (s *Service) Submit(ctx context.Context, actorID string, input dto.ReviewSubmitRequest) (map[string]any, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
@@ -128,7 +128,7 @@ func (s *Service) Submit(ctx context.Context, actorID string, input dto.ReviewSu
 	return result, err
 }
 
-// Publish approves a pending version and makes it the current online version.
+// Publish 通过待审核版本并将其设为当前上线版本。
 func (s *Service) Publish(ctx context.Context, actorID string, input dto.ReviewActionRequest) (map[string]any, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
@@ -195,7 +195,7 @@ func (s *Service) Publish(ctx context.Context, actorID string, input dto.ReviewA
 	return result, err
 }
 
-// Reject marks a pending version rejected and restores an editable draft.
+// Reject 将待审核版本标记为驳回并恢复可编辑草稿。
 func (s *Service) Reject(ctx context.Context, actorID string, input dto.ReviewRejectRequest) (map[string]any, error) {
 	if err := input.Validate(); err != nil {
 		return nil, err
@@ -264,7 +264,7 @@ func (s *Service) Reject(ctx context.Context, actorID string, input dto.ReviewRe
 	return result, err
 }
 
-// VersionForReview returns a review version with article state.
+// ReviewVersion 返回包含文章状态的审核版本详情。
 func (s *Service) ReviewVersion(ctx context.Context, versionValue string) (dto.ReviewDetailResponse, error) {
 	return s.ReviewDetail(ctx, versionValue)
 }

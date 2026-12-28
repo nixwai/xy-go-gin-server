@@ -1,6 +1,6 @@
 package dto
 
-// PermissionResponse is the public permission catalog item without persistence timestamps.
+// PermissionResponse 是不含持久化时间字段的公开权限目录项。
 type PermissionResponse struct {
 	ID           string  `json:"id"`
 	Code         string  `json:"code"`
@@ -12,14 +12,14 @@ type PermissionResponse struct {
 	IsActive     bool    `json:"isActive"`
 }
 
-// Group groups permission records by their registered category.
+// Group 按注册分类归组权限记录。
 type Group struct {
 	Category     string               `json:"category"`
 	CategoryName string               `json:"categoryName"`
 	Permissions  []PermissionResponse `json:"permissions"`
 }
 
-// StatusRequest identifies one permission for activation or deactivation.
+// StatusRequest 标识要启用或停用的权限。
 type StatusRequest struct {
 	ID string `json:"id" binding:"required"`
 }

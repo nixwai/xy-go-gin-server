@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// TestRouterRegistersNestHTTPContract 验证路由表包含健康、认证、管理员、用户、公开文章与上传共 25 个关键端点，且注册总数至少为 75。
 func TestRouterRegistersNestHTTPContract(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

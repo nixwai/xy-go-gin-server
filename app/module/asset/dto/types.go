@@ -7,17 +7,17 @@ import (
 	uploadcontract "github.com/nixwai/xy-go-gin-server/app/module/upload/contract"
 )
 
-// CreateFolderRequest creates a folder.
+// CreateFolderRequest 创建文件夹。
 type CreateFolderRequest struct {
 	Name     string  `json:"name"`
 	OwnerID  *string `json:"ownerId"`
 	ParentID *string `json:"parentId"`
 }
 
-// FolderRequest is retained as an alias for create callers.
+// FolderRequest 描述创建资源文件夹请求的名称、父文件夹 ID 与所有者 ID。
 type FolderRequest = CreateFolderRequest
 
-// Validate checks folder creation input.
+// Validate 检查文件夹创建输入。
 func (r CreateFolderRequest) Validate() error {
 	if ginext.StringLength(r.Name) > 128 {
 		return badRequest("文件夹名称长度必须为 1 到 128 个字符")
@@ -35,13 +35,13 @@ func (r CreateFolderRequest) Validate() error {
 	return nil
 }
 
-// UpdateFolderRequest renames a folder.
+// UpdateFolderRequest 重命名文件夹。
 type UpdateFolderRequest struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-// Validate checks folder update input.
+// Validate 检查文件夹更新输入。
 func (r UpdateFolderRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err
@@ -52,24 +52,24 @@ func (r UpdateFolderRequest) Validate() error {
 	return nil
 }
 
-// IDRequest identifies one asset resource.
+// IDRequest 标识一个资源库对象。
 type IDRequest struct {
 	ID string `json:"id"`
 }
 
-// Validate checks an asset resource identifier.
+// Validate 检查资源库对象标识。
 func (r IDRequest) Validate() error {
 	_, err := parseID(r.ID)
 	return err
 }
 
-// ImageMoveRequest moves one image to another folder.
+// ImageMoveRequest 将图片移动到另一个文件夹。
 type ImageMoveRequest struct {
 	ID       string `json:"id"`
 	FolderID string `json:"folderId"`
 }
 
-// Validate checks image move input.
+// Validate 检查图片移动输入。
 func (r ImageMoveRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err
@@ -78,13 +78,13 @@ func (r ImageMoveRequest) Validate() error {
 	return err
 }
 
-// ImageUpdateRequest renames one image.
+// ImageUpdateRequest 重命名图片。
 type ImageUpdateRequest struct {
 	ID           string `json:"id"`
 	OriginalName string `json:"originalName"`
 }
 
-// Validate checks image rename input.
+// Validate 检查图片重命名输入。
 func (r ImageUpdateRequest) Validate() error {
 	if _, err := parseID(r.ID); err != nil {
 		return err
@@ -95,25 +95,25 @@ func (r ImageUpdateRequest) Validate() error {
 	return nil
 }
 
-// ImageUploadRequest carries the target folder form field.
+// ImageUploadRequest 携带上传目标文件夹表单字段。
 type ImageUploadRequest struct {
 	FolderID string `form:"folderId" json:"folderId"`
 }
 
-// ImageListQuery describes direct-folder pagination.
+// ImageListQuery 描述直属文件夹图片分页查询。
 type ImageListQuery struct {
 	FolderID string `form:"folderId" query:"nonempty"`
 	Page     int    `form:"page"`
 	PageSize int    `form:"pageSize"`
 }
 
-// Validate checks direct-folder image list input.
+// Validate 检查直属文件夹图片列表输入。
 func (q ImageListQuery) Validate() error {
 	_, err := parseID(q.FolderID)
 	return err
 }
 
-// ImageSearchQuery describes recursive image search scope.
+// ImageSearchQuery 描述递归图片搜索范围。
 type ImageSearchQuery struct {
 	Keyword  string `form:"keyword"`
 	FolderID string `form:"folderId" query:"nonempty"`
@@ -123,7 +123,7 @@ type ImageSearchQuery struct {
 	PageSize int    `form:"pageSize"`
 }
 
-// Validate checks image search input.
+// Validate 检查图片搜索输入。
 func (q ImageSearchQuery) Validate() error {
 	keyword := strings.TrimSpace(q.Keyword)
 	if ginext.StringLength(q.Keyword) > 64 {
@@ -145,7 +145,7 @@ func (q ImageSearchQuery) Validate() error {
 	return nil
 }
 
-// FolderResponse is the public folder representation.
+// FolderResponse 是公开文件夹表示。
 type FolderResponse struct {
 	ID              string  `json:"id"`
 	ParentID        *string `json:"parentId"`
@@ -158,13 +158,13 @@ type FolderResponse struct {
 	UpdatedAt       string  `json:"updatedAt"`
 }
 
-// OwnerResponse identifies one tree root account.
+// OwnerResponse 标识一个文件夹树根账号。
 type OwnerResponse struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
 }
 
-// FolderTreeNode is a flat folder node with ownership snapshots and children.
+// FolderTreeNode 是带归属快照和子节点的扁平文件夹节点。
 type FolderTreeNode struct {
 	ID        string           `json:"id"`
 	ParentID  *string          `json:"parentId"`
@@ -178,18 +178,18 @@ type FolderTreeNode struct {
 	Children  []FolderTreeNode `json:"children"`
 }
 
-// FolderOwnerTree groups folders under one owner account.
+// FolderOwnerTree 按所有者账号组织文件夹。
 type FolderOwnerTree struct {
 	Owner    OwnerResponse    `json:"owner"`
 	Children []FolderTreeNode `json:"children"`
 }
 
-// FolderTreeResponse is the public asset folder tree.
+// FolderTreeResponse 是公开资源文件夹树。
 type FolderTreeResponse struct {
 	Owners []FolderOwnerTree `json:"owners"`
 }
 
-// ImageResponse is the public asset image representation.
+// ImageResponse 是公开资源图片表示。
 type ImageResponse struct {
 	ID           string `json:"id"`
 	FolderID     string `json:"folderId"`
@@ -205,7 +205,7 @@ type ImageResponse struct {
 	UpdatedAt    string `json:"updatedAt"`
 }
 
-// ImagePage is the public paginated image result.
+// ImagePage 是公开图片分页结果。
 type ImagePage struct {
 	Items           []ImageResponse `json:"items"`
 	Total           int64           `json:"total"`
@@ -216,10 +216,10 @@ type ImagePage struct {
 	HasPreviousPage bool            `json:"hasPreviousPage"`
 }
 
-// ImageUploadFailure describes one failed asset file.
+// ImageUploadFailure 描述一个未能保存的资源文件。
 type ImageUploadFailure = uploadcontract.BatchUploadFailure
 
-// ImageUploadResult is the public asset batch result.
+// ImageUploadResult 是公开资源批量上传结果。
 type ImageUploadResult struct {
 	Success      []ImageResponse      `json:"success"`
 	Failed       []ImageUploadFailure `json:"failed"`

@@ -12,6 +12,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/audit"
 )
 
+// TestServiceRecordsRedactedEventsAndUsesCursor 验证审计服务记录脱敏事件并使用游标分页。
 func TestServiceRecordsRedactedEventsAndUsesCursor(t *testing.T) {
 	service := audit.NewService(nil)
 	actorID := "7"
@@ -45,6 +46,7 @@ func TestServiceRecordsRedactedEventsAndUsesCursor(t *testing.T) {
 	}
 }
 
+// TestServiceRejectsInvalidCursorAndExposesStableOptions 验证审计服务拒绝无效游标并返回稳定筛选项。
 func TestServiceRejectsInvalidCursorAndExposesStableOptions(t *testing.T) {
 	service := audit.NewService(nil)
 	if _, err := service.List(context.Background(), audit.ListQuery{Cursor: "bad"}); err == nil {
@@ -59,6 +61,7 @@ func TestServiceRejectsInvalidCursorAndExposesStableOptions(t *testing.T) {
 	}
 }
 
+// TestMemoryRepositoryKeepsUTCPrecision 验证内存审计仓储保留 UTC 时间精度。
 func TestMemoryRepositoryKeepsUTCPrecision(t *testing.T) {
 	repository := audit.NewMemoryRepository()
 	service := audit.NewServiceWithRepository(repository)
@@ -87,6 +90,7 @@ func encodeTestCursor(t *testing.T, createdAt, id string) string {
 	return base64.RawURLEncoding.EncodeToString(payload)
 }
 
+// TestCursorPreservesMicrosecondsAndStableTieBreaker 验证审计游标保留微秒并使用稳定并列排序。
 func TestCursorPreservesMicrosecondsAndStableTieBreaker(t *testing.T) {
 	repository := audit.NewMemoryRepository()
 	service := audit.NewServiceWithRepository(repository)
@@ -115,6 +119,7 @@ func TestCursorPreservesMicrosecondsAndStableTieBreaker(t *testing.T) {
 	}
 }
 
+// TestCursorIDBoundarySemanticsMatchNest 验证审计游标按 ID 降序排他分页：ID 0 不返回同时间戳记录，前导零 00010 按数值返回 2、1，超出 uint64 的值返回全部 10、2、1，并拒绝负数、空串和字母。
 func TestCursorIDBoundarySemanticsMatchNest(t *testing.T) {
 	repository := audit.NewMemoryRepository()
 	service := audit.NewServiceWithRepository(repository)
@@ -159,6 +164,7 @@ func TestCursorIDBoundarySemanticsMatchNest(t *testing.T) {
 	}
 }
 
+// TestAuditInvalidV8DateFilterReturnsEmpty 验证无效 V8 日期过滤返回空审计列表。
 func TestAuditInvalidV8DateFilterReturnsEmpty(t *testing.T) {
 	repository := audit.NewMemoryRepository()
 	service := audit.NewServiceWithRepository(repository)
@@ -182,6 +188,7 @@ func TestAuditInvalidV8DateFilterReturnsEmpty(t *testing.T) {
 	}
 }
 
+// TestAuditYearMonthDateTimeFilterMatchesV8Date 验证年月日期时间过滤可匹配审计记录。
 func TestAuditYearMonthDateTimeFilterMatchesV8Date(t *testing.T) {
 	repository := audit.NewMemoryRepository()
 	service := audit.NewServiceWithRepository(repository)
@@ -201,6 +208,7 @@ func TestAuditYearMonthDateTimeFilterMatchesV8Date(t *testing.T) {
 	}
 }
 
+// TestAuditFilterLengthUsesValidatorJSLength 验证审计筛选项长度按 validator.js 规则校验。
 func TestAuditFilterLengthUsesValidatorJSLength(t *testing.T) {
 	service := audit.NewService(nil)
 	value := strings.Repeat("a", 63) + "\u2764\uFE0F"

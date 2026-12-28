@@ -1,4 +1,4 @@
-// Command migrate applies or reverts versioned MySQL migrations.
+// Command migrate 应用或回滚版本化 MySQL 迁移。
 package main
 
 import (

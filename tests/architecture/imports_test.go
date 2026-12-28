@@ -12,6 +12,7 @@ import (
 
 const modulePath = "github.com/nixwai/xy-go-gin-server"
 
+// TestApplicationImportBoundaries 验证应用包允许的导入边界。
 func TestApplicationImportBoundaries(t *testing.T) {
 	root := repositoryRoot(t)
 	graph := make(map[string]map[string]struct{})

@@ -2,7 +2,7 @@ package middleware
 
 import "github.com/gin-gonic/gin"
 
-// SecurityHeaders applies the equivalent of NestJS Helmet defaults with same-site resource policy.
+// SecurityHeaders 设置常用的 HTTP 响应安全头，并删除 X-Powered-By。
 func SecurityHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		headers := c.Writer.Header()

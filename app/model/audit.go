@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// AuditLog stores an administrator or system operation record.
+// AuditLog 保存管理员或系统操作记录。
 type AuditLog struct {
 	ID           uint64         `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
 	ActorAdminID *uint64        `gorm:"column:actor_admin_id;type:bigint unsigned;index" json:"actorAdminId"`
@@ -15,5 +15,5 @@ type AuditLog struct {
 	UpdatedAt    time.Time      `gorm:"column:gmt_modified;autoUpdateTime" json:"updatedAt"`
 }
 
-// TableName returns the audit log table name.
+// TableName 返回审计日志表名。
 func (AuditLog) TableName() string { return "audit_log" }

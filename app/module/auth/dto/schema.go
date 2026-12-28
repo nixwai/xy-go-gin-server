@@ -8,7 +8,7 @@ import (
 
 var authUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// ValidationSchema mirrors AdminLoginRequestDto.
+// ValidationSchema 返回管理员登录请求的校验规则。
 func (AdminLoginRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("username",
@@ -27,7 +27,7 @@ func (AdminLoginRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors RefreshTokenRequestDto.
+// ValidationSchema 返回刷新令牌请求的校验规则。
 func (RefreshRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("refreshToken",
@@ -39,7 +39,7 @@ func (RefreshRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors WechatLoginRequestDto.
+// ValidationSchema 返回微信登录请求的校验规则。
 func (WechatLoginRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.RequiredField("code",
@@ -59,7 +59,7 @@ func (WechatLoginRequest) ValidationSchema() ginext.Schema {
 	}}
 }
 
-// ValidationSchema mirrors DevelopmentLoginRequestDto.
+// ValidationSchema 返回开发登录请求的校验规则。
 func (DevelopmentLoginRequest) ValidationSchema() ginext.Schema {
 	return ginext.Schema{Fields: []ginext.Field{
 		ginext.OptionalField("nickname",

@@ -50,6 +50,7 @@ func (s *unicodeImageStore) SoftDeleteByFolderID(context.Context, uint64, time.T
 	return nil
 }
 
+// TestAssetFolderNameUsesJSUTF16AndParentValidationOrder 验证文件夹名称按 JS UTF-16 长度及父级校验顺序处理。
 func TestAssetFolderNameUsesJSUTF16AndParentValidationOrder(t *testing.T) {
 	folders := &folderStore{}
 	service := asset.NewService(asset.Dependencies{Folders: folders, Images: &imageStore{}, Admins: adminConsumer{}, Authorization: authorization{}})
@@ -65,6 +66,7 @@ func TestAssetFolderNameUsesJSUTF16AndParentValidationOrder(t *testing.T) {
 	}
 }
 
+// TestAssetImageRenameUsesJSUTF16Slice 验证图片重命名使用 JS UTF-16 截断。
 func TestAssetImageRenameUsesJSUTF16Slice(t *testing.T) {
 	images := &unicodeImageStore{item: model.AssetImage{
 		ID: 7, FolderID: 3, OwnerAdminID: 1, CreatorAdminID: 1,
@@ -86,6 +88,7 @@ func TestAssetImageRenameUsesJSUTF16Slice(t *testing.T) {
 	}
 }
 
+// TestAssetFolderAndImageWhitespaceNamesFollowNestOrder 验证纯空白文件夹名和图片名可通过 DTO 校验，并在父文件夹或图片不存在时分别返回 CodeNotFound 的“文件夹不存在”与“素材图片不存在”，而非名称错误。
 func TestAssetFolderAndImageWhitespaceNamesFollowNestOrder(t *testing.T) {
 	folders := &folderStore{}
 	images := &unicodeImageStore{item: model.AssetImage{
@@ -135,6 +138,7 @@ func utf16Units(value string) int {
 	return units
 }
 
+// TestAssetSearchKeywordUsesValidatorJSLength 验证图片搜索关键词按 validator.js 长度规则校验。
 func TestAssetSearchKeywordUsesValidatorJSLength(t *testing.T) {
 	service := asset.NewService(asset.Dependencies{Folders: &folderStore{}, Images: &imageStore{}, Admins: adminConsumer{}, Authorization: authorization{}})
 	keyword := strings.Repeat("a", 63) + "\u2764\uFE0F"

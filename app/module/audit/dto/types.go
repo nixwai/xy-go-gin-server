@@ -1,6 +1,6 @@
 package dto
 
-// ListQuery contains the cursor and filters for audit records.
+// ListQuery 保存审计记录的游标和筛选条件。
 type ListQuery struct {
 	Limit        int    `form:"limit" json:"limit"`
 	Cursor       string `form:"cursor" json:"cursor"`
@@ -13,7 +13,7 @@ type ListQuery struct {
 	CreatedTo    string `form:"createdTo" query:"nonempty" json:"createdTo"`
 }
 
-// Log is the public audit record representation.
+// Log 是公开的审计记录表示。
 type Log struct {
 	ID            string         `json:"id"`
 	ActorAdminID  *string        `json:"actorAdminId"`
@@ -28,20 +28,20 @@ type Log struct {
 	UpdatedAt     string         `json:"updatedAt"`
 }
 
-// Page is a cursor page of audit records.
+// Page 是审计记录的游标分页结果。
 type Page struct {
 	Items      []Log   `json:"items"`
 	NextCursor *string `json:"nextCursor"`
 	HasMore    bool    `json:"hasMore"`
 }
 
-// Option is a selectable audit filter value.
+// Option 是可选的审计筛选项。
 type Option struct {
 	Value string `json:"value"`
 	Label string `json:"label"`
 }
 
-// Options contains the supported audit filters.
+// Options 保存审计支持的筛选项。
 type Options struct {
 	Actions   []Option `json:"actions"`
 	Resources []Option `json:"resources"`

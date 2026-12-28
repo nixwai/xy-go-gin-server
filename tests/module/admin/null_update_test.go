@@ -14,6 +14,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/response"
 )
 
+// TestAdminExplicitNullUpdateReturnsInternalEnvelopeAndPreservesRow 验证管理员显式 null 更新返回内部错误信封且保留数据库行。
 func TestAdminExplicitNullUpdateReturnsInternalEnvelopeAndPreservesRow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := admin.NewService(nil, admin.Dependencies{Passwords: passwordStub{}})

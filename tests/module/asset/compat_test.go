@@ -43,6 +43,7 @@ func (*typedNilUploader) ParseMultipartPartialValues(*gin.Context, string, ...st
 	return nil, nil, nil
 }
 
+// TestAssetUploadUnavailableBoundariesDoNotPanic 验证资源上传不可用边界不会 panic。
 func TestAssetUploadUnavailableBoundariesDoNotPanic(t *testing.T) {
 	var typedNil *upload.Service
 	var typedNilFake *typedNilUploader
@@ -75,6 +76,7 @@ func TestAssetUploadUnavailableBoundariesDoNotPanic(t *testing.T) {
 	}
 }
 
+// TestAssetServiceNormalizesTypedNilUploader 验证资源服务会规范化带类型的 nil 上传器。
 func TestAssetServiceNormalizesTypedNilUploader(t *testing.T) {
 	var typedNil *upload.Service
 	services := []*asset.Service{
@@ -91,6 +93,7 @@ func TestAssetServiceNormalizesTypedNilUploader(t *testing.T) {
 	}
 }
 
+// TestAssetHandlerUploadsThroughConcreteUploadService 验证资源处理器通过具体上传服务执行上传。
 func TestAssetHandlerUploadsThroughConcreteUploadService(t *testing.T) {
 	objects := &objectStorage{}
 	uploader, err := upload.NewService(upload.DefaultOptions(), objects, processor{})
