@@ -25,7 +25,7 @@ func (s *Service) SetSessionRevoker(revoker contract.SessionRevoker) {
 	s.deps.Sessions = revoker
 }
 
-// ListActive 返回前 100 名启用管理员。
+// ListActive 从管理员列表第一页（最多 100 条）中返回启用记录。
 func (s *Service) ListActive(ctx context.Context) ([]model.Admin, error) {
 	result, _, err := s.repository.List(ctx, dto.ListQuery{Page: 1, PageSize: 100})
 	if err != nil {

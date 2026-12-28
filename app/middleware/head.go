@@ -21,7 +21,7 @@ type HeadHandler struct {
 func (h *HeadHandler) Routes() gin.RoutesInfo { return h.next.Routes() }
 
 // HeadGET 将 HEAD 请求分派到匹配的 GET 处理器，且不写出响应体。
-// 只有当去掉单个尾斜杠后的路径精确匹配已注册的 GET/HEAD/POST 业务路由时，才会规范化路径，避免触发 Gin 重定向或 path.Clean 别名。
+// 只有当去掉单个尾斜杠后的路径精确匹配已注册的 GET/POST 业务路由（HEAD 复用 GET）时，才会规范化路径，避免触发 Gin 重定向或 path.Clean 别名。
 func HeadGET(next *gin.Engine, excludeTrailingPrefixes ...string) *HeadHandler {
 	h := &HeadHandler{
 		next:                    next,

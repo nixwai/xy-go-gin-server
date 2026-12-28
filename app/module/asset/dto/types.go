@@ -14,7 +14,7 @@ type CreateFolderRequest struct {
 	ParentID *string `json:"parentId"`
 }
 
-// FolderRequest 是 CreateFolderRequest 的类型别名。
+// FolderRequest 描述创建资源文件夹请求的名称、父文件夹 ID 与所有者 ID。
 type FolderRequest = CreateFolderRequest
 
 // Validate 检查文件夹创建输入。

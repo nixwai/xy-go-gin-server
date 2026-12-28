@@ -133,7 +133,7 @@ func TestImageMaxFileSizeClampsToThirtyMiB(t *testing.T) {
 	}
 }
 
-// TestProductionURIsAndRSAFollowNestValidation 验证生产环境 URI 和 RSA 配置通过完整校验。
+// TestProductionURIsAndRSAFollowNestValidation 验证生产配置拒绝非法 OSS/CORS URL 和含换行的 RSA 密钥，裁剪 CORS 列表项首尾空白，并接受 http、https、ftp、mailto 及带用户信息的绝对 URI。
 func TestProductionURIsAndRSAFollowNestValidation(t *testing.T) {
 	for _, value := range []string{
 		"https:foo",

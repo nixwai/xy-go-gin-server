@@ -37,7 +37,7 @@ const (
 	DefaultLocalStorageDir = storage.DefaultLocalStorageDir
 )
 
-// ErrLibvipsUnavailable 表示图片处理需要启用 libvips 构建。
+// ErrLibvipsUnavailable 表示当前构建未启用 libvips 或未启用 CGO，图片处理不可用。
 var ErrLibvipsUnavailable = contract.ErrLibvipsUnavailable
 
 // Options 配置图片校验、处理和公开资源 URL。
@@ -192,7 +192,7 @@ func NewMemoryStorage() *MemoryStorage { return storage.NewMemoryStorage() }
 // NewLocalStorage 创建以 dir 为根目录的本地对象存储。
 func NewLocalStorage(dir string) (*LocalStorage, error) { return storage.NewLocalStorage(dir) }
 
-// ShutdownLibvips 释放可选图片处理器运行时。
+// ShutdownLibvips 在启用 libvips 且启动无错误时释放运行时；未启用 libvips 或 CGO 时为空操作。
 func ShutdownLibvips() { processor.ShutdownLibvips() }
 
 // RegisterRoutes 注册两个管理员上传端点。

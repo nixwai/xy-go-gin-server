@@ -305,7 +305,7 @@ func TestYearMonthDateTimeFiltersHitArticleCategoryAndAuditRows(t *testing.T) {
 	}
 }
 
-// TestArticleListAndDraftLengthRulesFollowNestBoundaries 验证文章列表与草稿长度规则覆盖边界。
+// TestArticleListAndDraftLengthRulesFollowNestBoundaries 验证文章、草稿和审核列表接受 StringLength 为 40 的标题，文章查询拒绝 StringLength 为 41 的标题；分类列表接受 StringLength 为 128 的名称而创建按 128 码点上限拒绝；草稿封面 URL 接受 StringLength 2048，正文超过 UTF-8 字节 1 MiB 被拒绝。
 func TestArticleListAndDraftLengthRulesFollowNestBoundaries(t *testing.T) {
 	service, categoryService, _ := newArticleTestService()
 	ctx := context.Background()

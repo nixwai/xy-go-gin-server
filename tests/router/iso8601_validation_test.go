@@ -14,7 +14,7 @@ import (
 	"github.com/nixwai/xy-go-gin-server/app/module/user"
 )
 
-// TestISO8601ValidationAndRangeMatchNest 验证 ISO 8601 校验与日期范围符合既有契约。
+// TestISO8601ValidationAndRangeMatchNest 验证文章严格 ISO 校验拒绝 2025-02-29 等无效日历日期而审计宽松校验接受，并验证非法格式、反向范围消息“开始时间不能晚于结束时间”、24:00 进位、纳秒截断至毫秒、序数日期按月份解析及 JS Date 拒绝的形式。
 func TestISO8601ValidationAndRangeMatchNest(t *testing.T) {
 	for _, value := range []string{
 		"2025-01-02",
@@ -112,7 +112,7 @@ func TestISO8601ValidationAndRangeMatchNest(t *testing.T) {
 	}
 }
 
-// TestISO8601ValidatorMatrixMatchesNest 验证 ISO 8601 校验矩阵符合既有契约。
+// TestISO8601ValidatorMatrixMatchesNest 验证 ISO 8601 strict/loose 校验矩阵：strict 额外拒绝 2025-366、2025-02-29、2025-02-30 等无效日历日期而 loose 接受，并按共同语法接受或拒绝周、序数、24:00、时区偏移、单尾随空格、逗号小数与紧凑时间形式。
 func TestISO8601ValidatorMatrixMatchesNest(t *testing.T) {
 	cases := []struct {
 		value  string
@@ -198,7 +198,7 @@ func TestISO8601ValidatorMatrixMatchesNest(t *testing.T) {
 	}
 }
 
-// TestURLValidatorMatchesNest 验证 URL 校验器行为符合既有契约。
+// TestURLValidatorMatchesNest 验证 URL 校验接受 HTTP(S) 域名、IPv4/IPv6、用户信息、可选端口、Unicode/punycode 主机及空端口或省略双斜杠等宽松形式，并拒绝单标签主机、非法域名/IP、1–65535 外或非数字端口、空白、非 HTTP(S) 协议及路径空格。
 func TestURLValidatorMatchesNest(t *testing.T) {
 	valid := []string{
 		"http://example.com",
@@ -274,7 +274,7 @@ func TestURLValidatorMatchesNest(t *testing.T) {
 	}
 }
 
-// TestISO8601RareNormalizationMatchesV8Date 验证 ISO 8601 罕见日期规范化与 V8 Date 一致。
+// TestISO8601RareNormalizationMatchesV8Date 验证 ParseISO8601Lenient 拒绝 V8 Date 不接受的周、序数、紧凑日期/时间、尾随 T、未完整时间、无分钟偏移和 24:00:01，并将年月时间、24:00 进位、毫秒截断、溢出日历日期（2025-02-29/30）及偏移规范化为预期 UTC 时间。
 func TestISO8601RareNormalizationMatchesV8Date(t *testing.T) {
 	for _, value := range []string{
 		"2025-366", "2025-W01-7", "2025-W01", "2025-01-02T", "2025-01-02T03",
@@ -307,7 +307,7 @@ func TestISO8601RareNormalizationMatchesV8Date(t *testing.T) {
 	}
 }
 
-// TestISO8601YearMonthDateTimeRangeMatchesV8Date 验证 ISO 8601 年月日期时间范围与 V8 Date 一致。
+// TestISO8601YearMonthDateTimeRangeMatchesV8Date 验证年月时间按当月 1 日解析、无时区时使用本地时区，反向范围在 AssertDateRange 及文章和分类查询中均被拒绝（后两者返回“开始时间不能晚于结束时间”），并拒绝 V8 Date 不接受的年月时间形式。
 func TestISO8601YearMonthDateTimeRangeMatchesV8Date(t *testing.T) {
 	from := "2025-01T03:04:05Z"
 	to := "2024-12-31T23:59:59Z"

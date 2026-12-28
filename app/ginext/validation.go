@@ -664,7 +664,7 @@ func jsNumberString(value string) float64 {
 	return number
 }
 
-// StringLength 返回与 validator.js isLength 兼容的字符串长度。
+// StringLength 按 Unicode 码点计数，仅紧跟在非变体选择符后的 U+FE0E/U+FE0F 不增加长度；结果不同于 UTF16Length 返回的 UTF-16 码元数，也不同于按字节计的长度。
 func StringLength(value string) int { return jsStringLength(value) }
 
 func jsStringLength(value string) int {

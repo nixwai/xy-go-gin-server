@@ -52,7 +52,6 @@ const (
 type SessionStore = contract.SessionStore
 
 // Options 配置认证服务及其注入依赖。
-// DB 仅在未注入 Sessions 时用于选择 GORM 或内存会话存储。
 type Options struct {
 	JWTSecret         string
 	JWTIssuer         string

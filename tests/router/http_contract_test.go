@@ -89,7 +89,7 @@ func TestQueryBindingRejectsInvalidRequiredFiltersAndAllowsOptionalEmptyFilters(
 	}
 }
 
-// TestParseISO8601AcceptsNestCompatibleDateForms 验证 ParseISO8601 接受兼容的日期形式。
+// TestParseISO8601AcceptsNestCompatibleDateForms 验证 ParseISO8601 接受日期、分钟或秒精度、空格分隔、毫秒及带时区偏移（含 +08:00、+0800）的格式，日期按 UTC 零点解析，并拒绝首尾空白。
 func TestParseISO8601AcceptsNestCompatibleDateForms(t *testing.T) {
 	for _, value := range []string{
 		"2025-01-02",

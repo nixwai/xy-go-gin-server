@@ -88,7 +88,7 @@ func TestAssetImageRenameUsesJSUTF16Slice(t *testing.T) {
 	}
 }
 
-// TestAssetFolderAndImageWhitespaceNamesFollowNestOrder 验证文件夹和图片空白名称按既有顺序校验。
+// TestAssetFolderAndImageWhitespaceNamesFollowNestOrder 验证纯空白文件夹名和图片名可通过 DTO 校验，并在父文件夹或图片不存在时分别返回 CodeNotFound 的“文件夹不存在”与“素材图片不存在”，而非名称错误。
 func TestAssetFolderAndImageWhitespaceNamesFollowNestOrder(t *testing.T) {
 	folders := &folderStore{}
 	images := &unicodeImageStore{item: model.AssetImage{

@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// AssetFolder 保存启用或已软删除的资源文件夹。
+// AssetFolder 保存有效或已软删除的资源文件夹。
 type AssetFolder struct {
 	ID       uint64  `gorm:"primaryKey;autoIncrement;type:bigint unsigned" json:"id"`
 	ParentID *uint64 `gorm:"column:parent_id;type:bigint unsigned;index" json:"parentId"`

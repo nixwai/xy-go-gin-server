@@ -87,7 +87,7 @@ func NewServiceWithRepository(repo Repository, permissions PermissionLookup, aud
 // Records 返回菜单持久化记录。
 func (s *Service) Records(ctx context.Context) ([]model.Menu, error) { return s.repo.List(ctx) }
 
-// Sync 校验注册表、补齐缺失菜单，并在数据与注册表不一致时返回错误。
+// Sync 校验注册表并补齐缺失菜单；遇到注册表之外的菜单，或 parentKey、path、permissionCode、isRootOnly 与注册表不一致时返回错误，可编辑的 title 和 order 不参与比较。
 func (s *Service) Sync(ctx context.Context) error {
 	registry := RegisteredEntries()
 	keys := map[string]struct{}{}

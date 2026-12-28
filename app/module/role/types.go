@@ -42,7 +42,7 @@ type GormRepository = repository.GormRepository
 // MemoryRepository 为无数据库运行保存角色。
 type MemoryRepository = repository.MemoryRepository
 
-// MemoryRepositoryLocal 是 MemoryRepository 的类型别名。
+// MemoryRepositoryLocal 提供无需数据库的角色、权限关联与软删除仓储能力。
 type MemoryRepositoryLocal = MemoryRepository
 
 // NewGormRepository 创建基于 GORM 的角色仓储。

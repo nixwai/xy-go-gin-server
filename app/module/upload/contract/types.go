@@ -30,7 +30,7 @@ const (
 	DefaultGIFInputPixels = 80_000_000
 )
 
-// ErrLibvipsUnavailable 表示图片处理需要启用 libvips 构建。
+// ErrLibvipsUnavailable 表示当前构建未启用 libvips 或未启用 CGO，图片处理不可用。
 var ErrLibvipsUnavailable = errors.New("image processing is unavailable: build with libvips and cgo")
 
 // CategoryPattern 校验上传分类路径段。

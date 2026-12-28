@@ -65,7 +65,7 @@ type Handler = transport.Handler
 // CreateFolderRequest 创建文件夹。
 type CreateFolderRequest = dto.CreateFolderRequest
 
-// FolderRequest 是 CreateFolderRequest 的类型别名。
+// FolderRequest 描述创建资源文件夹请求的名称、父文件夹 ID 与所有者 ID。
 type FolderRequest = dto.FolderRequest
 
 // UpdateFolderRequest 重命名文件夹。

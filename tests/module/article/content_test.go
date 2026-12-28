@@ -127,7 +127,7 @@ func TestNormalizeAndClientHTMLMatchNestExactStringsAndHash(t *testing.T) {
 	}
 }
 
-// TestArticleContentHashMatchesNest 验证文章内容哈希符合预期。
+// TestArticleContentHashMatchesNest 验证文章内容经规范化后生成固定 SHA-1 指纹 0ff5267a7a09a40fba3b7fbd91e1f3e82d2588be。
 func TestArticleContentHashMatchesNest(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	content, err := article.NormalizeContent(article.ArticleContent{
@@ -191,7 +191,7 @@ func TestArticleCoverURLNormalizationMatchesWHATWG(t *testing.T) {
 	}
 }
 
-// TestArticleHTMLSanitizationMatchesDOMPurifyEdgeCases 验证文章 HTML 清洗覆盖各类边界情况。
+// TestArticleHTMLSanitizationMatchesDOMPurifyEdgeCases 验证文章 HTML 清洗会裁剪属性空白、丢弃属性逃逸值，存储和公开输出保留空 href 而客户端输出移除，为链接补 rel（客户端有效链接另补 target），并处理 figure、连续图片与 noscript 边界。
 func TestArticleHTMLSanitizationMatchesDOMPurifyEdgeCases(t *testing.T) {
 	prefix := "https://cdn.test/images/"
 	cases := []struct {
@@ -361,7 +361,7 @@ func TestClientHTMLLinksAcceptWHATWGHostFormsAndASCIIWhitespace(t *testing.T) {
 	}
 }
 
-// TestArticleImageHostNormalizationMatchesNest 验证文章图片主机按既有规则规范化。
+// TestArticleImageHostNormalizationMatchesNest 验证文章图片主机规范化接受百分号编码、Unicode 与 punycode 互认、下划线/首尾连字符/波浪号/加号/叹号主机、制表符与默认端口 443 归并及非默认端口，并拒绝主机内编码的斜杠、冒号、@、跨源、端口不匹配、查询、片段与用户信息。
 func TestArticleImageHostNormalizationMatchesNest(t *testing.T) {
 	accepted := []struct {
 		name      string

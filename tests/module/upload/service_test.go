@@ -124,7 +124,7 @@ func TestServiceRejectsEmptyBatchBeforeStorage(t *testing.T) {
 	}
 }
 
-// TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag 验证默认处理器在无 libvips 构建标签时报告不可用。
+// TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag 验证未启用 libvips 或 CGO 时 ErrLibvipsUnavailable 非 nil，且默认处理器使图片上传返回该错误。
 func TestDefaultProcessorReportsLibvipsRequirementWithoutBuildTag(t *testing.T) {
 	if err := upload.ErrLibvipsUnavailable; err == nil {
 		t.Fatal("expected explicit libvips error")

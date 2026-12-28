@@ -58,9 +58,9 @@ var duplicateKeyLabels = map[string]string{
 	"uk_role_permission_assignment_role_id_permission_id": "角色权限关系",
 }
 
-// Error 表示可返回给客户端的业务错误，包含 HTTP 状态码、业务码、消息、附加数据、暴露标记和底层原因。
+// Error 表示可返回给客户端的业务错误，包含业务码、消息、附加数据、暴露标记和底层原因；HTTP 状态由 Fail 按业务码选择。
 type Error struct {
-	// Status 保存该错误对应的 HTTP 状态码。
+	// Status 保存调用方记录的 HTTP 状态码建议值；Fail 当前不读取该字段。
 	Status int
 	// Code 是返回给客户端的业务码。
 	Code int
@@ -68,7 +68,7 @@ type Error struct {
 	Message string
 	// Data 是随错误返回的附加数据。
 	Data any
-	// Expose 为 true 时允许返回内部错误码对应的消息与数据。
+	// Expose 为 true 时，Fail 为 CodeInternal 返回业务消息与附加数据；其他业务码不受该字段影响。
 	Expose bool
 	// Cause 是底层错误原因。
 	Cause error
@@ -80,7 +80,7 @@ func (e *Error) Error() string { return e.Message }
 // Unwrap 返回底层错误原因，供错误分类使用。
 func (e *Error) Unwrap() error { return e.Cause }
 
-// New 创建通过 HTTP 200 响应信封返回的业务错误。
+// New 创建业务错误；非 CodeInternal 业务码经 Fail 返回 HTTP 200，CodeInternal 返回 HTTP 500。
 func New(code int, message string) *Error { return &Error{Code: code, Message: message} }
 
 // Envelope 表示 API 响应的 JSON 信封。
@@ -98,7 +98,7 @@ func OK(c *gin.Context, data any) {
 	write(c, http.StatusOK, Envelope{Code: CodeSuccess, Message: "success", Data: data})
 }
 
-// Fail 写入业务错误或通用服务器错误响应，并记录内部错误日志。
+// Fail 写入业务错误或通用服务器错误响应：MySQL 唯一键冲突返回 HTTP 200 的 CodeConflict；其余非 CodeInternal 业务码返回 HTTP 200，CodeInternal 返回 HTTP 500，未暴露的 CodeInternal 与其他错误记录日志并返回通用 HTTP 500。
 func Fail(c *gin.Context, err error) {
 	if label, ok := duplicateKeyLabel(err); ok {
 		write(c, http.StatusOK, Envelope{Code: CodeConflict, Message: label + "已存在", Data: nil})

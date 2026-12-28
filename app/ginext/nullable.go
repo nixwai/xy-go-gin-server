@@ -9,7 +9,7 @@ import (
 type NullableString struct {
 	// Set 表示该字段在 JSON 中出现过。
 	Set bool
-	// Value 为 nil 表示显式 null，否则保存字符串值。
+	// Set 为 true 时，Value 为 nil 表示显式 null，非 nil 保存字符串值；Set 为 false 表示字段缺失。
 	Value *string
 }
 
@@ -40,7 +40,7 @@ func (v NullableString) StringValue() string {
 type NullableBool struct {
 	// Set 表示该字段在 JSON 中出现过。
 	Set bool
-	// Value 为 nil 表示显式 null，否则保存布尔值。
+	// Set 为 true 时，Value 为 nil 表示显式 null，非 nil 保存布尔值；Set 为 false 表示字段缺失。
 	Value *bool
 }
 
@@ -63,7 +63,7 @@ func (v *NullableBool) UnmarshalJSON(data []byte) error {
 type NullableInt struct {
 	// Set 表示该字段在 JSON 中出现过。
 	Set bool
-	// Value 为 nil 表示显式 null，否则保存整数值。
+	// Set 为 true 时，Value 为 nil 表示显式 null，非 nil 保存整数值；Set 为 false 表示字段缺失。
 	Value *int
 }
 

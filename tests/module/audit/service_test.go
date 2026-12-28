@@ -119,7 +119,7 @@ func TestCursorPreservesMicrosecondsAndStableTieBreaker(t *testing.T) {
 	}
 }
 
-// TestCursorIDBoundarySemanticsMatchNest 验证审计游标 ID 边界语义与既有契约一致。
+// TestCursorIDBoundarySemanticsMatchNest 验证审计游标按 ID 降序排他分页：ID 0 不返回同时间戳记录，前导零 00010 按数值返回 2、1，超出 uint64 的值返回全部 10、2、1，并拒绝负数、空串和字母。
 func TestCursorIDBoundarySemanticsMatchNest(t *testing.T) {
 	repository := audit.NewMemoryRepository()
 	service := audit.NewServiceWithRepository(repository)

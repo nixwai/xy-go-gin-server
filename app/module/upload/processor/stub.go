@@ -10,12 +10,12 @@ import (
 
 type unavailableProcessor struct{}
 
-// New 在未构建 libvips 时返回不可用处理器。
+// New 在未启用 libvips 或 CGO 时返回不可用处理器。
 func New() contract.ImageProcessor { return unavailableProcessor{} }
 
 func (unavailableProcessor) Process(context.Context, contract.File, contract.ProcessOptions) (contract.ProcessedImage, error) {
 	return contract.ProcessedImage{}, contract.ErrLibvipsUnavailable
 }
 
-// ShutdownLibvips 在未启用 libvips 时为空操作。
+// ShutdownLibvips 在未启用 libvips 或 CGO 时为空操作。
 func ShutdownLibvips() {}

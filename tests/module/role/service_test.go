@@ -379,7 +379,7 @@ func TestRoleSingleResourceIDsRestoreBaselineTrimAndLeadingZeroParsing(t *testin
 	}
 }
 
-// TestRoleNameAndDescriptionLengthsFollowNestBoundaries 验证角色名称与描述长度遵守边界。
+// TestRoleNameAndDescriptionLengthsFollowNestBoundaries 验证角色创建按 StringLength 接受 128 字符名称和 255 字符描述并保留原值，拒绝 129 字符名称，且角色列表查询接受同一 128 字符名称。
 func TestRoleNameAndDescriptionLengthsFollowNestBoundaries(t *testing.T) {
 	ctx := context.Background()
 	service := role.NewService(nil, nil, nil)
